@@ -1,0 +1,5 @@
+# hardening 复核（对象：deb 内 usr/bin/kvm-assistant）
+$ readelf -d | grep -E 'BIND_NOW|FLAGS_1'
+ 0x000000000000001e (FLAGS)              BIND_NOW
+ 0x000000006ffffffb (FLAGS_1)            标志： NOW PIE
+$ readelf -h | grep Type

@@ -58,7 +58,7 @@
 | 网络栈 | NetworkManager active；systemd-networkd inactive | A | 一致 |
 | 开发依赖 | cmake 3.31.4 / qt6-base-dev 6.8.0 / qt6-tools-dev 6.8.0 / libdtk6core·gui·widget-dev 6.7.52 / libvirt-dev 9.10 / libosinfo-1.0-dev 1.11 全部 `install ok installed` | A | 首测「全缺」已解除 |
 | **显示会话 / 缩放** | X11 `DISPLAY=:0`；物理 3200×2000；**Qt DPR=1.75**，逻辑屏 1829×1143 | A（M0 实测） | **新增** | X11 工具（xdotool/xprop/import）用物理像素、Qt 用逻辑像素，换算 ×1.75；最小 960×640 逻辑＝1680×1120 物理 |
-| 打包工具 | dpkg-dev 1.22.6 在位；**debhelper / lintian 未安装** | A（M0 实测） | **新增** | debian 雏形只能做 parsechangelog / checkbuilddeps 级验证；deb 构建与 lintian 需授权安装后补验 |
+| 打包工具 | dpkg-dev 1.22.6；**debhelper 13.24.2 / lintian 2.122.0 已装**（2026-11-22 用户授权、pkexec/polkit 安装） | A（M0 补验） | 首测未装 → 已补 | deb 构建与 lintian 已闭环：0 E / 0 I，余 2 W（上传惯例不适用 / man 页留 M4）；见 `evidence/M0/deb/` |
 
 > **硬件规格差异的开发后果**：向导默认 vCPU/内存、环境管家「宿主：N 核 · M GiB」展示、U1 空间预检阈值**一律运行时取值，禁止硬编码附录 A 的 16 核 / 31 GiB**。本机 8 线程 / 15.4 GiB 且已有 VM 占用 2 vCPU / 4 GiB，默认推荐值须留宿主余量。
 

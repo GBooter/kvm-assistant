@@ -1,7 +1,7 @@
 Source: kvm-assistant
 Section: utils
 Priority: optional
-Maintainer: KVM Assistant Dev <kvm-assistant@localhost>
+Maintainer: KVM Assistant Dev <kvmassistant@users.noreply.github.com>
 Build-Depends: debhelper-compat (= 13),
                cmake (>= 3.16),
                pkg-config,

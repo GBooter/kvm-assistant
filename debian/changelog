@@ -5,4 +5,4 @@ kvm-assistant (0.1.0-1) unstable; urgency=medium
     zh_CN translation skeleton including qtbase, about dialog with
     non-official disclaimer.
 
- -- KVM Assistant Dev <kvm-assistant@localhost>  Sun, 22 Nov 2026 12:00:00 +0800
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Sun, 22 Nov 2026 12:00:00 +0800

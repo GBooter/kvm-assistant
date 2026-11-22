@@ -1,0 +1,31 @@
+Format: 1.8
+Date: Sun, 22 Nov 2026 12:00:00 +0800
+Source: kvm-assistant
+Binary: kvm-assistant kvm-assistant-dbgsym
+Architecture: amd64
+Version: 0.1.0-1
+Distribution: unstable
+Urgency: medium
+Maintainer: KVM Assistant Dev <kvmassistant@users.noreply.github.com>
+Changed-By: KVM Assistant Dev <kvmassistant@users.noreply.github.com>
+Description:
+ kvm-assistant - KVM virtual machine assistant for deepin
+Changes:
+ kvm-assistant (0.1.0-1) unstable; urgency=medium
+ .
+   * M0 skeleton: CMake build system, DApplication single instance,
+     three-page DMainWindow, DConfig meta with code-default fallback,
+     zh_CN translation skeleton including qtbase, about dialog with
+     non-official disclaimer.
+Checksums-Sha1:
+ 0f97def83081701cae57626a01f6ed78c0ac6834 747472 kvm-assistant-dbgsym_0.1.0-1_amd64.deb
+ 35b55fede4d83381a93dcc7d7b2a683c706ef596 16361 kvm-assistant_0.1.0-1_amd64.buildinfo
+ 81d66af9e115ac2498557e956196f75b43553703 15300 kvm-assistant_0.1.0-1_amd64.deb
+Checksums-Sha256:
+ 6df342848ce908081738062d0eaf8a5935ff26fba15eeebc43d4054513826635 747472 kvm-assistant-dbgsym_0.1.0-1_amd64.deb
+ 050aba2ac46c1d73879b91a63cf05a8208c271e7c007e472b7f86ae603460a68 16361 kvm-assistant_0.1.0-1_amd64.buildinfo
+ 144662bf94d6df13c2edb4d1e6a9139f60fb881c5a9008fa51e1cd77912b001a 15300 kvm-assistant_0.1.0-1_amd64.deb
+Files:
+ f209f854f6969f606a57ce73a451552f 747472 debug optional kvm-assistant-dbgsym_0.1.0-1_amd64.deb
+ cfb5f233db0393ebd9db64302cee2b33 16361 utils optional kvm-assistant_0.1.0-1_amd64.buildinfo
+ 2ac590eb5631e9b2f84c40a4d7b9e489 15300 utils optional kvm-assistant_0.1.0-1_amd64.deb
