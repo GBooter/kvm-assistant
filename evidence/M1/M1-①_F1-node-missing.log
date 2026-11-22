@@ -1,0 +1,22 @@
+# F1 两态分支真实环境实证（2026-11-22 13:11）
+
+## 节点缺失态（本次测试命中）
+$ ls -l /dev/kvm
+ls: 无法访问 '/dev/kvm': 没有那个文件或目录
+$ test -r/-w
+readable=NO writable=NO
+
+## 对照：内核模块仍在
+$ grep -E '^kvm(_intel|_amd)? ' /proc/modules
+kvm_intel 520192 4 - Live 0x0000000000000000
+kvm 1466368 3 kvm_intel, Live 0x0000000000000000
+$ cat /sys/module/kvm_intel/parameters/nested
+Y
+
+## 判定
+kvm_intel 已加载（refcnt=4）但 /dev/kvm 节点不存在 → EnvDetector.devKvm(false,*,*) = RED / PassthroughOrNested
+命中方案 F1 两态引导的「节点缺失」分支，与 P0 复测 11:38 的「节点存在+ACL 可读写」GREEN 态形成两态真实对照。
+
+## 会话说明
+当前执行为 X11 DISPLAY=:0 会话，但组未生效（id -Gn = Another nogroup），与 P0 复测会话上下文不同；
+运行状态类结论以各自会话实测为准，检测器 groups=YELLOW（已加组未生效→引导重登）判定正确。

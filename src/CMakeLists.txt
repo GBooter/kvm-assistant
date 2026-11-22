@@ -2,6 +2,8 @@ set(PROJECT_SOURCES
     main.cpp
     base/appconfig.cpp
     base/appconfig.h
+    base/envdetector.cpp
+    base/envdetector.h
     ui/mainwindow.cpp
     ui/mainwindow.h
 )

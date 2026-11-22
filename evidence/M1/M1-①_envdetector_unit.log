@@ -1,0 +1,24 @@
+# M1-① EnvDetector 构建与断言式单测证据
+时间：2026-11-22 13:11:46 CST
+分支：master  HEAD：6ea9448
+
+## 1. clean 重配置 + 构建（cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug）
+configure exit=0；build exit=0
+
+## 2. ctest 全量
+2/2 Passed（appconfig + envdetector）
+
+## 3. envdetector 断言明细（36 checks / 0 failures）
+INFO: host card cpu-virt = GREEN ()
+INFO: host card kvm-module = GREEN ()
+INFO: host card dev-kvm = RED (/dev/kvm missing)
+INFO: host card packages = GREEN ()
+INFO: host card libvirtd = GREEN ()
+INFO: host card groups = YELLOW (in /etc/group but not in session groups)
+INFO: host card default-net = GREEN ()
+INFO: host card default-pool = GREEN ()
+INFO: host card win11-ready = GREEN ()
+INFO: host pool pool path=/media/Another/Date/软件/系统镜像/虚拟机 available=111405158400 bytes
+INFO: host pool default path=/var/lib/libvirt/images available=50291511296 bytes
+INFO: host pool 系统镜像 path=/media/Another/Date/软件/系统镜像 available=111415005184 bytes
+PASS: envdetector 36 checks, 0 failures
