@@ -157,4 +157,6 @@
 
 **M1-① 进展（2026-11-22 13:1x，续上次 403 中断点）**：上次会话写完 `tests/test_envdetector.cpp` 后因服务端 403 中断，编译验证未跑。本次续接：首次构建暴露 2 个编译错误（`QProcess::start` initializer list 混入 `QStringList`；缺 `libvirt/virterror.h` 致 `virErrorPtr` 未声明），已修。ctest 全绿后发现隐藏缺陷：`detectAll()` 把「用户组」排在「libvirtd」之前，违反方案 §2.1.1 九卡顺序，而原测试只测首尾漏掉中间互换——已修顺序并改逐卡断言（28→36 check）。**envdetector 36/0 通过，ctest 2/2。** 意外取得 F1 两态真实闭环：11:38 `/dev/kvm` 存在可读写（GREEN），13:11 节点消失但 `kvm_intel` 仍加载（RED/PassthroughOrNested），证明两态区分引导在真实裸机成立。`groups=YELLOW` 系本次非交互会话组未生效，判定正确非缺陷。证据 `evidence/M1/M1-①*`。**M1-① 完成，M1-②~⑥ 待推进（G2 未过）。**
 
+**M1-② 进展（2026-11-22 13:1x，用户「按你的建议来」授权实现+单测+CMake 接线）**：`PackageKitService` 交付——6 种事务方法异步封装（pendingCall + 信号，主线程不阻塞）、进度/忙识别/退出码/重启判定/错误映射纯函数化、`installSet()` 复用 EnvDetector 单一来源。CMake 增 `Qt6::DBus` 组件。**clean 构建通过，ctest 3/3（packagekitservice 29 check/0 fail，既有两目标无回归）。** 关键实证：权威 D-Bus 接口 XML 与方案 §4.3 文字有 5 处不符（ResolvePackages→Resolve、RemovePackages 三参→四参、RestartRequired→RequireRestart、进度载体 PropertyChanged、错误码无本机数值头文件），实现按 XML，已记入 `M1-②-验证记录.md`，建议后续设计变更微循环同步方案（本次未动方案文档）。**F4/T-33 RepairSystem 故障注入实测挂起**：当前会话 PackageKit 服务激活超时 25s、pkcon 未装，硬闯得假结论；须换交互会话/测试 VM 排期，未过则按 F4 降级手动指引文案。证据 `evidence/M1/M1-②*`。矩阵升 v1.5（T-16 单元层通过）。**M1-② 实现完成，M1-③~⑥ 待推进（G2 未过）。**
+
 **在 ◆G0 关闭前，不启动 M0 业务代码。** 若用户明确接受「无 `/dev/kvm`、无线桥接灰置」的降级基线，也可在 P0 记录中签署该例外后进入 M0，但 M2 的能力回归结论必须标注为受限验证。

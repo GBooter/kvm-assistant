@@ -1,0 +1,20 @@
+# M1-② PackageKitService 构建与单元测试证据
+时间：2026-11-22 13:21:57 CST
+分支：master HEAD(实施前回退点)：90c17d8
+
+## 1. clean 重配置 + 构建
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug → configure exit=0
+find_package(Qt6) 增 DBus 组件；build exit=0（src + 3 test 目标全部链接）
+
+## 2. ctest 全量
+1/3 Test #1: appconfig ........................   Passed    0.09 sec
+2/3 Test #2: envdetector ......................   Passed    0.27 sec
+3/3 Test #3: packagekitservice ................   Passed    0.13 sec
+100% tests passed, 0 tests failed out of 3
+
+## 3. packagekitservice 断言明细（29 checks / 0 failures）
+PASS: packagekitservice 29 checks, 0 failures
+
+## 4. 回归：既有目标
+envdetector: PASS: envdetector 36 checks, 0 failures
+appconfig: PASS

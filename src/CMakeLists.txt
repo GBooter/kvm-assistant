@@ -4,6 +4,8 @@ set(PROJECT_SOURCES
     base/appconfig.h
     base/envdetector.cpp
     base/envdetector.h
+    base/packagekitservice.cpp
+    base/packagekitservice.h
     ui/mainwindow.cpp
     ui/mainwindow.h
 )
@@ -26,6 +28,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     Qt6::Core
     Qt6::Gui
     Qt6::Widgets
+    Qt6::DBus
     Dtk6::Core
     Dtk6::Gui
     Dtk6::Widget

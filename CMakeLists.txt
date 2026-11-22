@@ -27,7 +27,7 @@ add_compile_definitions(
     APP_TRANSLATIONS_DIR="${CMAKE_INSTALL_FULL_DATADIR}/kvm-assistant/translations"
 )
 
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets LinguistTools)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets DBus LinguistTools)
 find_package(Dtk6 REQUIRED COMPONENTS Core Gui Widget)
 
 find_package(PkgConfig REQUIRED)

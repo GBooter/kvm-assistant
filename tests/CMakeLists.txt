@@ -22,3 +22,16 @@ target_link_libraries(kvm-assistant-test-envdetector PRIVATE
     PkgConfig::LIBVIRT
 )
 add_test(NAME envdetector COMMAND kvm-assistant-test-envdetector)
+
+add_executable(kvm-assistant-test-packagekitservice
+    test_packagekitservice.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/packagekitservice.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/envdetector.cpp
+)
+target_include_directories(kvm-assistant-test-packagekitservice PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-packagekitservice PRIVATE
+    Qt6::Core
+    Qt6::DBus
+    PkgConfig::LIBVIRT
+)
+add_test(NAME packagekitservice COMMAND kvm-assistant-test-packagekitservice)

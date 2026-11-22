@@ -1,6 +1,6 @@
 # KVM助手 验收追溯矩阵
 
-- 版本：v1.4（v1.0 全量映射；v1.1 按 P0 基线复测更新 §4；v1.2 按用户决策调整 T-38 一期范围；v1.3 记录 M0 验证结果与证据命名口径；v1.4 记录 M1-① EnvDetector 单元层子项通过）
+- 版本：v1.5（v1.0 全量映射；v1.1 按 P0 基线复测更新 §4；v1.2 按用户决策调整 T-38 一期范围；v1.3 记录 M0 验证结果与证据命名口径；v1.4 记录 M1-① EnvDetector 单元层子项通过；v1.5 记录 M1-② PackageKitService 单元层子项通过）
 - 日期：2026-11-22
 - 来源：《KVM助手-详细开发指导方案.md》v4.1 §6（T-01~T-38）、《KVM助手-开发流程.md》v1.1 §3.1
 - 用途：把每条验收项绑定到阶段门、任务、验证层次与证据路径；任务归档时必须填入实际证据路径
@@ -55,7 +55,7 @@ evidence/
 | T-13 | 克隆独立运行，UUID/MAC 不冲突，快照保留 | M3a | M3a-⑤_clone | 集成 | `evidence/M3a/T-13_*` | 未开始 |
 | T-14 | CPU/内存修改持久化，聚合重启生效 | M3a | M3a-①_compute | 集成 | `evidence/M3a/T-14_*` | 未开始 |
 | T-15 | 网卡增删/引导/自启生效，XML 正确 | M3a | M3a-⑥_network_basic | 集成 | `evidence/M3a/T-15_*` | 未开始 |
-| T-16 | apt 忙模拟，友好提示不抢锁 | M1 | M1-②_packagekit | 故障 | `evidence/M1/T-16_*` | 未开始 |
+| T-16 | apt 忙模拟，友好提示不抢锁 | M1 | M1-②_packagekit | 故障 | `evidence/M1/T-16_*`；单元层子项已验 `evidence/M1/M1-②_packagekitservice_unit.log` | 单元层通过（忙关键词识别+文案映射 29 check）；注入故障端到端未开始 |
 | T-17 | 亮×暗 × X11×Wayland 四组合无样式破损 | M4 | M4-①_i18n、M4-④_matrix | 系统 | `evidence/M4/T-17_*` | 未开始 |
 | T-18 | 高分屏/字体缩放不溢出不截断 | M4 | M4-④_matrix | 系统 | `evidence/M4/T-18_*` | 未开始 |
 | T-19 | 单实例/异常 XML/断线重连 | M4（M0 基础） | M0-②_single、M4-③_errorstate | 故障 | `evidence/M4/T-19_*`；单实例子项 M0 已验 `evidence/M0/M0_single-instance.log` | 单实例子项通过；异常 XML/断线重连未开始 |

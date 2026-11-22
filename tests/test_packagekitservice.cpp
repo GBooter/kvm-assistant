@@ -1,0 +1,100 @@
+#include "base/packagekitservice.h"
+#include "base/envdetector.h"
+
+#include <QCoreApplication>
+
+#include <cstdio>
+
+// 断言式单元测试：PackageKitService 的纯函数层。
+// 不触发真实 D-Bus（当前会话 PackageKit 服务激活超时），只测可确定性判定的映射/归一逻辑。
+
+static int failures = 0;
+static int checks = 0;
+
+static void check(bool ok, const char *what)
+{
+    ++checks;
+    if (!ok) {
+        ++failures;
+        std::printf("FAIL: %s\n", what);
+    }
+}
+
+static void testMethodNames()
+{
+    check(PackageKitService::methodName(PackageKitService::Method::InstallPackages) == QStringLiteral("InstallPackages"), "method install");
+    check(PackageKitService::methodName(PackageKitService::Method::RemovePackages) == QStringLiteral("RemovePackages"), "method remove");
+    check(PackageKitService::methodName(PackageKitService::Method::UpdatePackages) == QStringLiteral("UpdatePackages"), "method update");
+    check(PackageKitService::methodName(PackageKitService::Method::GetUpdates) == QStringLiteral("GetUpdates"), "method getupdates");
+    check(PackageKitService::methodName(PackageKitService::Method::Resolve) == QStringLiteral("Resolve"), "method resolve (not ResolvePackages)");
+    check(PackageKitService::methodName(PackageKitService::Method::RepairSystem) == QStringLiteral("RepairSystem"), "method repair");
+}
+
+static void testProgress()
+{
+    const auto normal = PackageKitService::progressFromPercentage(42, QStringLiteral("ovmf"));
+    check(normal.percentage == 42 && normal.packageName == QStringLiteral("ovmf"), "progress normal");
+    const auto indet = PackageKitService::progressFromPercentage(-1);
+    check(indet.percentage == -1 && PackageKitService::isIndeterminate(indet.percentage), "progress -1 indeterminate (C7)");
+    check(!PackageKitService::isIndeterminate(0) && !PackageKitService::isIndeterminate(100), "progress 0/100 determinate");
+}
+
+static void testBusyError()
+{
+    check(PackageKitService::isBusyError(0, QStringLiteral("packagekit is locked by another process")), "busy by lock keyword");
+    check(PackageKitService::isBusyError(0, QStringLiteral("daemon busy")), "busy by daemon busy");
+    check(PackageKitService::isBusyError(0, QStringLiteral("dpkg was interrupted")), "busy by dpkg interrupted");
+    check(PackageKitService::isBusyError(0, QStringLiteral("another transaction in progress")), "busy by in progress");
+    check(!PackageKitService::isBusyError(0, QStringLiteral("no network")), "no-network not busy");
+    check(!PackageKitService::isBusyError(0, QString()), "empty detail not busy");
+}
+
+static void testErrorMapping()
+{
+    const QString busy = PackageKitService::errorMessage(0, QStringLiteral("system locked"));
+    check(busy == QStringLiteral("系统正在安装更新，稍后重试"), "busy mapped to retry hint (T-16)");
+    const QString plain = PackageKitService::errorMessage(7, QStringLiteral("failed to connect to mirror"));
+    check(plain == QStringLiteral("failed to connect to mirror"), "unmapped error kept as detail (B13)");
+    const QString noDetail = PackageKitService::errorMessage(9, QString());
+    check(noDetail.contains(QStringLiteral("9")), "no-detail error keeps code");
+}
+
+static void testExitMapping()
+{
+    check(PackageKitService::exitFromFinished(0) == PackageKitService::Exit::Success, "exit success");
+    check(PackageKitService::exitFromFinished(1) == PackageKitService::Exit::Failed, "exit failed");
+    check(PackageKitService::exitFromFinished(2) == PackageKitService::Exit::Cancelled, "exit cancelled");
+    check(PackageKitService::exitFromFinished(3) == PackageKitService::Exit::NeedRestart, "exit need-reboot");
+    check(PackageKitService::exitFromFinished(99) == PackageKitService::Exit::Failed, "unknown exit conservative failed");
+}
+
+static void testRestartDecision()
+{
+    check(PackageKitService::needsRestart(true, false), "restart by RequireRestart signal");
+    check(PackageKitService::needsRestart(false, true), "restart by /var/run/reboot-required marker");
+    check(PackageKitService::needsRestart(true, true), "restart by both");
+    check(!PackageKitService::needsRestart(false, false), "no restart");
+}
+
+static void testInstallSetSingleSource()
+{
+    const QStringList a = PackageKitService::installSet();
+    const QStringList b = env::EnvDetector::installSet();
+    check(a == b, "install set single source with EnvDetector");
+    check(a.size() == 6 && a.contains(QStringLiteral("qemu-system-x86")), "install set 6 pkgs");
+}
+
+int main(int argc, char *argv[])
+{
+    QCoreApplication app(argc, argv);
+    testMethodNames();
+    testProgress();
+    testBusyError();
+    testErrorMapping();
+    testExitMapping();
+    testRestartDecision();
+    testInstallSetSingleSource();
+    std::printf("%s: packagekitservice %d checks, %d failures\n",
+                failures ? "FAIL" : "PASS", checks, failures);
+    return failures ? 1 : 0;
+}

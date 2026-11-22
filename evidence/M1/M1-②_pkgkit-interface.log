@@ -1,0 +1,16 @@
+# M1-② PackageKit 接口实证（权威 XML，2026-11-22）
+来源：/usr/share/dbus-1/interfaces/org.freedesktop.PackageKit.xml
+      /usr/share/dbus-1/interfaces/org.freedesktop.PackageKit.Transaction.xml
+
+## 与方案 §4.3 文字的差异（以实现为准）
+1. 方案写 ResolvePackages → 真实 Transaction 方法名为 Resolve
+2. 方案写 RemovePackages 三参 → 真实四参 (t flags, as ids, b autoremove, b unused)；autoremove 第 3 位
+3. 方案写 RestartRequired 信号 → 真实为 RequireRestart(u type, s package_id)；主接口另有 RestartSchedule()
+4. 进度经 Transaction 属性 PropertyChanged(Percentage) 推送，-1 → indeterminate（C7）
+5. ErrorCode(u code, s detail) / Finished(u exit, u runtime) / Package(u info, s id, s summary)
+
+## 环境限制（F4/T-33 端到端挂起原因）
+$ pkcon --version → 未找到命令（packagekit-tools 未安装）
+$ busctl introspect org.freedesktop.PackageKit → Failed to activate: timed out (25000ms)
+packagekit 包：install ok installed（1.3.x）；服务文件在位
+→ 事务实测/故障注入须换交互桌面会话或测试 VM；本会话只做纯函数验证，不硬闯得假结论。
