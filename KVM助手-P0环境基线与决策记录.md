@@ -76,13 +76,13 @@
 |---|---|---|---|
 | 1 | 测试环境就绪 | **阻塞** | nested=Y 但 `/dev/kvm` 缺失；需设备透传、备用机，或签署「仅 TCG 受限验证」例外 |
 | 2 | 环境基线固化 | **已完成（受限）** | 本记录；池/网为真阳性但写操作仍待交互确认 |
-| 3 | 开发依赖安装 | **部分完成：骨架已建，编译未验** | 已获授权执行安装，但当前会话 uid=1000、sudo 因 `no_new_privs` 不可用、dpkg 前端锁无写权限，**系统级安装无法完成**；已下载 8 个 dev 包到 `/tmp/kvm-assistant-devenv/debs`，解包被安全策略拦截；cmake 4.4.5 经 pip 装到 `/tmp/kvm-cmake` 可用。工程骨架与 git 基线已建立，但 `find_package(Qt6/Dtk6)` 因头文件未安装无法通过配置。**须在具备 root 的交互环境补装并重跑编译验证** |
+| 3 | 开发依赖安装 | **已完成（编译验证通过）** | 用户在 root 环境执行安装后复核：8 项 dev 包全部 installed，cmake 3.31.4 / Qt 6.8.0 / DTK 6.7.52 / libvirt 9.10 / libosinfo 1.11 全部 pkg-config 可见；`cmake -S . -B build` 配置通过，`cmake --build` 两个 target 编译链接成功，`ctest` 1/1 通过，离屏启动事件循环正常驻留。详见 §4.1 |
 | 4 | appId 定稿 | **阻塞** | 待用户拍板 |
 | 5 | 许可证确定 | **阻塞** | 待用户拍板（建议 GPL-3.0-or-later） |
 | 6 | 商店预审咨询 | **阻塞** | helper 路线未拍板；pkexec / D-Bus Plan B 未定 |
 | 7 | 桥接环境实测 | **阻塞** | 无有线物理网卡；需外部测试机或接受桥接灰置 |
 
-**G0 判定：未通过。** 已闭环 1/7（第 2 项），部分闭环 1（第 3 项：骨架+git 基线完成，编译验证待 root 环境），阻塞 5（第 1、4、5、6、7 项）。
+**G0 判定：未通过。** 已闭环 2/7（第 2 项环境基线、第 3 项开发依赖安装与编译验证），阻塞 5（第 1、4、5、6、7 项）。
 
 ### 4.1 P0-4 工程基线实施记录（2026-11-22 11:18~11:25）
 
@@ -98,7 +98,18 @@
 | 编译验证 | **未完成**：`find_package(Qt6)` 缺配置文件而失败。须在 root 环境补装依赖后重跑 |
 | 回退点 | `p0-baseline` tag；骨架文件可整体移除 |
 
-**P0-4 完成度：2/3（骨架 + git 基线完成，编译验证待补）。** 这是「如实声明边界」原则的记录，不得把「骨架已写」表述为「编译通过」。
+### 4.2 P0-4 编译验证补测结果（2026-11-22 11:30，用户在 root 环境执行安装后）
+
+| 验证项 | 结果 | 证据 |
+|---|---|---|
+| 依赖安装 | **通过** | 8 项 dev 包 `install ok installed`；cmake `/usr/bin/cmake`、qmake6 `/usr/bin/qmake6` 在位 |
+| pkg-config 版本 | **通过** | Qt6Core/Qt6Widgets 6.8.0、dtk6core/dtk6widget 6.7.52、libvirt 9.10.0、libosinfo-1.0 1.11.0，全部与方案 §7.1 一致 |
+| CMake 配置 | **通过** | `cmake -S . -B build -DBUILD_TESTING=ON` → Configuring/Generating done；`find_package(Qt6/Dtk6)` 与 `pkg_check_modules(libvirt/libosinfo)` 全部解析成功 |
+| 编译链接 | **通过** | `cmake --build build -j4` → 两个 target（kvm-assistant、kvm-assistant-unit-stub）均 Built target |
+| 单元测试 | **通过** | `ctest --test-dir build --output-on-failure` → 1/1 Passed |
+| 离屏启动 | **通过** | `QT_QPA_PLATFORM=offscreen timeout 3 ./build/src/kvm-assistant` → 打印 DPlatformWindowInterface 提示后驻留事件循环，exit 124（timeout 终止，预期行为）；offscreen 插件 `propagateSizeHints` 警告为平台正常提示，非缺陷 |
+
+**P0-4 完成度：3/3，可关单。** 此前 §4.1 记录的「编译未验」状态已由本节补测关闭，保留原记录作为过程留痕。
 
 ---
 
@@ -111,7 +122,7 @@
 | 3 | helper 上架路线 | pkexec 预审 + D-Bus system service 备选；桥接改网说明一并送审 | 待填 | 未决 |
 | 4 | 测试环境 | 本机补 `/dev/kvm` 透传，或备用机 | 待填 | 未决 |
 | 5 | 桥接测试机 | 需带有线物理网卡的测试机；否则桥接灰置、一期只交 NAT | 待填 | 未决 |
-| 6 | 是否立即进入 P0 实施 | P0-4 已授权并执行（见 §4.1），编译验证待 root 环境 | 待填 | 部分执行 |
+| 6 | 是否立即进入 P0 实施 | P0-4 已授权、执行并验收通过（见 §4.1/§4.2） | 已执行 | 已闭环 |
 
 > 决策 #5 是本门最关键分支：它决定 U3 是否保留在一期，直接改变 M3b 的工作量（约 2~3 人日）与商店审核风险。
 
