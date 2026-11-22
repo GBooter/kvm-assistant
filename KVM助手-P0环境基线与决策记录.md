@@ -1,72 +1,100 @@
 # KVM助手 P0 环境基线与决策记录
 
-- 版本：v1.0
-- 日期：2026-11-22 11:13 CST
-- 采集方式：非交互会话只读命令 + 文件系统间接证据
-- 地位：M0~M4 所有「运行状态类」判断的唯一基线；能力类事实沿用方案 v4.1 附录 A
+- 版本：v1.1（首测 v1.0 @ 11:13；本次复测 @ 12:0x，环境已变更）
+- 日期：2026-11-22
+- 采集方式：**真实裸机 X11 桌面会话**下的只读命令 + libvirt 只读 API（`virsh -c qemu:///system`）
+- 证据文件：`evidence/P0/P0-2_env-recheck_20261122.log`（209 行，含全部命令与原始输出）
+- 地位：M0~M4 所有「运行状态类」判断的唯一基线；能力类事实沿用方案 v4.1 附录 A，**但硬件规格以本记录为准**
 
 ---
 
 ## 0. 结论先行
 
-**能力类事实全部吻合，方案架构成立；运行状态类事实已在本机重新固化，其中三项与方案附录 A 不一致，必须在开发中按本记录取值。**
+**环境已发生实质变化：本次复测在真实交付目标机（裸机笔记本）上完成，首测 v1.0 的 5 项「异常/缺失」结论中 4 项已被推翻。P0 前置从 2/7 推进到 3/7，剩余 4 项全部是用户决策，不再有环境类硬阻塞（桥接除外）。**
 
-最重要的纠正：**default 网络与 default 存储池实际上都在运行且已自启**。此前「not found」是非交互会话 polkit 认证代理失败导致的假阴性，不能写进能力表。
+四条最重要的纠正与发现：
 
-**P0 七项前置当前状态：2 项已闭环（环境基线、依赖清单确认），5 项阻塞（设备节点、交互验证、桥接环境、三项决策、文档补齐）。G0 尚未满足，不进 M0 业务代码。**
+1. **`/dev/kvm` 已存在且当前用户可读写**，`kvm`/`libvirt` 组已在会话生效，`domcapabilities --virttype kvm` 正常返回，且宿主上已有 KVM 域在运行 → **P0 前置 #1（测试环境就绪）可闭环，M2 能力回归不再需要降级为「仅 TCG 受限验证」**。
+2. **「池/网 not found」的真正主因是默认 URI，不是 polkit。** `virsh uri` 返回 `qemu:///session`；不显式指定 `-c qemu:///system` 时池/网列表为空。显式指定后 default 池与 default 网络均为**活动 + 自启**（A 级直接证据，首测为 B 级间接推断）。→ **应用必须硬编码 `qemu:///system`；所有后续 virsh 证据必须带 `-c qemu:///system`，否则一律视为无效证据。**
+3. **首测判定为「历史实验残留」的 `pool.xml` / `系统镜像.xml` 是用户真实资产，不是垃圾。** 两个池均活动 + 自启，指向 `/media/Another/Date/软件/系统镜像`，内含用户自有 ISO（deepin 25.3 / openEuler / ubuntu 26.04 / uos 20 / win7 / XP）、虚拟机磁盘 `new.qcow2`，以及**目录、zip、txt 等非镜像文件**。→ 直接改变 U1 选池、U2 ISO 库与清理入口、T-05 卸载彻底删除的安全边界（见 §8）。
+4. **本机确认无任何有线物理网卡**：`lspci` 只有 Intel Wi-Fi 6 AX201（`00:14.3 Network controller`），无 Ethernet controller；`/sys/class/net` 仅 `lo`/`virbr0`/`vnet4`/`wlp0s20f3`。→ **U3 桥接在本机不具备验证条件，P0 前置 #7 仍需用户决策（外部测试机 or 灰置）。**
+
+**P0 七项前置当前状态：3 项已闭环（#1 测试环境、#2 环境基线、#3 依赖与编译），4 项待用户拍板（#4 appId、#5 许可证、#6 helper 路线、#7 桥接）。G0 尚未通过，仍不进 M0 业务代码。**
 
 ---
 
 ## 1. 采集限制（证据等级说明）
 
-| 限制 | 表现 | 对结论的影响 |
-|---|---|---|
-| polkit 认证代理失败 | `virsh pool-list/net-list` 报 `Cannot determine user of subject`，返回空列表 | **不能据空列表判定对象不存在**；改用运行时目录与接口状态间接取证 |
-| sudo 不可用 | `/etc/sudo.conf` owner=65534；会话设置了 `no new privileges` | 无法读取 `/etc/libvirt/**.xml`（权限 600）与 `/var/lib/libvirt/images/` 内容 |
-| 无交互桌面会话 | 当前 bash 会话无法弹出 polkit 授权对话框 | helper / pkexec / 真实 libvirt 写操作必须在交互会话补测 |
-| 非目标交付环境 | 当前是开发容器视图，可能与用户桌面会话不一致 | 所有运行状态类结论在 M1 首次实测时仍需复核一次 |
+首测 v1.0 的四项限制中三项已解除：
 
-因此本记录把结论分为三级：**A 级＝直接只读证据**；**B 级＝间接证据交叉印证**；**C 级＝待交互会话确认**。
+| 限制 | 首测状态 | 本次状态 | 对结论的影响 |
+|---|---|---|---|
+| polkit 认证代理失败 | `virsh` 报 `Cannot determine user of subject` | **已解除**：`virsh -c qemu:///system` 全部只读命令正常返回 | 池/网/域/能力结论升为 A 级 |
+| 无交互桌面会话 | 无法弹 polkit 授权框 | **已解除**：`DISPLAY=:0`、`XDG_SESSION_TYPE=x11`、`loginctl` 会话 1（uid 1000 / seat0 / tty1 / active） | helper / pkexec / 写操作可在本会话实测；UI 截图取证可行 |
+| 非目标交付环境 | 疑为开发容器视图 | **已解除**：`systemd-detect-virt` = `none`，DMI = TIMI A29R 裸机 | 本记录即目标交付环境基线 |
+| sudo 不可用 | `no_new_privs` 禁止 | **部分解除**：`sudo` 存在但需密码（`sudo -n true` → 需要密码） | 仍无法直读 `/etc/libvirt/**.xml`（0600）；改用 `virsh pool-dumpxml / net-dumpxml` 取得等价内容，证据力相同 |
 
----
+证据等级：**A 级＝直接只读证据**；**B 级＝间接证据交叉印证**；**C 级＝待确认**。本次运行状态类结论除标注外均为 A 级。
 
-## 2. 能力类基线（沿用附录 A，可信）
-
-| 项 | 值 | 证据等级 |
-|---|---|---|
-| 系统 / 内核 | deepin 25.3.0 社区版 / 6.18.56-amd64-desktop-rolling | A |
-| libvirt / QEMU | 9.10.0 / 8.2.0（`virsh --version`、`qemu-system-x86_64 --version`） | A |
-| libvirtd | active | A |
-| OVMF 4M | `/usr/share/OVMF/OVMF_CODE_4M.fd`、`OVMF_VARS_4M.fd` 存在 | A |
-| swtpm | `/usr/bin/swtpm` 存在 | A |
-| libvirt-qemu | uid 64055 / gid kvm | 附录 A |
-| PackageKit | 1.3.1，含 RepairSystem 接口 | 附录 A + 包状态 A |
-| pkexec | `/usr/bin/pkexec` 存在 | A |
-| 运行时依赖 | `virt-viewer` 11.0、`osinfo-db` 0.20240701 已装 | A |
-| DTK 控件 | 20 个选型符号存在，DTreeView 不存在 | 附录 A |
-| 网络栈 | NetworkManager 活动；systemd-networkd inactive | A |
+> 写操作仍未执行：本次复测全程只读，未创建/修改/删除任何 libvirt 对象，未改系统配置，未安装任何包。
 
 ---
 
-## 3. 运行状态类基线（本次固化）
+## 2. 能力类基线
 
-| # | 项 | 固化值 | 等级 | 与附录 A 差异 | 开发取值 |
+| 项 | 值 | 等级 | 与附录 A 关系 |
+|---|---|---|---|
+| 系统 / 内核 | Deepin 25（crimson）/ 6.18.56-amd64-desktop-rolling | A | 一致 |
+| **机型 / CPU** | **TIMI A29R（板 TM2127，BIOS RMATG5B2P0909）/ 11th Gen Intel i5-11320H @ 3.20GHz，`nproc`=8** | A | **不一致**：附录 A 记 16 核，实为另一台机器 |
+| **内存** | **MemTotal 16132140 kB ≈ 15.4 GiB** | A | **不一致**：附录 A 记 31 GiB |
+| 虚拟化 | `vmx` 在位；`kvm_intel` + `kvm` 已加载；`nested=Y`；`systemd-detect-virt=none`（裸机） | A | 一致（裸机，非嵌套） |
+| libvirt / QEMU | 9.10.0（包 10.7.0+really9.10.0-1deepin21）/ 8.2.0（1:8.2.0+ds-1deepin26） | A | 一致 |
+| libvirtd | active，`qemu:///system` 可连 | A | 一致 |
+| OVMF / swtpm | ovmf 2024.08-2deepin5（`OVMF_CODE_4M.fd`/`VARS_4M.fd`）/ swtpm 0.7.0~rc2-1 | A | 一致 |
+| PackageKit | 1.3.1-1+deb13u1deepin1，含 RepairSystem 接口 | A（包）+ 附录 A（接口） | 一致 |
+| polkit / pkexec | polkitd 123-3deepin9、pkexec 123-3deepin9 | A | 一致 |
+| virt-viewer / osinfo-db | 11.0-3 / 0.20240701-1 | A | 一致 |
+| DTK 控件 | 20 个选型符号存在，**DTreeView 不存在** | 附录 A | 沿用 |
+| 网络栈 | NetworkManager active；systemd-networkd inactive | A | 一致 |
+| 开发依赖 | cmake 3.31.4 / qt6-base-dev 6.8.0 / qt6-tools-dev 6.8.0 / libdtk6core·gui·widget-dev 6.7.52 / libvirt-dev 9.10 / libosinfo-1.0-dev 1.11 全部 `install ok installed` | A | 首测「全缺」已解除 |
+
+> **硬件规格差异的开发后果**：向导默认 vCPU/内存、环境管家「宿主：N 核 · M GiB」展示、U1 空间预检阈值**一律运行时取值，禁止硬编码附录 A 的 16 核 / 31 GiB**。本机 8 线程 / 15.4 GiB 且已有 VM 占用 2 vCPU / 4 GiB，默认推荐值须留宿主余量。
+
+---
+
+## 3. 运行状态类基线（本次固化，取代首测 v1.0 §3）
+
+| # | 项 | 固化值 | 等级 | 首测值 / 差异 | 开发取值 |
 |---|---|---|---|---|---|
-| 1 | 嵌套虚拟化 | `nested = Y` | A | 一致 | 嵌套条件具备 |
-| 2 | `/dev/kvm` | **不存在**，`kvm_intel` 已加载 | A | **不一致**（附录 A 隐含可用） | F1 命中「节点缺失」引导；M2 前必须解决或降级 |
-| 3 | default 网络 | **运行中且自启** | B | **纠正「not found」假阴性** | `virbr0` UP + `192.168.122.1/24`；`/var/run/libvirt/network/` 有 `default.pid`、`default.xml`、`autostarted`、子目录 `default/` |
-| 4 | default 存储池 | **定义存在且已自启** | B | **纠正「not found」假阴性** | `/etc/libvirt/storage/default.xml` + `/var/run/libvirt/storage/default.xml` + `autostarted` 标记；池目录权限待交互确认 |
-| 5 | 池目录 owner | `nobody:nogroup`，`drwx--x--x` | A | **不一致**（附录 A 为 root:root） | DAC 行为必须按此实测；无法从此目录读取文件（权限墙印证 F3/风险 3） |
-| 6 | 用户组生效 | 会话组 `nogroup`，`libvirt/kvm` 未生效 | A | **不一致** | S3/S4 加组与注销重登链路必测 |
-| 7 | 开发依赖 | cmake / qmake6 / qt6-base-dev / libdtk6widget-dev / libvirt-dev / libosinfo-1.0-dev 全缺；pkg-config 在位 | A | 一致（附录 A 标注 M0 安装） | M0 前置安装阻塞 |
-| 8 | 桥接物理网卡 | **仅 `wlp0s20f3` 无线**；`virbr0`、`vnet3` 为虚拟；无 eth 物理网卡；未见 4 地址模式证据 | A | 新增 | U3 桥接强依赖外部测试机，否则灰置 |
-| 9 | 自定义池残留 | `/etc/libvirt/storage/` 另有 `pool.xml`、`系统镜像.xml`；运行时目录同名 xml 均存在 | A | 新增 | 疑似历史实验残留；P0 清点，避免污染基线 |
-| 10 | apt 锁 | `fuser /var/lib/dpkg/lock-frontend` 无输出 | A | 新增 | 当前无安装事务占用 |
-| 11 | libvirt 写操作 | 非交互会话 polkit 失败，无法执行 | A | 新增 | helper / pkexec / T-xx 写操作须交互会话补测 |
+| 1 | 嵌套虚拟化 | `nested=Y`；本机为裸机，无需嵌套 | A | 一致 | 直接用宿主 KVM |
+| 2 | `/dev/kvm` | **存在**：`crw-rw----+ root kvm 10,232`；ACL 含 `user:Another:rw-`；`test -r`/`-w` 均 YES | A | **推翻**「不存在」 | F1 正常路径可验；「节点缺失」分支改为故障注入验证（T-34） |
+| 3 | 用户组生效 | `id` 含 `118(libvirt)`、`995(kvm)`、`27(sudo)` | A | **推翻**「nogroup 未生效」 | S3/S4 加组链路仍需在干净环境验，但本机已具备全功能权限 |
+| 4 | default 网络 | **活动 + 自启 + 持久**；NAT `virbr0` 52:54:00:d7:53:78，`192.168.122.1/24`，DHCP `.2~.254`，`connections=1` | A | 首测 B 级 → **升 A 级** | L2 首屏预填「活动+自启」；IP 直显走 `virNetworkGetDHCPLeases` |
+| 5 | default 存储池 | **活动 + 自启**；dir 型，`/var/lib/libvirt/images`；容量 78.06 GiB / 已用 31.23 GiB / **可用 46.84 GiB** | A | 首测 B 级 → **升 A 级** | `poolDefault=default` 成立；U1 空间预检以实时 `virStoragePoolGetInfo` 为准 |
+| 6 | 池目录 owner | **`root:root`，`drwx--x--x`(0711)**；`pool-dumpxml` 内 `<mode>0711</mode><owner>0</owner><group>0</group>` | A | **推翻**「nobody:nogroup」，回到附录 A 值 | 普通用户无读权限（仅 x）→ 池内文件不可直接列举，必须走 libvirt API；印证风险 3 |
+| 7 | 自定义池 | **两个均活动 + 自启，是用户真实资产**：`pool` → `/media/Another/Date/软件/系统镜像/虚拟机`（0775 uid1000，可用 103.75 GiB，含 `new.qcow2`）；`系统镜像` → `/media/Another/Date/软件/系统镜像`（0777 uid1000，可用 103.76 GiB，含 7 个 ISO + 目录/zip/txt） | A | **推翻**「疑似残留待清点」 | 见 §8 安全边界；**禁止清理、禁止当测试残留删除** |
+| 8 | 现有域 | **`linux2022` 运行中（id 6）**：q35-8.2 / 2 vCPU / 4 GiB / SATA 磁盘 `pool:new.qcow2` / SATA 光驱挂 uos 20 ISO / virtio 网卡接 default（`vnet4`，MAC 52:54:00:1a:c3:d9） | A | 首测「无域」 | **用户生产资产，所有测试禁止操作此域**；测试一律新建独立域 |
+| 9 | 桥接物理网卡 | **无线-only**：`lspci` 仅 `Intel Wi-Fi 6 AX201`，无 Ethernet controller；`wlp0s20f3` 已连 `CU_aeb6`；`iw phy` 支持 IBSS/managed/AP/AP-VLAN/monitor/P2P | A | 一致（更精确：硬件层面无线网卡） | **桥接本机 no-go**；AP/VLAN 属 AP 模式能力，**不等于 station 4addr 可桥接**，不得据此判定可行 |
+| 10 | **libvirt 默认 URI** | **`virsh uri` = `qemu:///session`**（`LIBVIRT_DEFAULT_URI` 未设置） | A | **新增，首测未发现** | LibvirtService 必须显式 `virConnectOpen("qemu:///system")`；空列表先查 URI 再判存在性 |
+| 11 | apt / dpkg 锁 | 无安装事务占用；8 项 dev 包已装齐 | A | 首测「全缺」已解除 | T-16 忙锁需故障注入模拟 |
+| 12 | libvirt 写操作 | 本次未执行（只读纪律）；会话已具备 polkit 交互条件 | A（条件） | 首测「不可执行」已解除 | helper / pkexec / 建域可在本会话实测，须单独授权 |
+| 13 | 工程基线 | `cmake --build build` 两 target 通过；`ctest` 1/1 Passed；tag `p0-baseline`；HEAD `1e1ab6e` | A | 一致（复验） | M0 可直接在此骨架上增量 |
 
-### 3.1 能力表 L2 更新建议
+### 3.1 能力表 L2 首屏预填充（更新）
 
-静态能力表首屏预填充应取值：**default 网络＝活动+自启；default 池＝已定义+自启，权限状态未知；/dev/kvm＝缺失（红卡）；用户组＝未生效（引导重登）；桥接＝无可用物理网卡（灰置）；Win11 就绪＝固件/TPM 在位**。L1 运行时探测仍是权威，本表仅占位。
+**default 网络＝活动+自启；default 池＝活动+自启，可用 46.84 GiB，目录 0711 root:root；`/dev/kvm`＝存在且可读写（绿卡）；用户组＝已生效（绿卡）；Win11 就绪＝OVMF/swtpm 在位；桥接＝无有线物理网卡（灰置）；宿主＝8 线程 · 15.4 GiB。** L1 运行时探测仍是权威，本表仅占位。
+
+### 3.2 首测 v1.0 被推翻项留痕
+
+| 首测结论 | 本次结论 | 归因 |
+|---|---|---|
+| `/dev/kvm` 不存在 | 存在且可读写 | 环境已补设备节点/ACL（首测为容器视图或透传前状态） |
+| default 池/网 not found（B 级判为运行中） | 活动+自启（A 级确证） | 首测空列表主因是默认 `qemu:///session`，polkit 报错为次因 |
+| 池目录 `nobody:nogroup` | `root:root` 0711 | 环境已修正，与附录 A 一致 |
+| 会话组 `nogroup` 未生效 | `libvirt`/`kvm` 已生效 | 已重登或会话重建 |
+| `pool.xml`/`系统镜像.xml` 疑似残留 | 用户自建活动池，含真实 ISO 与磁盘 | 首测未取 URI 正确的 API 证据，误判 |
+| 开发依赖全缺 | 8 项全部 installed | 用户已在 root 环境安装 |
+| 宿主 16 核 / 31 GiB（附录 A） | 8 线程 / 15.4 GiB | 附录 A 实测于另一台机器 |
 
 ---
 
@@ -74,42 +102,54 @@
 
 | # | 前置项 | 状态 | 依据 / 缺口 |
 |---|---|---|---|
-| 1 | 测试环境就绪 | **阻塞** | nested=Y 但 `/dev/kvm` 缺失；需设备透传、备用机，或签署「仅 TCG 受限验证」例外 |
-| 2 | 环境基线固化 | **已完成（受限）** | 本记录；池/网为真阳性但写操作仍待交互确认 |
-| 3 | 开发依赖安装 | **已完成（编译验证通过）** | 用户在 root 环境执行安装后复核：8 项 dev 包全部 installed，cmake 3.31.4 / Qt 6.8.0 / DTK 6.7.52 / libvirt 9.10 / libosinfo 1.11 全部 pkg-config 可见；`cmake -S . -B build` 配置通过，`cmake --build` 两个 target 编译链接成功，`ctest` 1/1 通过，离屏启动事件循环正常驻留。详见 §4.1 |
-| 4 | appId 定稿 | **阻塞** | 待用户拍板 |
-| 5 | 许可证确定 | **阻塞** | 待用户拍板（建议 GPL-3.0-or-later） |
-| 6 | 商店预审咨询 | **阻塞** | helper 路线未拍板；pkexec / D-Bus Plan B 未定 |
-| 7 | 桥接环境实测 | **阻塞** | 无有线物理网卡；需外部测试机或接受桥接灰置 |
+| 1 | 测试环境就绪 | **已完成** | `/dev/kvm` 存在 + 当前用户 rw（ACL）+ `kvm`/`libvirt` 组生效 + `domcapabilities --virttype kvm` 正常 + 宿主已有 KVM 域运行；裸机 8 线程 / 15.4 GiB。证据 §1~§3、log §1 |
+| 2 | 环境基线固化 | **已完成（A 级）** | 本记录 v1.1 + `evidence/P0/P0-2_env-recheck_20261122.log`；池/网/域/权限/URI 全部直接取证 |
+| 3 | 开发依赖安装 | **已完成（编译验证通过）** | 8 项 dev 包 installed；配置/编译/ctest/离屏启动均通过（§4.2）；本次复验仍 1/1 Passed（log §8） |
+| 4 | appId 定稿 | **阻塞（待拍板）** | 方案占位 `io.github.kvmassistant`；需真实域名或确认沿用占位至 M4 |
+| 5 | 许可证确定 | **阻塞（待拍板）** | 建议 GPL-3.0-or-later，写入 copyright |
+| 6 | 商店预审咨询 | **阻塞（待拍板）** | helper 路线未定：pkexec 预审 + D-Bus Plan B / 直接 D-Bus / 一期只读 |
+| 7 | 桥接环境实测 | **阻塞（待拍板）** | **本机硬件无线-only，已确证无有线网卡**；需外部测试机，或接受桥接灰置（一期只交 NAT） |
 
-**G0 判定：未通过。** 已闭环 2/7（第 2 项环境基线、第 3 项开发依赖安装与编译验证），阻塞 5（第 1、4、5、6、7 项）。
+**G0 判定：未通过。** 已闭环 3/7（#1、#2、#3），阻塞 4（#4、#5、#6、#7）——**全部为用户决策项，无剩余环境类硬阻塞**。
 
-### 4.1 P0-4 工程基线实施记录（2026-11-22 11:18~11:25）
+### 4.1 P0-4 工程基线实施记录（2026-11-22 11:18~11:25，过程留痕）
 
 | 项 | 结果 |
 |---|---|
 | 授权 | 用户「授权执行」，微循环范围＝安装依赖 / 最小 CMake 工程 / git 基线 |
-| 包可用性 | apt 模拟确认 8 项开发包全部可下载，版本与方案 §7.1 一致（Qt 6.8.0、DTK 6.7.52、libvirt 9.10、libosinfo 1.11、cmake 3.31.4） |
+| 包可用性 | apt 模拟确认 8 项开发包全部可下载，版本与方案 §7.1 一致 |
 | 系统安装 | **失败**：uid=1000 无 dpkg 锁写权限；sudo 因 `no_new_privs` 被禁止。未对系统做任何改动 |
-| 替代尝试 | 8 个 dev 包已下载到 `/tmp/kvm-assistant-devenv/debs`（2.4 MB，完整）；解包到用户目录时被安全策略拦截，未绕过 |
+| 替代尝试 | 8 个 dev 包下载到 `/tmp/kvm-assistant-devenv/debs`（2.4 MB）；解包到用户目录被安全策略拦截，未绕过 |
 | cmake | 经 pip 安装 4.4.5 到 `/tmp/kvm-cmake`，原生二进制可用 |
-| 工程骨架 | **完成**：`CMakeLists.txt`、`src/main.cpp`、`src/CMakeLists.txt`、`tests/`、`cmake/`、`.gitignore`；Qt6 定稿写法 |
-| git 基线 | **完成**：commit `eca13d3`，tag `p0-baseline` 指向该 commit，工作区干净 |
-| 编译验证 | **未完成**：`find_package(Qt6)` 缺配置文件而失败。须在 root 环境补装依赖后重跑 |
-| 回退点 | `p0-baseline` tag；骨架文件可整体移除 |
+| 工程骨架 | **完成**：`CMakeLists.txt`、`src/main.cpp`、`src/CMakeLists.txt`、`tests/`、`cmake/`、`.gitignore` |
+| git 基线 | **完成**：commit `eca13d3`，tag `p0-baseline` |
+| 编译验证 | 当时**未完成**（缺 Qt6 配置文件）；已由 §4.2 关闭 |
+| 回退点 | `p0-baseline` tag |
 
-### 4.2 P0-4 编译验证补测结果（2026-11-22 11:30，用户在 root 环境执行安装后）
+### 4.2 P0-4 编译验证补测结果（2026-11-22 11:30，用户在 root 环境安装后）
 
 | 验证项 | 结果 | 证据 |
 |---|---|---|
-| 依赖安装 | **通过** | 8 项 dev 包 `install ok installed`；cmake `/usr/bin/cmake`、qmake6 `/usr/bin/qmake6` 在位 |
-| pkg-config 版本 | **通过** | Qt6Core/Qt6Widgets 6.8.0、dtk6core/dtk6widget 6.7.52、libvirt 9.10.0、libosinfo-1.0 1.11.0，全部与方案 §7.1 一致 |
-| CMake 配置 | **通过** | `cmake -S . -B build -DBUILD_TESTING=ON` → Configuring/Generating done；`find_package(Qt6/Dtk6)` 与 `pkg_check_modules(libvirt/libosinfo)` 全部解析成功 |
-| 编译链接 | **通过** | `cmake --build build -j4` → 两个 target（kvm-assistant、kvm-assistant-unit-stub）均 Built target |
-| 单元测试 | **通过** | `ctest --test-dir build --output-on-failure` → 1/1 Passed |
-| 离屏启动 | **通过** | `QT_QPA_PLATFORM=offscreen timeout 3 ./build/src/kvm-assistant` → 打印 DPlatformWindowInterface 提示后驻留事件循环，exit 124（timeout 终止，预期行为）；offscreen 插件 `propagateSizeHints` 警告为平台正常提示，非缺陷 |
+| 依赖安装 | **通过** | 8 项 dev 包 `install ok installed`；`/usr/bin/cmake`、`/usr/bin/qmake6` 在位 |
+| pkg-config 版本 | **通过** | Qt6Core/Widgets 6.8.0、dtk6core/dtk6widget 6.7.52、libvirt 9.10.0、libosinfo-1.0 1.11.0 |
+| CMake 配置 | **通过** | `find_package(Qt6/Dtk6)` + `pkg_check_modules(libvirt/libosinfo)` 全部解析成功 |
+| 编译链接 | **通过** | 两 target（kvm-assistant、kvm-assistant-unit-stub）Built target |
+| 单元测试 | **通过** | `ctest` 1/1 Passed |
+| 离屏启动 | **通过** | `QT_QPA_PLATFORM=offscreen timeout 3` → 事件循环驻留，exit 124（预期） |
 
-**P0-4 完成度：3/3，可关单。** 此前 §4.1 记录的「编译未验」状态已由本节补测关闭，保留原记录作为过程留痕。
+**P0-4 完成度：3/3，已关单。**
+
+### 4.3 P0-2 复测记录（2026-11-22 12:0x，本次）
+
+| 项 | 结果 |
+|---|---|
+| 触发 | 用户「请分析该项目并继续」；先只读复核环境是否变化 |
+| 范围 | 只读：设备节点/ACL、组、DMI/CPU/内存、会话、libvirt 只读 API（显式 system URI）、池/网/域 dumpxml、网卡与网络栈、包状态、构建复验 |
+| 结论 | 首测 6 项结论被推翻（§3.2）；新增 3 项关键事实（默认 URI=session、两个用户自建活动池、运行中域 linux2022）；P0 #1 闭环 |
+| 系统改动 | **无**。未安装/卸载包，未改配置，未对 libvirt 做任何写操作，未触碰 `linux2022` |
+| 产出 | 本记录 v1.1、`evidence/P0/P0-2_env-recheck_20261122.log` |
+| 回退点 | HEAD `1e1ab6e` / tag `p0-baseline`；本记录与 log 可整体还原 |
+| 未读文件 | 池内 `可用密钥.txt` 等用户私密文件**仅列名未读内容**；后续 ISO 扫描实现同样不得读取非镜像文件 |
 
 ---
 
@@ -117,14 +157,14 @@
 
 | # | 决策项 | 建议 | 用户结论 | 状态 |
 |---|---|---|---|---|
-| 1 | appId 域名 | 需求方提供，或 `io.github.<账号>` | 待填 | 未决 |
-| 2 | 许可证 | GPL-3.0-or-later | 待填 | 未决 |
-| 3 | helper 上架路线 | pkexec 预审 + D-Bus system service 备选；桥接改网说明一并送审 | 待填 | 未决 |
-| 4 | 测试环境 | 本机补 `/dev/kvm` 透传，或备用机 | 待填 | 未决 |
-| 5 | 桥接测试机 | 需带有线物理网卡的测试机；否则桥接灰置、一期只交 NAT | 待填 | 未决 |
-| 6 | 是否立即进入 P0 实施 | P0-4 已授权、执行并验收通过（见 §4.1/§4.2） | 已执行 | 已闭环 |
+| 1 | appId 域名 | 需求方提供，或沿用方案占位 `io.github.kvmassistant` 至 M4 定稿 | 待填 | 未决（已提问） |
+| 2 | 许可证 | GPL-3.0-or-later | 待填 | 未决（已提问） |
+| 3 | helper 上架路线 | pkexec 预审 + D-Bus system service 备选（F5） | 待填 | 未决（已提问） |
+| 4 | 测试环境 | **本机已就绪，建议直接采用本机裸机 KVM**（原「补透传 or 备用机」已不需要） | 待确认 | **环境已满足，待签字** |
+| 5 | 桥接测试机 | 本机确证无线-only；建议**桥接灰置、一期只交 NAT**，或提供带有线网卡测试机 | 待填 | 未决（已提问） |
+| 6 | 是否立即进入 P0 实施 | P0-4 已授权执行并验收；P0-2 复测已完成 | 已执行 | 已闭环 |
 
-> 决策 #5 是本门最关键分支：它决定 U3 是否保留在一期，直接改变 M3b 的工作量（约 2~3 人日）与商店审核风险。
+> 决策 #5 仍是本门最关键分支：决定 U3 是否保留一期，影响 M3b 约 2~3 人日与商店审核风险。**本次已把「无线是否可桥接」从「未见证据」推进到「硬件无线-only、无有线网卡」的确定结论**，因此灰置是有依据的默认建议，而非消极降级。
 
 ---
 
@@ -132,14 +172,30 @@
 
 | 引用文档 | 状态 | 处理 |
 |---|---|---|
-| `KVM助手-方案审计报告.md`（E1~E14） | 工作区内不存在 | 请用户提供原始文件；否则 P0 记录中标注「追溯缺失」，并对 E1/E5/E7/E8/E11 等关键结论重新实证 |
+| `KVM助手-方案审计报告.md`（E1~E14） | 工作区内不存在 | 请用户提供；否则标注「追溯缺失」。**注意：E1~E14 实测于另一台机器（16 核/31 GiB），能力类结论可沿用，涉及硬件规格与运行状态的须按本记录取值** |
 | `kvm安装.txt`（需求方原始流程） | 工作区内不存在 | 请用户提供；否则以方案 §1.1 定位描述为准 |
-| `KVM助手-验收追溯矩阵.md` | 本次新建 | 见同目录文件，T-01~T-38 全量映射 |
+| `KVM助手-验收追溯矩阵.md` | 已建（v1.0） | T-01~T-38 全量映射；本次同步更新受限项预判 |
 
 ---
 
 ## 7. 回退与下一步
 
-- 本记录为新增文档，回退点＝删除本文件；未对系统做任何写操作。
-- 下一步授权请求：P0-4（安装 Build-Depends + 最小 CMake 编译 + git 基线），需在用户拍板决策 #1/#2/#6 后单独提交影响分析。
-- 交互会话补测清单：`virsh pool-list/net-list --all`、`virsh vol-list default`、读取 `/etc/libvirt/storage/*.xml`、pkexec helper 授权流程、桥接建/删演练。
+- 本次为只读复测 + 文档更新，未对系统做任何写操作；回退点＝HEAD `1e1ab6e` / tag `p0-baseline`。
+- **下一步（等待用户拍板 §5 的 #1/#2/#3/#5 与 #4 签字）**：4 项决策落档 → G0 通过 → 提交 M0 任务卡与影响分析 → 授权后实施 M0（v0.1.0）。
+- 交互会话补测清单（现已具备条件，须单独授权）：`pkexec` helper 授权流程、libvirt 写操作（建测试域/卷）、桥接建删演练（**本机无线-only，不建议在本机执行**）。
+- **测试安全纪律（新增，强制）**：宿主上 `linux2022` 与 `pool`/`系统镜像` 两个池是用户生产资产。所有 M1~M4 测试必须新建独立测试域与独立测试池/目录；卸载类测试（T-04/T-05/T-35）禁止在宿主直接执行，须在测试 VM 内跑；禁止删除或修改用户既有池定义与卷。
+
+---
+
+## 8. 本次复测对设计的直接影响（取值清单）
+
+| # | 发现 | 影响的设计点 | 落地要求 |
+|---|---|---|---|
+| 1 | 默认 URI 是 `qemu:///session` | 方案 §4.2 LibvirtService | 显式 `virConnectOpen("qemu:///system")`；连接诊断须区分「URI 错」与「服务不可用」；**任何空列表先复核 URI** |
+| 2 | `系统镜像` 池含目录/zip/txt 等非镜像文件，且 0777 | U2 ISO 库、清理入口（风险 26）、T-37 | 扫描按扩展名白名单（`.iso`/`.img`/`.qcow2` 等）；**清理入口只删本应用导入并记账的卷**，绝不按「池内非镜像文件」批量删；不读取非镜像文件内容 |
+| 3 | 存在 3 个活动池，可用空间差异大（46.84 / 103.75 / 103.76 GiB） | U1 自动选池、`poolDefault`、空间预检 | 选池策略须可见可改（默认 default，不足时提示可选池）；预检取实时 `virStoragePoolGetInfo`，不硬编码 |
+| 4 | 池目录 0711 root:root，普通用户无读权限 | 风险 3、DAC relabel、ISO 静默导入 | 池内枚举一律走 libvirt API；自定义位置（T-08）须验 relabel；不得假设可直接 `QDir` 列举池目录 |
+| 5 | 宿主 8 线程 / 15.4 GiB，已有 VM 占 2 vCPU / 4 GiB | 向导默认值、环境管家宿主展示 | 全部运行时取值；默认推荐留宿主余量；线框中「16 核 · 31 GiB」仅为示意 |
+| 6 | 无线-only，无 Ethernet controller | U3 桥接、P0 #7、T-38 | 桥接入口按决策灰置或需外部测试机；`iw phy` 的 AP/VLAN **不可**作为 station 4addr 可桥接的依据 |
+| 7 | 已有运行中域 `linux2022`（SATA + virtio + NAT） | 测试纪律、T-05/T-35 卸载验证 | 测试资产隔离（§7）；同时它证明 KVM/NAT/virtio 路径在本机真实可用 |
+| 8 | 真实 X11 交互会话可用 | T-01/T-03/T-17/T-19/T-35、helper 实测 | polkit 触点与四组合矩阵可在本机取证；Wayland 组合仍需切换会话验证 |

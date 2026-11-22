@@ -1,0 +1,209 @@
+# P0-2 环境基线复测证据（只读）
+2026-11-22T12:04:27+08:00
+host=FT
+
+## 1 虚拟化与设备节点
+$ systemd-detect-virt
+none
+$ cat /sys/module/kvm_intel/parameters/nested
+Y
+$ ls -l /dev/kvm
+crw-rw----+ 1 root kvm 10, 232 11月22日 11:38 /dev/kvm
+$ getfacl /dev/kvm
+# file: dev/kvm
+# owner: root
+# group: kvm
+user::rw-
+user:Another:rw-
+group::rw-
+mask::rw-
+other::---
+
+$ test -r/-w /dev/kvm
+readable=YES
+writable=YES
+$ lsmod | grep ^kvm
+kvm_intel             520192  4
+kvm                  1466368  3 kvm_intel
+$ id
+uid=1000(Another) gid=1000(Another) 组=1000(Another),7(lp),27(sudo),100(users),102(scanner),105(netdev),106(lpadmin),118(libvirt),986(sambashare),995(kvm)
+
+## 2 硬件与资源
+sys_vendor=TIMI
+product_name=A29R
+board_name=TM2127
+bios_version=RMATG5B2P0909
+model name	: 11th Gen Intel(R) Core(TM) i5-11320H @ 3.20GHz
+nproc=8
+MemTotal:       16132140 kB
+
+## 3 会话
+DISPLAY=:0 XDG_SESSION_TYPE=x11
+1 1000 Another seat0 tty1 active no -
+
+## 4 libvirt（显式 qemu:///system）
+$ virsh uri（默认）
+qemu:///session
+
+$ virsh --version
+9.10.0
+$ virsh -c qemu:///system pool-list --all
+ 名称       状态   自动开始
+-----------------------------
+ default    活动   是
+ pool       活动   是
+ 系统镜像   活动   是
+
+$ virsh -c qemu:///system net-list --all
+ 名称      状态   自动开始   持久
+-----------------------------------
+ default   活动   是         是
+
+$ virsh -c qemu:///system list --all
+ Id   名称        状态
+------------------------
+ 6    linux2022   运行
+
+$ virsh -c qemu:///system domcapabilities --virttype kvm --arch x86_64 --machine q35 | head -6
+<domainCapabilities>
+  <path>/usr/bin/qemu-system-x86_64</path>
+  <domain>kvm</domain>
+  <machine>pc-q35-8.2</machine>
+  <arch>x86_64</arch>
+  <vcpu max='1024'/>
+
+## 5 存储池明细
+--- pool: default ---
+  <name>default</name>
+  <capacity unit='bytes'>83823591424</capacity>
+  <allocation unit='bytes'>33532080128</allocation>
+  <available unit='bytes'>50291511296</available>
+    <path>/var/lib/libvirt/images</path>
+      <mode>0711</mode>
+      <owner>0</owner>
+      <group>0</group>
+--- pool: pool ---
+  <name>pool</name>
+  <capacity unit='bytes'>339917549568</capacity>
+  <allocation unit='bytes'>228512391168</allocation>
+  <available unit='bytes'>111405158400</available>
+    <path>/media/Another/Date/软件/系统镜像/虚拟机</path>
+      <mode>0775</mode>
+      <owner>1000</owner>
+      <group>1000</group>
+--- pool: 系统镜像 ---
+  <name>系统镜像</name>
+  <capacity unit='bytes'>339917549568</capacity>
+  <allocation unit='bytes'>228502544384</allocation>
+  <available unit='bytes'>111415005184</available>
+    <path>/media/Another/Date/软件/系统镜像</path>
+      <mode>0777</mode>
+      <owner>1000</owner>
+      <group>1000</group>
+$ ls -ld /var/lib/libvirt/images
+drwx--x--x 2 root root 4096 11月22日 10:40 /var/lib/libvirt/images
+$ ls -l /etc/libvirt/storage/
+总计 16
+-rw------- 1 root root  564 11月22日 10:27 系统镜像.xml
+drwxr-xr-x 2 root root 4096 11月22日 10:27 autostart
+-rw------- 1 root root  538 11月22日 09:06 default.xml
+-rw------- 1 root root  558 11月22日 10:26 pool.xml
+$ virsh -c qemu:///system vol-list pool
+ 名称        路径
+-----------------------------------------------------------------
+ new.qcow2   /media/Another/Date/软件/系统镜像/虚拟机/new.qcow2
+
+$ virsh -c qemu:///system vol-list 系统镜像（仅名称）
+名称
+------------------------------------------------------------------------------------------------------------------------------------------------------
+cn_windows_7_professional_with_sp1_x64_dvd_u_677031.iso
+deepin-desktop-community-25.3.0-amd64.iso
+Hyper-V集成服务
+Nano11-Windows11中文版构建工具-main.zip
+openEuler-24.03-LTS-SP3-x86_64-dvd.iso
+SKill
+tiny11builder-main.zip
+ubuntu-26.04.1-desktop-amd64.iso
+uos-desktop-20-professional-1070-amd64-202610-fix.iso
+Ventoy
+Windows
+XTZJ_GHOST_XP_SP3_CJB_2014_12.iso
+可用密钥.txt
+虚拟机
+
+
+## 6 网络
+$ virsh -c qemu:///system net-dumpxml default
+<network connections='1'>
+  <name>default</name>
+  <uuid>e62392a4-78ed-4b82-8ccb-35f535bdafe6</uuid>
+  <forward mode='nat'>
+    <nat>
+      <port start='1024' end='65535'/>
+    </nat>
+  </forward>
+  <bridge name='virbr0' stp='on' delay='0'/>
+  <mac address='52:54:00:d7:53:78'/>
+  <ip address='192.168.122.1' netmask='255.255.255.0'>
+    <dhcp>
+      <range start='192.168.122.2' end='192.168.122.254'/>
+    </dhcp>
+  </ip>
+</network>
+
+$ lspci | grep -iE ethernet|network
+00:14.3 Network controller: Intel Corporation Wi-Fi 6 AX201 (rev 30)
+$ ls /sys/class/net
+lo
+virbr0
+vnet4
+wlp0s20f3
+$ nmcli device
+wlp0s20f3:wifi:connected:CU_aeb6
+lo:loopback:connected (externally):lo
+virbr0:bridge:connected (externally):virbr0
+vnet4:tun:connected (externally):vnet4
+p2p-dev-wlp0s20f3:wifi-p2p:disconnected:
+$ systemctl is-active NetworkManager systemd-networkd
+active
+inactive
+$ iw phy | grep -A9 'Supported interface modes'
+	Supported interface modes:
+		 * IBSS
+		 * managed
+		 * AP
+		 * AP/VLAN
+		 * monitor
+		 * P2P-client
+		 * P2P-GO
+		 * P2P-device
+	Band 1:
+
+## 7 包状态
+cmake                  install ok installed 3.31.4-2deepin1
+qt6-base-dev           install ok installed 6.8.0+dfsg-0deepin42
+qt6-tools-dev          install ok installed 6.8.0-0deepin3
+libdtk6core-dev        install ok installed 6.7.52
+libdtk6gui-dev         install ok installed 6.7.52
+libdtk6widget-dev      install ok installed 6.7.52
+libvirt-dev            install ok installed 10.7.0+really9.10.0-1deepin21
+libosinfo-1.0-dev      install ok installed 1.11.0-2
+virt-viewer            install ok installed 11.0-3
+packagekit             install ok installed 1.3.1-1+deb13u1deepin1
+osinfo-db              install ok installed 0.20240701-1
+ovmf                   install ok installed 2024.08-2deepin5
+swtpm                  install ok installed 0.7.0~rc2-1
+polkitd                install ok installed 123-3deepin9
+
+## 8 工程基线复验
+$ cmake --build build -j4
+[100%] Built target kvm-assistant-unit-stub
+[100%] Built target kvm-assistant
+$ ctest --test-dir build
+100% tests passed, 0 tests failed out of 1
+
+Total Test time (real) =   0.02 sec
+$ git tag / status
+p0-baseline
+?? evidence/
+1e1ab6e docs(p0): P0-4 编译验证通过，任务关单
