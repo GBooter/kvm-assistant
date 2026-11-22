@@ -161,4 +161,6 @@
 
 **M1-③ 进展（2026-11-22 13:1x，用户授权实现+单测；唯一 P0 级实施任务）**：`helperguard`（安全判定纯函数静态库）+ `setup-helper`（4 白名单操作，bridge-ctl 一期拒绝，argv 直传 execve 不经 shell，getpwnam 校验 uid≥1000，read-vm-log 域名白名单内部拼路径，syslog 审计）+ `HelperClient`（pkexec 异步封装，126/127→取消可重试）+ polkit policy 模板（auth_admin_keep）。**clean 构建通过，ctest 4/4（helper 56 check/0 fail，既有三目标无回归）。** 关键证据：真实 helper 进程验证 4 个越权/非法分支（bridge-ctl/未知操作/缺参/路径穿越）全部 exit=2 且未 exec 任何命令——T-30「越权拒绝」进程级证据。**挂起留 M4**：helper/policy 真实安装到系统路径、pkexec 提权实测、T-30 端到端日志展示（本机无 root/sudo）；F5 预审材料随 M4。审计 caller uid 一处需 M4 结合 `PKEXEC_UID` 修正（已留痕）。证据 `evidence/M1/M1-③*`。矩阵升 v1.6（T-30 子项通过）。**M1-③ 实现完成，M1-④~⑥ 待推进（G2 未过）。**
 
+**M1-④⑤⑥ 进展（2026-11-22 13:1x，延续「按你的建议来」授权，纯逻辑层）**：`setupstate`（S0~S6 状态机 + decideNext 转移 + 状态文件 schema 兼容/原子写语义）、`repairplan`（红卡→修复动作映射，F1 透传指引不误导、F4 降级手动 dpkg 文案、F2 卸载消费者检测 decideUnload）。**ctest 5/5（orchestrator 41 check/0 fail，既有四目标无回归）。** F2 逻辑直接关闭「卸载连带废掉 virt-manager」高风险矛盾（有消费者保留服务与组/无消费者才禁用移除）。**但 G2 仍不能标全绿**：S1 装包/S3 加组/S5 定义网络池的真实副作用调用、断点续装端到端、F4 故障注入(T-33)、F2 真实卸载(T-35)、T-04/05 磁盘处理均依赖真实服务/交互会话/测试 VM，按纪律挂起留 M4。本次只宣称逻辑层通过，不夸大。证据 `evidence/M1/M1-④⑤⑥*`。矩阵升 v1.7（T-02/T-35 子项通过）。**M1 六个子任务的逻辑层全部交付；端到端集成与实测留 M4 测试 VM，G2 待门评审。**
+
 **在 ◆G0 关闭前，不启动 M0 业务代码。** 若用户明确接受「无 `/dev/kvm`、无线桥接灰置」的降级基线，也可在 P0 记录中签署该例外后进入 M0，但 M2 的能力回归结论必须标注为受限验证。

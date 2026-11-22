@@ -8,6 +8,10 @@ set(PROJECT_SOURCES
     base/packagekitservice.h
     base/helperclient.cpp
     base/helperclient.h
+    base/setupstate.cpp
+    base/setupstate.h
+    base/repairplan.cpp
+    base/repairplan.h
     ui/mainwindow.cpp
     ui/mainwindow.h
 )

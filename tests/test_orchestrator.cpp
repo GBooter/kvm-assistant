@@ -1,0 +1,164 @@
+#include "base/setupstate.h"
+#include "base/repairplan.h"
+
+#include <QCoreApplication>
+#include <QJsonObject>
+
+#include <cstdio>
+
+// 断言式单测：M1-④ 状态机/状态文件 + M1-⑤ 修复计划 + M1-⑥ 消费者检测（F2）。
+// 不执行装包/改组/停服务，不碰 libvirt 与系统资产。
+
+static int failures = 0;
+static int checks = 0;
+
+static void check(bool ok, const char *what)
+{
+    ++checks;
+    if (!ok) {
+        ++failures;
+        std::printf("FAIL: %s\n", what);
+    }
+}
+
+static void testStageNames()
+{
+    bool ok = false;
+    check(setup::stageName(setup::Stage::S0_NotInstalled) == QStringLiteral("S0"), "stage S0 name");
+    check(setup::stageName(setup::Stage::S6_Done) == QStringLiteral("S6"), "stage S6 name");
+    check(setup::stageFromName(QStringLiteral("S2r"), ok) == setup::Stage::S2r_PendingReboot && ok,
+          "stage S2r parse");
+    setup::stageFromName(QStringLiteral("S99"), ok);
+    check(!ok, "unknown stage rejected");
+}
+
+static void testDecisions()
+{
+    using namespace setup;
+    check(needsReboot(true, false) && needsReboot(false, true) && needsReboot(true, true), "reboot either signal or marker");
+    check(!needsReboot(false, false), "no reboot");
+    check(groupsEffective(true, true), "groups effective");
+    check(!groupsEffective(true, false) && !groupsEffective(false, true), "groups not effective");
+
+    check(decideNext(Stage::S0_NotInstalled, false, false, false, false).next == Stage::S1_Installing, "S0->S1");
+    check(decideNext(Stage::S1_Installing, false, false, false, false).next == Stage::S1_Installing, "S1 stay if not done");
+    check(decideNext(Stage::S1_Installing, true, true, false, false).next == Stage::S2r_PendingReboot, "S1->S2r on reboot");
+    check(decideNext(Stage::S1_Installing, true, false, false, false).next == Stage::S3_AddingGroups, "S1->S3 no reboot");
+    check(decideNext(Stage::S3_AddingGroups, false, false, false, false).next == Stage::S4_PendingRelogin, "S3->S4 not effective");
+    check(decideNext(Stage::S3_AddingGroups, false, false, true, false).next == Stage::S5_ConfiguringLibvirt, "S3->S5 effective");
+    check(decideNext(Stage::S4_PendingRelogin, false, false, false, false).next == Stage::S4_PendingRelogin, "S4 stay if still not effective");
+    check(decideNext(Stage::S4_PendingRelogin, false, false, true, false).next == Stage::S5_ConfiguringLibvirt, "S4->S5 after relogin");
+    check(decideNext(Stage::S5_ConfiguringLibvirt, false, false, false, false).next == Stage::S5_ConfiguringLibvirt, "S5 stay if not ready");
+    check(decideNext(Stage::S5_ConfiguringLibvirt, false, false, false, true).next == Stage::S6_Done, "S5->S6 done");
+}
+
+static void testStateFile()
+{
+    setup::SetupState s;
+    s.stage = setup::Stage::S3_AddingGroups;
+    s.packagesDone = true;
+    s.groupsAdded = true;
+    s.lastError = QStringLiteral("none");
+    s.updatedAt = QStringLiteral("2026-11-22T13:00:00");
+    s.appVersion = QStringLiteral("0.2.0");
+    const QJsonObject o = setup::toJson(s);
+    check(o.value(QStringLiteral("schemaVersion")).toInt() == setup::SCHEMA_VERSION, "state schema version");
+    check(o.value(QStringLiteral("stage")).toString() == QStringLiteral("S3"), "state stage serialized");
+
+    bool ok = false;
+    const setup::SetupState r = setup::fromJson(o, ok);
+    check(ok, "state round-trip ok");
+    check(r.stage == setup::Stage::S3_AddingGroups && r.packagesDone && r.groupsAdded, "state fields round-trip");
+    check(setup::isIncomplete(r), "S3 incomplete");
+
+    setup::SetupState done;
+    done.stage = setup::Stage::S6_Done;
+    check(!setup::isIncomplete(done), "S6 complete");
+
+    QJsonObject bad = o;
+    bad.insert(QStringLiteral("schemaVersion"), setup::SCHEMA_VERSION + 1);
+    setup::fromJson(bad, ok);
+    check(!ok, "schema mismatch rejected (discard & rebuild)");
+
+    QJsonObject badStage = o;
+    badStage.insert(QStringLiteral("stage"), QStringLiteral("S99"));
+    setup::fromJson(badStage, ok);
+    check(!ok, "bad stage rejected");
+
+    check(setup::stateFileName() == QStringLiteral("setup-state.json"), "state file name");
+}
+
+static void testRepairPlan()
+{
+    using namespace repair;
+    env::CardResult c;
+    c.card = env::Card::Packages;
+    c.guidance = env::Guidance::InstallPackages;
+    c.state = env::State::Red;
+    check(planForCard(c).action == Action::InstallPackages && planForCard(c).automatable, "missing packages -> install");
+
+    c.card = env::Card::Packages;
+    c.guidance = env::Guidance::RepairPackages;
+    check(planForCard(c).action == Action::RepairPackages, "half-configured -> repair system");
+
+    c.card = env::Card::DevKvm;
+    c.guidance = env::Guidance::PassthroughOrNested;
+    const RepairStep f1 = planForCard(c);
+    check(f1.action == Action::PassthroughGuidance && !f1.automatable, "F1 node missing -> passthrough guidance, NOT add-groups");
+
+    c.card = env::Card::Groups;
+    c.guidance = env::Guidance::AddGroups;
+    check(planForCard(c).action == Action::AddGroups, "groups missing -> add-groups");
+
+    c.guidance = env::Guidance::Relogin;
+    check(planForCard(c).action == Action::Relogin && !planForCard(c).automatable, "relogin is guidance only");
+
+    c.card = env::Card::DefaultNet;
+    c.guidance = env::Guidance::DefineNet;
+    check(planForCard(c).action == Action::DefineNetwork, "net -> define network");
+
+    // buildPlan 跳过绿卡，顺序稳定
+    QVector<env::CardResult> cards;
+    env::CardResult green; green.state = env::State::Green; green.card = env::Card::CpuVirt;
+    env::CardResult red1; red1.state = env::State::Red; red1.card = env::Card::Packages; red1.guidance = env::Guidance::InstallPackages;
+    env::CardResult red2; red2.state = env::State::Red; red2.card = env::Card::DefaultNet; red2.guidance = env::Guidance::DefineNet;
+    cards << green << red1 << red2;
+    const QVector<RepairStep> plan = buildPlan(cards);
+    check(plan.size() == 2, "buildPlan skips green");
+    check(plan.at(0).card == env::Card::Packages && plan.at(1).card == env::Card::DefaultNet, "buildPlan stable order");
+
+    check(repairSystemText(true).contains(QStringLiteral("一键修复")), "verified -> one-click text");
+    check(repairSystemText(false).contains(QStringLiteral("dpkg --configure -a")), "unverified -> manual dpkg guidance (F4)");
+}
+
+static void testUnloadConsumers()
+{
+    using namespace repair;
+    ConsumerCheck none;
+    const UnloadDecision d0 = decideUnload(none);
+    check(d0.disableService && d0.removeGroups, "no consumer -> disable service + remove groups");
+
+    ConsumerCheck vm;
+    vm.virtManagerInstalled = true;
+    const UnloadDecision d1 = decideUnload(vm);
+    check(!d1.disableService && !d1.removeGroups, "virt-manager installed -> keep service + groups (F2)");
+    check(d1.explain.contains(QStringLiteral("virt-manager")), "F2 explain mentions virt-manager");
+
+    ConsumerCheck conn;
+    conn.activeNonSelfConnections = 1;
+    const UnloadDecision d2 = decideUnload(conn);
+    check(!d2.disableService && !d2.removeGroups, "active connection -> keep service + groups (F2)");
+}
+
+int main(int argc, char *argv[])
+{
+    QCoreApplication app(argc, argv);
+    testStageNames();
+    testDecisions();
+    testStateFile();
+    testRepairPlan();
+    testUnloadConsumers();
+    std::printf("%s: orchestrator %d checks, %d failures\n",
+                failures ? "FAIL" : "PASS", checks, failures);
+    return failures ? 1 : 0;
+}

@@ -46,3 +46,16 @@ target_link_libraries(kvm-assistant-test-helper PRIVATE
     kvm-assistant-helperguard
 )
 add_test(NAME helper COMMAND kvm-assistant-test-helper)
+
+add_executable(kvm-assistant-test-orchestrator
+    test_orchestrator.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/setupstate.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/repairplan.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/envdetector.cpp
+)
+target_include_directories(kvm-assistant-test-orchestrator PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-orchestrator PRIVATE
+    Qt6::Core
+    PkgConfig::LIBVIRT
+)
+add_test(NAME orchestrator COMMAND kvm-assistant-test-orchestrator)

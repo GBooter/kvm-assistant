@@ -1,6 +1,6 @@
 # KVM助手 验收追溯矩阵
 
-- 版本：v1.6（v1.0 全量映射；v1.1 按 P0 基线复测更新 §4；v1.2 按用户决策调整 T-38 一期范围；v1.3 记录 M0 验证结果与证据命名口径；v1.4 记录 M1-① EnvDetector 单元层子项通过；v1.5 记录 M1-② PackageKitService 单元层子项通过；v1.6 记录 M1-③ helper 单元层+越权拒绝进程级子项通过）
+- 版本：v1.7（v1.0 全量映射；v1.1 按 P0 基线复测更新 §4；v1.2 按用户决策调整 T-38 一期范围；v1.3 记录 M0 验证结果与证据命名口径；v1.4 记录 M1-① EnvDetector 单元层子项通过；v1.5 记录 M1-② PackageKitService 单元层子项通过；v1.6 记录 M1-③ helper 单元层+越权拒绝进程级子项通过；v1.7 记录 M1-④⑤⑥ 状态机/修复计划/F2 消费者检测单元层子项通过）
 - 日期：2026-11-22
 - 来源：《KVM助手-详细开发指导方案.md》v4.1 §6（T-01~T-38）、《KVM助手-开发流程.md》v1.1 §3.1
 - 用途：把每条验收项绑定到阶段门、任务、验证层次与证据路径；任务归档时必须填入实际证据路径
@@ -41,7 +41,7 @@ evidence/
 | ID | 验收项 | 门 | 关联任务 | 层次 | 证据路径（待填） | 状态 |
 |---|---|---|---|---|---|---|
 | T-01 | 干净环境一键安装，≤2 次授权，九卡全绿 | M1 | M1-①_envdetector、M1-④_orchestrator | 集成 | `evidence/M1/T-01_*`；单元层子项已验 `evidence/M1/M1-①_envdetector_unit.log` | 单元层通过（36 check/0 fail，含 F1 两态真实对照）；端到端九卡全绿未开始（依赖 M1-④/⑤）|
-| T-02 | 中途重启 / 注销断点续装幂等 | M1 | M1-④_orchestrator | 集成 | `evidence/M1/T-02_*` | 未开始 |
+| T-02 | 中途重启 / 注销断点续装幂等 | M1 | M1-④_orchestrator | 集成 | `evidence/M1/T-02_*`；子项已验 `evidence/M1/M1-④⑤⑥_orchestrator_unit.log` | 状态机转移+状态文件 schema 兼容子项通过（41 check）；真实重启/重登续装未开始 |
 | T-03 | 一键修复（停服务/停网络/删组） | M1 | M1-⑤_repair | 集成 | `evidence/M1/T-03_*` | 未开始 |
 | T-04 | 卸载-保留磁盘 | M1 | M1-⑥_uninstall | 集成 | `evidence/M1/T-04_*` | 未开始 |
 | T-05 | 卸载-彻底删除，池目录与无关文件不受影响 | M1 | M1-⑥_uninstall | 故障 | `evidence/M1/T-05_*` | 未开始 |
@@ -75,7 +75,7 @@ evidence/
 | T-32b | 应用升级状态文件兼容（schema 不匹配重建） | M4 | M4-③_errorstate | 故障 | `evidence/M4/T-32b_*` | 未开始 |
 | T-33 | RepairSystem 真实修复效果；不通过则 UI 已降级 | M1 | M1-⑤_repair | 故障 | `evidence/M1/T-33_*` | 未开始 |
 | T-34 | /dev/kvm 节点缺失引导，不误导为「加组即可」 | M1 | M1-①_envdetector | 故障 | `evidence/M1/T-34_*` | 未开始 |
-| T-35 | 卸载消费者检测：有 virt-manager 时保留服务与组 | M1 | M1-⑥_uninstall | 故障 | `evidence/M1/T-35_*` | 未开始 |
+| T-35 | 卸载消费者检测：有 virt-manager 时保留服务与组 | M1 | M1-⑥_uninstall | 故障 | `evidence/M1/T-35_*`；子项已验 `evidence/M1/M1-④⑤⑥_orchestrator_unit.log` | 决策逻辑子项通过（有消费者保留/无消费者禁用移除，F2）；端到端卸载未开始（测试 VM）|
 | T-36 | 一键添加磁盘全流程：只填容量→建卷挂载，空间不足拦截 | M2（M3a 复验配置中心侧） | M2-④_wizard、M3a-②_disk | 集成 | `evidence/M2/T-36_*` | 未开始 |
 | T-37 | 拖拽 ISO + 静默导入，清理入口只删池卷不删原文件 | M2（M3a 复验 ISO 库侧） | M2-④_wizard、M3a-⑦_isolibrary | 系统 | `evidence/M2/T-37_*` | 未开始 |
 | T-38 | **一期范围调整为：NAT 一键上网 + IP 直显**；桥接同网段与断网注入回滚随灰置决策移二期 | M3b | M3b-①_nat | 集成 | `evidence/M3b/T-38_*` | 未开始 |

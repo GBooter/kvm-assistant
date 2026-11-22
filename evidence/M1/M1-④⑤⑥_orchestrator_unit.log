@@ -1,0 +1,22 @@
+# M1-④⑤⑥ 编排层构建与断言式单测证据
+时间：2026-11-22 13:31:59 CST
+
+## 1. 构建
+cmake --build build -j4 → exit=0（主程序 + helper + 5 test 目标）
+
+## 2. ctest 全量 5/5
+1/5 Test #1: appconfig ........................   Passed    0.10 sec
+2/5 Test #2: envdetector ......................   Passed    0.26 sec
+3/5 Test #3: packagekitservice ................   Passed    0.18 sec
+4/5 Test #4: helper ...........................   Passed    0.05 sec
+5/5 Test #5: orchestrator .....................   Passed    0.14 sec
+100% tests passed, 0 tests failed out of 5
+
+## 3. orchestrator 断言明细（41 checks / 0 failures）
+PASS: orchestrator 41 checks, 0 failures
+
+## 4. 回归：既有四目标
+appconfig          PASS
+envdetector        PASS
+packagekitservice  PASS
+helper             PASS
