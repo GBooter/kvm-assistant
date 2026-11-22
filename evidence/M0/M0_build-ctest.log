@@ -1,0 +1,32 @@
+$ cmake --build build --clean-first -j8
+[  0%] Built target kvm-assistant-test-appconfig_autogen_timestamp_deps
+[  0%] Built target kvm-assistant_autogen_timestamp_deps
+[ 14%] Automatic MOC for target kvm-assistant
+[ 14%] Automatic MOC for target kvm-assistant-test-appconfig
+[ 14%] Built target kvm-assistant-test-appconfig_autogen
+[ 21%] Building CXX object tests/CMakeFiles/kvm-assistant-test-appconfig.dir/test_appconfig.cpp.o
+[ 35%] Building CXX object tests/CMakeFiles/kvm-assistant-test-appconfig.dir/__/src/base/appconfig.cpp.o
+[ 35%] Building CXX object tests/CMakeFiles/kvm-assistant-test-appconfig.dir/kvm-assistant-test-appconfig_autogen/mocs_compilation.cpp.o
+[ 35%] Built target kvm-assistant_autogen
+[ 42%] Generating translations/kvm-assistant_zh_CN.qm
+Updating '/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/src/translations/kvm-assistant_zh_CN.qm'...
+    Generated 9 translation(s) (9 finished and 0 unfinished)
+[ 64%] Building CXX object src/CMakeFiles/kvm-assistant.dir/main.cpp.o
+[ 64%] Building CXX object src/CMakeFiles/kvm-assistant.dir/base/appconfig.cpp.o
+[ 64%] Building CXX object src/CMakeFiles/kvm-assistant.dir/kvm-assistant_autogen/mocs_compilation.cpp.o
+[ 71%] Building CXX object src/CMakeFiles/kvm-assistant.dir/ui/mainwindow.cpp.o
+[ 78%] Linking CXX executable kvm-assistant-test-appconfig
+[ 85%] Built target kvm-assistant-test-appconfig
+[ 92%] Linking CXX executable kvm-assistant
+[100%] Built target kvm-assistant
+build exit=0
+
+$ ctest --test-dir build --output-on-failure
+Internal ctest changing into directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build
+Test project /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build
+    Start 1: appconfig
+1/1 Test #1: appconfig ........................   Passed    0.02 sec
+
+100% tests passed, 0 tests failed out of 1
+
+Total Test time (real) =   0.02 sec

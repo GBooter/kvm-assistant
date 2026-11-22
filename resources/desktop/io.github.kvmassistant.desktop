@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=KVM Assistant
+Name[zh_CN]=KVM 助手
+GenericName=Virtual Machine Manager
+GenericName[zh_CN]=虚拟机管理器
+Comment=Create and manage KVM virtual machines on deepin
+Comment[zh_CN]=在 deepin 上创建与管理 KVM 虚拟机
+Exec=kvm-assistant
+Icon=kvm-assistant
+Terminal=false
+Categories=System;
+StartupNotify=true
+StartupWMClass=kvm-assistant
+Keywords=KVM;QEMU;libvirt;virtual machine;虚拟机;

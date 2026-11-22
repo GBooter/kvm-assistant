@@ -1,0 +1,6 @@
+# M0 单实例验证（T-19 的 M0 基础部分；完整 T-19 在 M4）
+$ DISPLAY=:0 ./build/src/kvm-assistant  (second launch)
+dtk.dguihelper: Process is started: pid= 46848 arguments= QList("./build/src/kvm-assistant")
+exit=0 elapsed=0s
+focus pid=46848
+app processes: 46848 

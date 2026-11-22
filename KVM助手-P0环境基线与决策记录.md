@@ -1,6 +1,6 @@
 # KVM助手 P0 环境基线与决策记录
 
-- 版本：v1.2（v1.0 首测 @11:13；v1.1 裸机复测；v1.2 记录用户决策拍板）
+- 版本：v1.3（v1.0 首测 @11:13；v1.1 裸机复测；v1.2 记录用户决策拍板；v1.3 M0 实测补充显示缩放与取证像素口径）
 - 日期：2026-11-22
 - 采集方式：**真实裸机 X11 桌面会话**下的只读命令 + libvirt 只读 API（`virsh -c qemu:///system`）
 - 证据文件：`evidence/P0/P0-2_env-recheck_20261122.log`（209 行，含全部命令与原始输出）
@@ -57,6 +57,8 @@
 | DTK 控件 | 20 个选型符号存在，**DTreeView 不存在** | 附录 A | 沿用 |
 | 网络栈 | NetworkManager active；systemd-networkd inactive | A | 一致 |
 | 开发依赖 | cmake 3.31.4 / qt6-base-dev 6.8.0 / qt6-tools-dev 6.8.0 / libdtk6core·gui·widget-dev 6.7.52 / libvirt-dev 9.10 / libosinfo-1.0-dev 1.11 全部 `install ok installed` | A | 首测「全缺」已解除 |
+| **显示会话 / 缩放** | X11 `DISPLAY=:0`；物理 3200×2000；**Qt DPR=1.75**，逻辑屏 1829×1143 | A（M0 实测） | **新增** | X11 工具（xdotool/xprop/import）用物理像素、Qt 用逻辑像素，换算 ×1.75；最小 960×640 逻辑＝1680×1120 物理 |
+| 打包工具 | dpkg-dev 1.22.6 在位；**debhelper / lintian 未安装** | A（M0 实测） | **新增** | debian 雏形只能做 parsechangelog / checkbuilddeps 级验证；deb 构建与 lintian 需授权安装后补验 |
 
 > **硬件规格差异的开发后果**：向导默认 vCPU/内存、环境管家「宿主：N 核 · M GiB」展示、U1 空间预检阈值**一律运行时取值，禁止硬编码附录 A 的 16 核 / 31 GiB**。本机 8 线程 / 15.4 GiB 且已有 VM 占用 2 vCPU / 4 GiB，默认推荐值须留宿主余量。
 
@@ -223,3 +225,4 @@
 | 6 | 无线-only，无 Ethernet controller | U3 桥接、P0 #7、T-38 | 桥接入口按决策灰置或需外部测试机；`iw phy` 的 AP/VLAN **不可**作为 station 4addr 可桥接的依据 |
 | 7 | 已有运行中域 `linux2022`（SATA + virtio + NAT） | 测试纪律、T-05/T-35 卸载验证 | 测试资产隔离（§7）；同时它证明 KVM/NAT/virtio 路径在本机真实可用 |
 | 8 | 真实 X11 交互会话可用 | T-01/T-03/T-17/T-19/T-35、helper 实测 | polkit 触点与四组合矩阵可在本机取证；Wayland 组合仍需切换会话验证 |
+| 9 | **DPR=1.75，X11 与 Qt 像素口径不同** | T-17/T-18 四组合矩阵、全部 GUI 取证、最小尺寸判定 | 截图 / 坐标 / WM_NORMAL_HINTS 一律标注物理或逻辑像素（×1.75 换算）；最小 960×640 逻辑＝1680×1120 物理；**不得把物理提示值当缺陷，也不得用物理坐标直接断言逻辑尺寸**（M0 曾据此误报，见 `evidence/M0/M0-验证记录.md` §4） |

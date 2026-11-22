@@ -1,0 +1,8 @@
+kvm-assistant (0.1.0-1) unstable; urgency=medium
+
+  * M0 skeleton: CMake build system, DApplication single instance,
+    three-page DMainWindow, DConfig meta with code-default fallback,
+    zh_CN translation skeleton including qtbase, about dialog with
+    non-official disclaimer.
+
+ -- KVM Assistant Dev <kvm-assistant@localhost>  Sun, 22 Nov 2026 12:00:00 +0800

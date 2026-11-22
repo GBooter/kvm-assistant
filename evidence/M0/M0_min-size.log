@@ -1,0 +1,12 @@
+# M0 最小尺寸验证（方案 §3.1 最小 960x640；DPR=1.75，xdotool/xprop 用物理像素，Qt 用逻辑像素）
+# 逻辑下限 960x640 == 物理 1680x1120
+请求物理 2400x1600 -> 实际  Geometry: 2400x1600
+请求物理 1680x1120 -> 实际  Geometry: 1680x1120
+请求物理 1000x800 -> 实际  Geometry: 1680x1120
+请求物理 1680x1120 -> 实际  Geometry: 1680x1120
+# 最终 WM_NORMAL_HINTS
+WM_NORMAL_HINTS(WM_SIZE_HINTS):
+		user specified size: 1680 by 1120
+		program specified minimum size: 1680 by 1120
+		program specified resize increment: 2 by 2
+		window gravity: Static

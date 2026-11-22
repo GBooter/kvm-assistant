@@ -1,0 +1,72 @@
+{
+  "magic": "dsg.config.meta",
+  "version": "1.0",
+  "contents": {
+    "isoDirectory": {
+      "value": "",
+      "serial": 0,
+      "flags": [],
+      "name": "ISO browse directory",
+      "name[zh_CN]": "ISO 浏览目录",
+      "description": "Starting directory of the ISO file browser; remembers the last used location.",
+      "description[zh_CN]": "ISO 文件浏览的起始目录，记忆上次使用位置。",
+      "permissions": "readwrite",
+      "visibility": "public"
+    },
+    "isoScanDirs": {
+      "value": [],
+      "serial": 0,
+      "flags": [],
+      "name": "ISO library scan directories",
+      "name[zh_CN]": "ISO 库扫描目录",
+      "description": "Directories scanned incrementally by the ISO library.",
+      "description[zh_CN]": "ISO 库增量扫描的目录列表。",
+      "permissions": "readwrite",
+      "visibility": "public"
+    },
+    "autoOpenViewer": {
+      "value": true,
+      "serial": 0,
+      "flags": [],
+      "name": "Open viewer automatically",
+      "name[zh_CN]": "自动打开显示器",
+      "description": "Open virt-viewer automatically after creating or starting a virtual machine.",
+      "description[zh_CN]": "创建或开机后自动打开 virt-viewer 显示窗口。",
+      "permissions": "readwrite",
+      "visibility": "public"
+    },
+    "confirmForceOff": {
+      "value": true,
+      "serial": 0,
+      "flags": [],
+      "name": "Confirm forced power off",
+      "name[zh_CN]": "强制断电二次确认",
+      "description": "Ask for a second confirmation before forcing a virtual machine off.",
+      "description[zh_CN]": "强制断电前要求二次确认。",
+      "permissions": "readwrite",
+      "visibility": "public"
+    },
+    "autoResumeSetup": {
+      "value": true,
+      "serial": 0,
+      "flags": [],
+      "name": "Resume setup automatically",
+      "name[zh_CN]": "自动续装环境",
+      "description": "Resume an interrupted environment setup after reboot or re-login.",
+      "description[zh_CN]": "重启或重新登录后自动续装未完成的环境配置。",
+      "permissions": "readwrite",
+      "visibility": "public"
+    },
+    "poolDefault": {
+      "value": "default",
+      "serial": 0,
+      "flags": [],
+      "name": "Default storage pool",
+      "name[zh_CN]": "默认存储池",
+      "description": "Storage pool used for newly created virtual machines; never hardcode the pool path.",
+      "description[zh_CN]": "新建虚拟机使用的存储池；池路径不硬编码。",
+      "permissions": "readwrite",
+      "visibility": "public"
+    }
+  }
+}

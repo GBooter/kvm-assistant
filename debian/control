@@ -1,0 +1,29 @@
+Source: kvm-assistant
+Section: utils
+Priority: optional
+Maintainer: KVM Assistant Dev <kvm-assistant@localhost>
+Build-Depends: debhelper-compat (= 13),
+               cmake (>= 3.16),
+               pkg-config,
+               qt6-base-dev (>= 6.8),
+               qt6-tools-dev,
+               qt6-tools-dev-tools,
+               qt6-l10n-tools,
+               libdtk6core-dev (>= 6.7),
+               libdtk6gui-dev (>= 6.7),
+               libdtk6widget-dev (>= 6.7),
+               libvirt-dev,
+               libosinfo-1.0-dev
+Standards-Version: 4.7.0
+Homepage: https://github.com/kvmassistant/kvm-assistant
+Rules-Requires-Root: no
+
+Package: kvm-assistant
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Description: KVM virtual machine assistant for deepin
+ A friendly KVM virtual machine assistant for deepin, covering environment
+ checks, virtual machine lifecycle, a guided install wizard, storage and ISO
+ management.
+ .
+ This is not an official deepin application.

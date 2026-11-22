@@ -1,0 +1,11 @@
+# M0 qtbase_zh_CN 真实验证：--help/--version 文本来自 qtbase 的 QCommandLineParser
+$ LANG=zh_CN.UTF-8 ./build/src/kvm-assistant --help
+用法：./build/src/kvm-assistant [选项]
+
+选项：
+  -h, --help     在命令行选项上显示帮助。
+  --help-all     Displays help, including generic Qt options.
+  -v, --version  显示版本信息。
+
+$ LANG=zh_CN.UTF-8 ./build/src/kvm-assistant --version
+kvm-assistant 0.1.0

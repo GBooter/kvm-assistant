@@ -1,0 +1,10 @@
+dtk.dsg.config: Can't acquire config manager. error:"Can't load resource: /io.github.kvmassistant.settings, for the appid:[io.github.kvmassistant]."
+dtk.dsg.config: DConfig is invalid of appid=io.github.kvmassistant name=io.github.kvmassistant.settings, subpath=
+INFO: DConfig backend available = no
+dtk.dsg.config: DConfig is invalid of appid=io.github.kvmassistant name=io.github.kvmassistant.settings, subpath=
+dtk.dsg.config: DConfig is invalid of appid=io.github.kvmassistant name=io.github.kvmassistant.settings, subpath=
+dtk.dsg.config: DConfig is invalid of appid=io.github.kvmassistant name=io.github.kvmassistant.settings, subpath=
+dtk.dsg.config: DConfig is invalid of appid=io.github.kvmassistant name=io.github.kvmassistant.settings, subpath=
+dtk.dsg.config: DConfig is invalid of appid=io.github.kvmassistant name=io.github.kvmassistant.settings, subpath=
+dtk.dsg.config: DConfig is invalid of appid=io.github.kvmassistant name=io.github.kvmassistant.settings, subpath=
+PASS: appconfig 17 checks, 0 failures

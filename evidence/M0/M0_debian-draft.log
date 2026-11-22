@@ -1,0 +1,25 @@
+# debian 雏形验证（debhelper/lintian 未安装，构建验证受阻，如实记录）
+$ dpkg-parsechangelog
+Source: kvm-assistant
+Version: 0.1.0-1
+Distribution: unstable
+Urgency: medium
+Maintainer: KVM Assistant Dev <kvm-assistant@localhost>
+Timestamp: 1795320000
+Date: Sun, 22 Nov 2026 12:00:00 +0800
+Changes:
+ kvm-assistant (0.1.0-1) unstable; urgency=medium
+ .
+   * M0 skeleton: CMake build system, DApplication single instance,
+     three-page DMainWindow, DConfig meta with code-default fallback,
+     zh_CN translation skeleton including qtbase, about dialog with
+     non-official disclaimer.
+
+$ dpkg-checkbuilddeps
+dpkg-checkbuilddeps: error: Unmet build dependencies: debhelper-compat (= 13)
+checkbuilddeps exit=1
+
+# 工具可用性
+dpkg-buildpackage: yes
+dh: NO
+lintian: NO

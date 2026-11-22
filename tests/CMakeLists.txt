@@ -1,9 +1,13 @@
-# 断言式单元测试骨架。
-# M0 起在此添加 XmlBuilder / 状态机 / 校验 / 错误映射等纯逻辑测试。
-# 每个测试对应验收矩阵中的单元层 T-xx 证据路径。
+# 断言式单元测试。每个测试对应验收矩阵中的单元层 T-xx 证据路径。
+# 断言用显式 check 而非 Q_ASSERT，保证 Release 构建（QT_NO_DEBUG）下依然生效。
 
-add_executable(kvm-assistant-unit-stub unit_stub.cpp)
-target_link_libraries(kvm-assistant-unit-stub PRIVATE
-    Qt6::Core
+add_executable(kvm-assistant-test-appconfig
+    test_appconfig.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/appconfig.cpp
 )
-add_test(NAME unit_stub COMMAND kvm-assistant-unit-stub)
+target_include_directories(kvm-assistant-test-appconfig PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-appconfig PRIVATE
+    Qt6::Core
+    Dtk6::Core
+)
+add_test(NAME appconfig COMMAND kvm-assistant-test-appconfig)
