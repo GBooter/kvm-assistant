@@ -1,6 +1,6 @@
 # KVM助手（kvm-assistant）详细开发指导方案
 
-- 版本：v4.2（决策与实测纠偏版；v4.1 常用操作体验优化；配套《KVM助手-方案审计报告.md》v3 + 2026-11-22 独立复核 + v4.1 体验优化 + v4.2 决策/实测同步）
+- 版本：v4.3（D-Bus 接口纠偏版；v4.2 决策与实测纠偏；v4.1 常用操作体验优化；配套《KVM助手-方案审计报告.md》v3 + 2026-11-22 独立复核 + v4.1 体验优化 + v4.2 决策/实测同步 + v4.3 D-Bus 接口纠偏）
 - 日期：2026-11-22
 - 目标平台：deepin 25（社区版 25.3 已验证；一期仅 amd64）
 - 技术栈：C++ / Qt 6.8 / DTK6 Widgets（已确认）
@@ -15,6 +15,7 @@
   - **F6（低）** §8、§9 风险 22、附录 A：工期由 17~28 人日重估为 26~56 人日（1.5~2×）；appId / 许可证列 P0 门硬待办；附录 A 补充「能力类事实吻合、运行状态类结论须在 P0 于目标交付环境重新固化」的复核说明。
 - **v4.1 修订摘要（常用操作体验优化，文内以「U#」标注）**：针对「原生 KVM 添加磁盘/挂 ISO/改网络逻辑繁琐、不符合普通用户直觉」的问题，确立「把 libvirt 专业抽象藏到后台、用户只面对意图」的设计原则。**U1 一键添加磁盘**：用户只需给容量，后台自动选默认池→建 qcow2 卷→按 OS 选总线→热挂载→存配置，空间预检前置，高级项折叠。 **U2 ISO 拖拽 + 静默导入（用户决策：静默自动导入）**：拖 ISO 到窗口任意处或点选文件即挂光驱，读不到时后台自动 `virStorageVolUpload` 导入池（用户无感知），配「最近使用」+ 下载目录增量扫描 + 池内 ISO 清理入口。 **U3 场景化网络（用户决策：NAT + 桥接都做，进一期）**：把「选网络」翻译成「选上网方式」——NAT（能上网，推荐）/ 桥接（局域网可见），网卡型号默认「自动」，改完直接显示 guest IP；桥接涉及 helper 扩权、短暂断网、NetworkManager 协作等代价，已在 §2.4.6 如实设计。 **U4 配套**：功能矩阵、向导、ISO 库、错误场景、测试项（T-36~38）、工作量、风险、helper 白名单同步更新。v4 的 F1~F6 全部保留，无冲突。
 - **v4.2 修订摘要（决策与实测纠偏，2026-11-22 用户授权同步）**：① **桥接移回二期**（用户拍板「桥接灰置，一期只交 NAT」+ P0 实测宿主无线-only、无 Ethernet controller）：一期桥接入口灰置并明示原因，§2.4.6 桥接技术设计保留为二期依据；② **polkit 触点回到 2 个**，helper 白名单移除 `bridge-ctl`（二期再实现）；③ **T-38 拆分**：一期只验 NAT 子项，桥接子项登记二期；④ **三页容器改 QStackedWidget**（M0 实测：DStackWidget 的 setCurrentIndex 为 protected、popWidget 默认删除 widget，是推进/回退导航栈；DStackWidget 仅用于 M2 向导）；⑤ **主窗口初始尺寸来源明确**：show 前 resize() 被 DMainWindow 覆盖，初始尺寸 DTK 默认，代码只设最小 960×640（逻辑像素）；⑥ **C8 翻译顺序加严**：加载必须先于任何 tr() 取值（含 productName/description），不仅是先于窗口创建；⑦ **取证像素口径**：本机 DPR=1.75，X11 工具用物理像素、Qt 用逻辑像素，GUI 证据须标注口径；⑧ 工作量与风险表同步（M3b NAT-only 3~6 人日，合计 28~59，桥接增量外置二期）。
+- **v4.3 修订摘要（D-Bus 接口纠偏，2026-11-22 M1-② 实证同步）**：以本机权威 XML `/usr/share/dbus-1/interfaces/org.freedesktop.PackageKit*.xml` 为准，修正 §4.3 / §2.1.2 / §2.1.4 五处签名：① `ResolvePackages`→`Resolve`；② `RemovePackages` 三参→四参 `(t flags, as ids, b autoremove, b unused)`；③ `RestartRequired` 信号→Transaction `RequireRestart(u,s)` + 主接口 `RestartSchedule()`；④ 明确进度载体为 `PropertyChanged(Percentage)`（-1 indeterminate）；⑤ `ErrorCode(u,s)` 无本机枚举数值头文件，忙/锁按 detail 关键词识别、其余原文折叠展示（B13）。实现已同步（`PackageKitService`），本轮仅同步设计描述；不改变功能与验收口径。历史摘要中 v4.1/v4.2 字样为演进记录，保留。
 - 本文档为开发指导，不含实现代码。环境事实与实证结论见附录 A；实施流程见《KVM助手-开发流程.md》。
 
 ---
@@ -73,7 +74,7 @@
 
 ```
 S0 未安装 → S1 装包中（PackageKit，进度+包名；进度为 -1 时 indeterminate）
-S1 完成 → 重启判定（PackageKit RestartRequired 信号 + /var/run/reboot-required）
+S1 完成 → 重启判定（PackageKit Transaction `RequireRestart(u,s)` 信号〔主接口另有 `RestartSchedule()`，v4.3 纠偏，原写 RestartRequired 不存在〕+ /var/run/reboot-required）
    ├─ 需要 → S2r 待重启（说明原因；重启由用户触发或经 logind D-Bus 走 polkit；绝不主动重启）
    └─ 不需要 → S3
 S2r 重启后打开应用（或临时 autostart 自动拉起）→ 读状态文件 → S3
@@ -93,7 +94,7 @@ S6 完成（仪表盘全绿；清理状态文件与临时 autostart；DNotifySen
 
 #### 2.1.4 版本与升级
 
-已装版本（dpkg）vs 仓库候选（PackageKit GetUpdates/ResolvePackages）；"升级 KVM 组件"仅更新安装集相关包，不做全系统升级。界面如实标注"版本以 deepin 官方仓库为准"（当前 QEMU 8.2.0 / libvirt 9.10.0），不引第三方源。
+已装版本（dpkg）vs 仓库候选（PackageKit GetUpdates/Resolve，v4.3 纠偏，真实方法名无 Packages 后缀）；"升级 KVM 组件"仅更新安装集相关包，不做全系统升级。界面如实标注"版本以 deepin 官方仓库为准"（当前 QEMU 8.2.0 / libvirt 9.10.0），不引第三方源。
 
 #### 2.1.5 一键卸载
 
@@ -101,7 +102,7 @@ S6 完成（仪表盘全绿；清理状态文件与临时 autostart；DNotifySen
 2. 确认页列明移除包（=安装集；virt-manager 若存在列为可选）。
 3. 数据处理单选：**保留虚拟机与磁盘（默认）** / 彻底删除（DWarningButton 二次确认，逐池列卷与容量；仅删池内卷，绝不递归删池目录本身）。
 4. 配置清除勾选：purge（移 /etc/libvirt）或 remove。
-5. 执行：PackageKit RemovePackages(autoremove) → helper 停止 libvirtd；**禁用与移除组成员须先做「其他消费者检测」（F2）：查询是否仍安装 virt-manager 等 libvirt 客户端、是否存在其他活跃 libvirt 连接；仅当无其他消费者时才 `disable libvirtd` 并移除 libvirt/kvm 组成员，否则保持服务 enabled、保留组成员，并在结果页说明「检测到 virt-manager 等其他消费者，已保留 libvirtd 服务与组权限」**。→ 清状态文件。
+5. 执行：PackageKit RemovePackages(t flags, as ids, b autoremove, b unused)〔四参，v4.3 纠偏〕→ helper 停止 libvirtd；**禁用与移除组成员须先做「其他消费者检测」（F2）：查询是否仍安装 virt-manager 等 libvirt 客户端、是否存在其他活跃 libvirt 连接；仅当无其他消费者时才 `disable libvirtd` 并移除 libvirt/kvm 组成员，否则保持服务 enabled、保留组成员，并在结果页说明「检测到 virt-manager 等其他消费者，已保留 libvirtd 服务与组权限」**。→ 清状态文件。
 6. 结果页报告移除/保留项；提示重启后内核模块不再加载（不强制）。
 7. 应用自身卸载（deb remove）与环境卸载独立；postrm 仅清系统级文件，用户数据按商店策略处理（D3）。
 
@@ -406,7 +407,7 @@ UI → 服务 → 基础单向依赖；服务间信号槽协作；UI 不直调 l
 | 版本/能力 | virConnectGetVersion / GetDomainCapabilities | daemon 版本 |
 
 ### 4.3 PackageKit 集成
-D-Bus org.freedesktop.PackageKit（1.3.1 在位）；CreateTransaction → InstallPackages / RemovePackages(autoremove) / UpdatePackages / GetUpdates / ResolvePackages / **RepairSystem（E11）**；PropertyChanged(percentage) → 进度（-1 切 indeterminate）；Package → 包名文案；Finished/ErrorCode → 分支；RestartRequired + /var/run/reboot-required → 重启判定；授权走系统 polkit，不代存密码不 pkexec apt；忙/锁 → "系统正在安装更新，稍后重试"+重试，不抢锁不删锁；取消 → 状态停留可续；包集常量集中管理。
+D-Bus org.freedesktop.PackageKit（1.3.1 在位）；CreateTransaction → InstallPackages / RemovePackages / UpdatePackages / GetUpdates / Resolve / **RepairSystem（E11）**。签名以本机权威 XML `/usr/share/dbus-1/interfaces/org.freedesktop.PackageKit*.xml` 为准（v4.3 纠偏，M1-② 实证）：InstallPackages/UpdatePackages/GetUpdates/Resolve 首参为 `t` flags；RemovePackages 为四参 `(t flags, as ids, b autoremove, b unused)`（autoremove 第 3 位）；RepairSystem 为 `(t flags)`。进度经 Transaction 属性 `PropertyChanged(Percentage)` 推送（-1 切 indeterminate，C7），`Package(u,s,s)` → 包名文案；`Finished(u exit, u runtime)` + `ErrorCode(u code, s detail)` → 分支（错误码数值无本机头文件，忙/锁按 detail 关键词识别、其余原文折叠展示，B13）；重启判定＝Transaction `RequireRestart(u,s)` 信号（主接口另有 `RestartSchedule()`）或 `/var/run/reboot-required` 存在。授权走系统 polkit，不代存密码不 pkexec apt；忙/锁 → "系统正在安装更新，稍后重试"+重试，不抢锁不删锁；取消 → 状态停留可续；包集常量集中管理（复用 EnvDetector::installSet()）。
 
 ### 4.4 特权模型（GUI 永不 root；v4.2 回到 2 个 polkit 触点，桥接触点移二期）
 1. PackageKit：系统标准授权。
