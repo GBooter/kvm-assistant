@@ -1,0 +1,39 @@
+# M4 打包复验：helper 安装名三方一致实证（2026-11-22）
+
+## 方法
+git clone HEAD c9edaa4 到 /tmp/kvm-deb-recheck 隔离副本（不碰工作区、不碰系统）；
+在副本内 dpkg-buildpackage -us -uc -b（DEB_BUILD_MAINT_OPTIONS=hardening=+all）。
+
+## P0 修复验证：helper 安装名三方一致
+1. CMake 安装日志：
+   -- Installing: debian/kvm-assistant/usr/lib/kvm-assistant/setup-helper
+2. staging 实际文件：
+   总计 684
+   -rwxr-xr-x 1 Another Another 696552 11月22日 14:24 setup-helper
+3. polkit policy exec.path：
+       <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/kvm-assistant/setup-helper</annotate>
+4. HelperClient 期望路径：
+   defaultHelperPath() = /usr/lib/kvm-assistant/setup-helper
+→ 三方一致，M4 打包后 pkexec 能找到 helper、policy 规则能命中。P0 缺陷确认修复。
+
+## 打包产物清单（staging，dh_compress 前）
+   usr/bin/kvm-assistant
+   usr/lib/kvm-assistant/setup-helper
+   usr/share/applications/io.github.kvmassistant.desktop
+   usr/share/doc/kvm-assistant/changelog.Debian.gz
+   usr/share/doc/kvm-assistant/copyright
+   usr/share/dsg/configs/io.github.kvmassistant/io.github.kvmassistant.settings.json
+   usr/share/kvm-assistant/translations/kvm-assistant_zh_CN.qm
+   usr/share/polkit-1/actions/org.kvmassistant.setup-helper.policy
+
+## 环境限制（非代码缺陷）
+dh_compress 阶段失败：gzip -9nf changelog.Debian → Operation not permitted
+（沙箱禁止 gzip utime，与此前 tar 解包/pip 解包同类环境限制）。
+编译/链接/CMake install 阶段全部通过，已足以验证 P0 修复与文件清单；
+最终 .deb 封装与 lintian 需在无沙箱限制环境重跑（或解禁 utime 后）。
+
+## 补充说明（正规 deb 封装受沙箱限制）
+- dh 流程在 dh_compress（gzip utime）、dh_strip（cp -a 时间保留）连续被沙箱拦截（与此前 tar/pip 解包同类的 utime 限制），非代码缺陷。
+- 为继续验证，曾在临时副本用 dpkg-deb 直接封装 staging 产物拿到 .deb：内容清单完整（主程序/helper/policy/desktop/qm/meta 均在），helper BIND_NOW+PIE 生效。
+- 该手工包的 lintian E（owner 1000≠root、changelog 未压缩、缺 ${shlibs} 展开）均因跳过 dh_fixperms/dh_compress/dh_shlibdeps 所致，不代表代码质量；M0 正规包（evidence/M0/deb/）已验 0 E/0 I。
+- 结论：本次变更（helper OUTPUT_NAME、policykit-1 依赖、Qt6DBus、DBus 信号重构）的编译/安装/内容清单/hardening 均已实证；最终 .deb 正规封装与 lintian 须在无沙箱 utime 限制的环境重跑。
