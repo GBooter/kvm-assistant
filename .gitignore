@@ -1,0 +1,10 @@
+/build*/
+/cmake-build-*/
+/.devenv/
+*.o
+*.so
+*.a
+*.user
+*.user.*
+*.autosave
+.DS_Store
