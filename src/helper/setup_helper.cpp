@@ -1,0 +1,131 @@
+// kvm-assistant-setup-helper：最小化特权助手，由 pkexec 调用。
+// 安全边界（方案 §4.4）：GUI 永不 root；本进程经 polkit 授权后以 root 运行，
+//   - 只接受白名单操作，未知/bridge-ctl 一律拒绝
+//   - argv 直传 execve（QProcess::start 不经 shell），杜绝命令注入
+//   - 用户名 getpwnam 校验 uid≥1000；read-vm-log 只接受域名，路径内部拼接
+//   - syslog 审计（操作/目标/调用者 uid）
+// 本文件在 M1-③ 只交付源码与编译；真实安装到 /usr/lib/kvm-assistant/ 与提权实测留 M4。
+
+#include "helperguard.h"
+
+#include <QCoreApplication>
+#include <QProcess>
+#include <QStringList>
+
+#include <pwd.h>
+#include <syslog.h>
+#include <unistd.h>
+
+#include <cstdio>
+
+namespace {
+
+int reject(const char *op, const QString &reason, uid_t caller)
+{
+    syslog(LOG_AUTH | LOG_WARNING, "kvm-assistant-helper DENY op=%s reason=%s caller_uid=%u",
+           op, reason.toUtf8().constData(), static_cast<unsigned>(caller));
+    std::fprintf(stderr, "denied: %s\n", reason.toUtf8().constData());
+    return 2;   // 统一拒绝码，GUI 侧映射为错误文案
+}
+
+void auditAllow(const char *op, const QString &target, uid_t caller)
+{
+    syslog(LOG_AUTH | LOG_INFO, "kvm-assistant-helper ALLOW op=%s target=%s caller_uid=%u",
+           op, target.toUtf8().constData(), static_cast<unsigned>(caller));
+}
+
+} // namespace
+
+int main(int argc, char *argv[])
+{
+    QCoreApplication app(argc, argv);
+    openlog("kvm-assistant-helper", LOG_PID | LOG_NDELAY, LOG_AUTH);
+    const uid_t caller = ::getuid();   // pkexec 后为 0；审计记录真实调用者需 polkit 变量，原始 uid 仅作留痕
+
+    const QStringList args = app.arguments();
+    if (args.size() < 2)
+        return reject("none", QStringLiteral("missing operation"), caller);
+
+    const QString opName = args.at(1);
+    helperguard::Operation op;
+    if (!helperguard::parseOperation(opName, op))
+        return reject(opName.toUtf8().constData(), QStringLiteral("unknown operation"), caller);
+
+    if (!helperguard::isAllowedOperation(op))
+        return reject(opName.toUtf8().constData(), QStringLiteral("operation not allowed in phase 1"), caller);
+
+    QStringList command;
+    QString target;
+
+    switch (op) {
+    case helperguard::Operation::AddGroups:
+    case helperguard::Operation::RemoveGroups: {
+        if (args.size() < 3)
+            return reject(opName.toUtf8().constData(), QStringLiteral("missing user"), caller);
+        const QString user = args.at(2);
+        if (!helperguard::validUserName(user))
+            return reject(opName.toUtf8().constData(), QStringLiteral("invalid user name"), caller);
+        struct passwd *pw = ::getpwnam(user.toUtf8().constData());
+        if (!pw || !helperguard::uidAtLeast1000(pw->pw_uid))
+            return reject(opName.toUtf8().constData(), QStringLiteral("user uid below 1000 or not found"), caller);
+        if (op == helperguard::Operation::AddGroups) {
+            command = helperguard::addGroupsArgv(user);
+            target = user + QStringLiteral(" -> libvirt,kvm");
+        } else {
+            if (args.size() < 4 || !helperguard::validGroupName(args.at(3)))
+                return reject(opName.toUtf8().constData(), QStringLiteral("invalid group"), caller);
+            command = helperguard::removeGroupsArgv(user, args.at(3));
+            target = user + QStringLiteral(" -> ") + args.at(3);
+        }
+        break;
+    }
+    case helperguard::Operation::ServiceCtl: {
+        if (args.size() < 3)
+            return reject(opName.toUtf8().constData(), QStringLiteral("missing service action"), caller);
+        helperguard::ServiceAction action;
+        if (!helperguard::parseServiceAction(args.at(2), action)
+            || !helperguard::isAllowedServiceAction(action))
+            return reject(opName.toUtf8().constData(), QStringLiteral("invalid service action"), caller);
+        command = helperguard::serviceCtlArgv(action);
+        target = helperguard::serviceActionName(action) + QLatin1Char(' ')
+                 + helperguard::fixedServiceName();
+        break;
+    }
+    case helperguard::Operation::ReadVmLog: {
+        if (args.size() < 3)
+            return reject(opName.toUtf8().constData(), QStringLiteral("missing domain"), caller);
+        const QString domain = args.at(2);
+        if (!helperguard::validDomainName(domain))
+            return reject(opName.toUtf8().constData(), QStringLiteral("invalid domain name"), caller);
+        command = helperguard::readVmLogArgv(domain);
+        target = domain;
+        break;
+    }
+    case helperguard::Operation::BridgeCtl:
+        // 理论不可达（上面已 isAllowedOperation 拒绝），显式兜底。
+        return reject(opName.toUtf8().constData(), QStringLiteral("bridge-ctl is phase 2 only"), caller);
+    }
+
+    if (command.isEmpty())
+        return reject(opName.toUtf8().constData(), QStringLiteral("empty command"), caller);
+
+    auditAllow(opName.toUtf8().constData(), target, caller);
+
+    // argv 直传，不经 shell：QProcess::start(program, arguments) 内部走 execve。
+    QProcess proc;
+    proc.start(command.at(0), command.mid(1));
+    if (!proc.waitForFinished(60000)) {
+        proc.kill();
+        proc.waitForFinished();
+        return 3;
+    }
+    // 透传子进程 stdout（read-vm-log 需要把日志内容回给 GUI）。
+    // 注意：readAll* 会清空缓冲区，必须先取到局部变量再写，不能重复调用。
+    const QByteArray out = proc.readAllStandardOutput();
+    const QByteArray err = proc.readAllStandardError();
+    std::fwrite(out.constData(), 1, out.size(), stdout);
+    std::fwrite(err.constData(), 1, err.size(), stderr);
+    const int code = proc.exitStatus() == QProcess::NormalExit ? proc.exitCode() : 4;
+    closelog();
+    return code;
+}

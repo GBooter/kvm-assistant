@@ -1,0 +1,46 @@
+#ifndef HELPERGUARD_H
+#define HELPERGUARD_H
+
+// setup-helper 的安全判定层：全部为纯函数，可脱离提权进程单测。
+// 设计约束（方案 §4.4）：
+//   - 操作白名单；bridge-ctl 一期不实现（v4.2 桥接灰置）
+//   - argv 直传 execve 不经 shell → 这里产出的是「程序路径 + 参数列表」，
+//     由调用方用 QProcess::start(program, args) 执行，不经 shell 解析
+//   - 拒绝路径参数；read-vm-log 只接受域名，路径在内部按白名单前缀拼接
+//   - 用户名 getpwnam 校验 uid≥1000（避免操作 root 等系统账户）
+
+#include <QString>
+#include <QStringList>
+#include <sys/types.h>
+
+namespace helperguard {
+
+enum class Operation { AddGroups, RemoveGroups, ServiceCtl, ReadVmLog, BridgeCtl };
+enum class ServiceAction { Start, Stop, Enable, Disable };
+
+QString operationName(Operation op);
+bool parseOperation(const QString &name, Operation &out);
+// 一期白名单：AddGroups / RemoveGroups / ServiceCtl / ReadVmLog；BridgeCtl 必须拒绝。
+bool isAllowedOperation(Operation op);
+
+bool validUserName(const QString &name);
+bool uidAtLeast1000(uid_t uid);
+bool validGroupName(const QString &name);       // 仅 libvirt / kvm
+bool validDomainName(const QString &name);      // 拒绝路径分隔符、.、..、空串、超长
+QString safeLogPath(const QString &domain);     // 校验通过后拼白名单路径；失败返回空串
+
+QString serviceActionName(ServiceAction action);
+bool parseServiceAction(const QString &name, ServiceAction &out);
+bool isAllowedServiceAction(ServiceAction action);
+QString fixedServiceName();                     // 恒为 "libvirtd"
+
+// 固定绝对路径（实证存在）+ 参数，经 QProcess 直传，不经 shell。
+QString binaryFor(Operation op);
+QStringList addGroupsArgv(const QString &user);
+QStringList removeGroupsArgv(const QString &user, const QString &group);
+QStringList serviceCtlArgv(ServiceAction action);
+QStringList readVmLogArgv(const QString &domain);
+
+} // namespace helperguard
+
+#endif // HELPERGUARD_H

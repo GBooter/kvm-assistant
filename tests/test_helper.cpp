@@ -1,0 +1,136 @@
+#include "helper/helperguard.h"
+#include "base/helperclient.h"
+
+#include <QCoreApplication>
+
+#include <cstdio>
+
+// 断言式单测：helper 安全判定层 + HelperClient 纯函数层。
+// 不执行任何真实提权、不改组、不停起服务、不读日志。
+
+static int failures = 0;
+static int checks = 0;
+
+static void check(bool ok, const char *what)
+{
+    ++checks;
+    if (!ok) {
+        ++failures;
+        std::printf("FAIL: %s\n", what);
+    }
+}
+
+static void testOperationWhitelist()
+{
+    using namespace helperguard;
+    check(operationName(Operation::AddGroups) == QStringLiteral("add-groups"), "op name add");
+    check(operationName(Operation::BridgeCtl) == QStringLiteral("bridge-ctl"), "op name bridge");
+    Operation op;
+    check(parseOperation(QStringLiteral("read-vm-log"), op) && op == Operation::ReadVmLog, "parse read-vm-log");
+    check(!parseOperation(QStringLiteral("rm-rf"), op), "reject unknown op");
+    check(isAllowedOperation(Operation::AddGroups), "allow add-groups");
+    check(isAllowedOperation(Operation::RemoveGroups), "allow remove-groups");
+    check(isAllowedOperation(Operation::ServiceCtl), "allow service-ctl");
+    check(isAllowedOperation(Operation::ReadVmLog), "allow read-vm-log");
+    check(!isAllowedOperation(Operation::BridgeCtl), "DENY bridge-ctl in phase 1 (v4.2)");
+}
+
+static void testUserGroupValidation()
+{
+    using namespace helperguard;
+    check(validUserName(QStringLiteral("Another")), "valid user");
+    check(validUserName(QStringLiteral("user_1")), "valid user underscore");
+    check(!validUserName(QStringLiteral("root;id")), "reject shell metachar");
+    check(!validUserName(QStringLiteral("../etc")), "reject path in user");
+    check(!validUserName(QString()), "reject empty user");
+    check(validGroupName(QStringLiteral("libvirt")), "group libvirt");
+    check(validGroupName(QStringLiteral("kvm")), "group kvm");
+    check(!validGroupName(QStringLiteral("root")), "reject other group");
+    check(uidAtLeast1000(1000), "uid 1000 allowed");
+    check(!uidAtLeast1000(0), "uid 0 (root) rejected");
+    check(!uidAtLeast1000(999), "system uid rejected");
+}
+
+static void testDomainAndLogPath()
+{
+    using namespace helperguard;
+    check(validDomainName(QStringLiteral("linux2022")), "valid domain");
+    check(validDomainName(QStringLiteral("win-11_test")), "valid domain with -_");
+    check(!validDomainName(QStringLiteral("..")), "reject ..");
+    check(!validDomainName(QStringLiteral(".")), "reject .");
+    check(!validDomainName(QStringLiteral("a/b")), "reject slash");
+    check(!validDomainName(QStringLiteral("a\\b")), "reject backslash");
+    check(!validDomainName(QStringLiteral("../etc/passwd")), "reject traversal");
+    check(!validDomainName(QString()), "reject empty domain");
+    const QString path = safeLogPath(QStringLiteral("linux2022"));
+    check(path == QStringLiteral("/var/log/libvirt/qemu/linux2022.log"), "safe log path");
+    check(path.startsWith(QStringLiteral("/var/log/libvirt/qemu/")), "log path within whitelist prefix");
+    check(safeLogPath(QStringLiteral("..")).isEmpty(), "unsafe domain yields empty path");
+}
+
+static void testServiceCtl()
+{
+    using namespace helperguard;
+    ServiceAction a;
+    check(parseServiceAction(QStringLiteral("start"), a) && a == ServiceAction::Start, "parse start");
+    check(parseServiceAction(QStringLiteral("disable"), a) && a == ServiceAction::Disable, "parse disable");
+    check(!parseServiceAction(QStringLiteral("restart"), a), "reject restart action");
+    check(isAllowedServiceAction(ServiceAction::Stop), "allow stop");
+    check(fixedServiceName() == QStringLiteral("libvirtd"), "fixed service name");
+    const QStringList argv = serviceCtlArgv(ServiceAction::Start);
+    check(argv.size() == 3 && argv.at(1) == QStringLiteral("start")
+          && argv.at(2) == QStringLiteral("libvirtd"), "systemctl start libvirtd argv");
+}
+
+static void testArgvNoShell()
+{
+    using namespace helperguard;
+    const QStringList add = addGroupsArgv(QStringLiteral("Another"));
+    check(add.at(0) == QStringLiteral("/usr/sbin/usermod")
+          && add.at(1) == QStringLiteral("-aG")
+          && add.at(2) == QStringLiteral("libvirt,kvm")
+          && add.at(3) == QStringLiteral("Another"), "usermod argv exact");
+    const QStringList rm = removeGroupsArgv(QStringLiteral("Another"), QStringLiteral("kvm"));
+    check(rm.at(0) == QStringLiteral("/usr/bin/gpasswd")
+          && rm.at(2) == QStringLiteral("Another")
+          && rm.at(3) == QStringLiteral("kvm"), "gpasswd argv exact");
+    const QStringList log = readVmLogArgv(QStringLiteral("linux2022"));
+    check(log.at(0) == QStringLiteral("/usr/bin/cat")
+          && log.at(1) == QStringLiteral("/var/log/libvirt/qemu/linux2022.log"), "cat argv exact");
+    // 所有 argv 均不含 shell 元字符（不经 shell，这是纵深防御断言）
+    const QStringList all = add + rm + log;
+    for (const QString &s : all)
+        check(!s.contains(QLatin1Char(';')) && !s.contains(QLatin1Char('|'))
+              && !s.contains(QLatin1Char('&')) && !s.contains(QLatin1Char('`')), "argv no shell meta");
+}
+
+static void testHelperClient()
+{
+    check(HelperClient::resultFromExitCode(0) == HelperClient::Result::Success, "exit 0 success");
+    check(HelperClient::resultFromExitCode(126) == HelperClient::Result::Cancelled, "exit 126 cancelled");
+    check(HelperClient::resultFromExitCode(127) == HelperClient::Result::Cancelled, "exit 127 cancelled");
+    check(HelperClient::resultFromExitCode(2) == HelperClient::Result::Failed, "exit 2 failed");
+    const QStringList argv = HelperClient::buildPkexecArgv(
+                QStringLiteral("/usr/lib/kvm-assistant/setup-helper"),
+                QStringLiteral("add-groups"), {QStringLiteral("Another")});
+    check(argv.size() == 4 && argv.at(0) == QStringLiteral("pkexec")
+          && argv.at(1) == QStringLiteral("/usr/lib/kvm-assistant/setup-helper")
+          && argv.at(2) == QStringLiteral("add-groups")
+          && argv.at(3) == QStringLiteral("Another"), "pkexec argv exact");
+    check(HelperClient::defaultHelperPath() == QStringLiteral("/usr/lib/kvm-assistant/setup-helper"),
+          "default helper path");
+}
+
+int main(int argc, char *argv[])
+{
+    QCoreApplication app(argc, argv);
+    testOperationWhitelist();
+    testUserGroupValidation();
+    testDomainAndLogPath();
+    testServiceCtl();
+    testArgvNoShell();
+    testHelperClient();
+    std::printf("%s: helper %d checks, %d failures\n",
+                failures ? "FAIL" : "PASS", checks, failures);
+    return failures ? 1 : 0;
+}

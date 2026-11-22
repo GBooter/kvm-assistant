@@ -1,0 +1,180 @@
+#include "helperguard.h"
+
+#include <QRegularExpression>
+
+namespace helperguard {
+
+namespace {
+
+constexpr char LOG_PREFIX[] = "/var/log/libvirt/qemu/";
+constexpr char SERVICE[] = "libvirtd";
+
+bool isSafeToken(const QString &s, int maxLen)
+{
+    if (s.isEmpty() || s.size() > maxLen)
+        return false;
+    static const QRegularExpression re(QStringLiteral("^[A-Za-z0-9_.-]+$"));
+    return re.match(s).hasMatch();
+}
+
+} // namespace
+
+QString operationName(Operation op)
+{
+    switch (op) {
+    case Operation::AddGroups:    return QStringLiteral("add-groups");
+    case Operation::RemoveGroups: return QStringLiteral("remove-groups");
+    case Operation::ServiceCtl:   return QStringLiteral("service-ctl");
+    case Operation::ReadVmLog:    return QStringLiteral("read-vm-log");
+    case Operation::BridgeCtl:    return QStringLiteral("bridge-ctl");
+    }
+    return QString();
+}
+
+bool parseOperation(const QString &name, Operation &out)
+{
+    const Operation all[] = {Operation::AddGroups, Operation::RemoveGroups,
+                             Operation::ServiceCtl, Operation::ReadVmLog,
+                             Operation::BridgeCtl};
+    for (Operation op : all) {
+        if (operationName(op) == name) {
+            out = op;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool isAllowedOperation(Operation op)
+{
+    switch (op) {
+    case Operation::AddGroups:
+    case Operation::RemoveGroups:
+    case Operation::ServiceCtl:
+    case Operation::ReadVmLog:
+        return true;
+    // v4.2 桥接灰置：一期不实现，任何 bridge-ctl 调用一律拒绝。
+    case Operation::BridgeCtl:
+        return false;
+    }
+    return false;
+}
+
+bool validUserName(const QString &name)
+{
+    // Linux 用户名：字母/数字/_-，点，不以数字开头更严格；这里保证无 shell 元字符与路径分隔。
+    if (!isSafeToken(name, 32))
+        return false;
+    static const QRegularExpression first(QStringLiteral("^[A-Za-z_]"));
+    return first.match(name).hasMatch();
+}
+
+bool uidAtLeast1000(uid_t uid)
+{
+    return uid >= 1000;   // 普通用户门槛；root(0) 与系统账户被拒。
+}
+
+bool validGroupName(const QString &name)
+{
+    return name == QStringLiteral("libvirt") || name == QStringLiteral("kvm");
+}
+
+bool validDomainName(const QString &name)
+{
+    if (!isSafeToken(name, 128))
+        return false;
+    // 明确拒绝 . / .. 与任何相对/绝对跳转，即便正则已排除斜杠也双重防御。
+    if (name == QLatin1String(".") || name == QLatin1String(".."))
+        return false;
+    if (name.contains(QLatin1String("/")) || name.contains(QLatin1String("\\")))
+        return false;
+    return true;
+}
+
+QString safeLogPath(const QString &domain)
+{
+    if (!validDomainName(domain))
+        return QString();
+    return QString::fromLatin1(LOG_PREFIX) + domain + QStringLiteral(".log");
+}
+
+QString serviceActionName(ServiceAction action)
+{
+    switch (action) {
+    case ServiceAction::Start:   return QStringLiteral("start");
+    case ServiceAction::Stop:    return QStringLiteral("stop");
+    case ServiceAction::Enable:  return QStringLiteral("enable");
+    case ServiceAction::Disable: return QStringLiteral("disable");
+    }
+    return QString();
+}
+
+bool parseServiceAction(const QString &name, ServiceAction &out)
+{
+    const ServiceAction all[] = {ServiceAction::Start, ServiceAction::Stop,
+                                 ServiceAction::Enable, ServiceAction::Disable};
+    for (ServiceAction a : all) {
+        if (serviceActionName(a) == name) {
+            out = a;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool isAllowedServiceAction(ServiceAction action)
+{
+    // 只接受四个明确动作；默认拒绝未知枚举值（防御未来扩展时误放开）。
+    switch (action) {
+    case ServiceAction::Start:
+    case ServiceAction::Stop:
+    case ServiceAction::Enable:
+    case ServiceAction::Disable:
+        return true;
+    }
+    return false;
+}
+
+QString fixedServiceName()
+{
+    return QString::fromLatin1(SERVICE);
+}
+
+QString binaryFor(Operation op)
+{
+    switch (op) {
+    case Operation::AddGroups:    return QStringLiteral("/usr/sbin/usermod");
+    case Operation::RemoveGroups: return QStringLiteral("/usr/bin/gpasswd");
+    case Operation::ServiceCtl:   return QStringLiteral("/usr/bin/systemctl");
+    case Operation::ReadVmLog:    return QStringLiteral("/usr/bin/cat");
+    case Operation::BridgeCtl:    return QString();   // 一期不提供二进制
+    }
+    return QString();
+}
+
+QStringList addGroupsArgv(const QString &user)
+{
+    // usermod -aG libvirt,kvm <user>
+    return {binaryFor(Operation::AddGroups), QStringLiteral("-aG"),
+            QStringLiteral("libvirt,kvm"), user};
+}
+
+QStringList removeGroupsArgv(const QString &user, const QString &group)
+{
+    // gpasswd -d <user> <group>
+    return {binaryFor(Operation::RemoveGroups), QStringLiteral("-d"), user, group};
+}
+
+QStringList serviceCtlArgv(ServiceAction action)
+{
+    // systemctl <action> libvirtd —— 服务名固定，action 枚举白名单
+    return {binaryFor(Operation::ServiceCtl), serviceActionName(action), fixedServiceName()};
+}
+
+QStringList readVmLogArgv(const QString &domain)
+{
+    // cat <white-listed-path> —— 路径内部拼接，外部只传域名
+    return {binaryFor(Operation::ReadVmLog), safeLogPath(domain)};
+}
+
+} // namespace helperguard

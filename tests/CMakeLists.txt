@@ -35,3 +35,14 @@ target_link_libraries(kvm-assistant-test-packagekitservice PRIVATE
     PkgConfig::LIBVIRT
 )
 add_test(NAME packagekitservice COMMAND kvm-assistant-test-packagekitservice)
+
+add_executable(kvm-assistant-test-helper
+    test_helper.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/helperclient.cpp
+)
+target_include_directories(kvm-assistant-test-helper PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-helper PRIVATE
+    Qt6::Core
+    kvm-assistant-helperguard
+)
+add_test(NAME helper COMMAND kvm-assistant-test-helper)

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>KVM Assistant</vendor>
+  <vendor_url>https://github.com/kvmassistant/kvm-assistant</vendor_url>
+
+  <action id="org.kvmassistant.setup-helper.exec">
+    <description>Run KVM Assistant setup helper</description>
+    <description xml:lang="zh_CN">运行 KVM 助手设置助手</description>
+    <message>Administrator authorization is required to change system settings.</message>
+    <message xml:lang="zh_CN">更改系统设置需要管理员授权。</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/kvm-assistant/setup-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.allow_gui">true</annotate>
+  </action>
+</policyconfig>

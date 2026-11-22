@@ -1,0 +1,25 @@
+# M1-③ helper 构建、单测与真实拒绝分支证据
+时间：2026-11-22 13:28:32 CST
+分支：master
+
+## 1. 构建
+cmake configure exit=0；build exit=0
+新增目标：kvm-assistant-helperguard(静态库)、kvm-assistant-setup-helper(可执行)
+依赖二进制实证：/usr/sbin/usermod /usr/bin/gpasswd /usr/bin/systemctl /usr/bin/cat /usr/bin/pkexec 均可执行
+
+## 2. ctest 全量 4/4
+1/4 Test #1: appconfig ........................   Passed    0.12 sec
+2/4 Test #2: envdetector ......................   Passed    0.26 sec
+3/4 Test #3: packagekitservice ................   Passed    0.17 sec
+4/4 Test #4: helper ...........................   Passed    0.04 sec
+100% tests passed, 0 tests failed out of 4
+
+## 3. helper 断言明细（56 checks / 0 failures）
+PASS: helper 56 checks, 0 failures
+
+## 4. 真实进程拒绝分支验证（普通用户运行，仅拒绝分支，未提权）
+$ ./build/src/kvm-assistant-setup-helper bridge-ctl          → denied: operation not allowed in phase 1 [exit=2]
+$ ./build/src/kvm-assistant-setup-helper rm-rf /            → denied: unknown operation [exit=2]
+$ ./build/src/kvm-assistant-setup-helper (无参数)           → denied: missing operation [exit=2]
+$ ./build/src/kvm-assistant-setup-helper read-vm-log ../etc/passwd → denied: invalid domain name [exit=2]
+说明：以上四条均直接拒绝(exit=2)，未 exec 任何系统命令，无提权、无系统写入。
