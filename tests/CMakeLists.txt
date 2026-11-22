@@ -4,6 +4,6 @@
 
 add_executable(kvm-assistant-unit-stub unit_stub.cpp)
 target_link_libraries(kvm-assistant-unit-stub PRIVATE
-    Qt${QT_VERSION_MAJOR}::Core
+    Qt6::Core
 )
 add_test(NAME unit_stub COMMAND kvm-assistant-unit-stub)
