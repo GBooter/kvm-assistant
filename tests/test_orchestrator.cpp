@@ -2,7 +2,9 @@
 #include "base/repairplan.h"
 
 #include <QCoreApplication>
+#include <QFile>
 #include <QJsonObject>
+#include <QTemporaryDir>
 
 #include <cstdio>
 
@@ -95,6 +97,40 @@ static void testStateFile()
     check(setup::stateFileName() == QStringLiteral("setup-state.json"), "state file name");
 }
 
+static void testStateFileIO()
+{
+    QTemporaryDir dir;
+    check(dir.isValid(), "temp dir for state file");
+
+    // 首次加载：文件不存在 → ok=false，状态为默认 S0。
+    bool ok = true;
+    const setup::SetupState fresh = setup::loadState(dir.path(), ok);
+    check(!ok && fresh.stage == setup::Stage::S0_NotInstalled, "load missing -> default S0, ok=false");
+
+    // 保存 → 加载往返（真实磁盘，QSaveFile 原子写）。
+    setup::SetupState s;
+    s.stage = setup::Stage::S4_PendingRelogin;
+    s.packagesDone = true;
+    s.groupsAdded = true;
+    s.pendingRelogin = true;
+    s.appVersion = QStringLiteral("0.2.0");
+    check(setup::saveState(dir.path(), s), "save state ok");
+    const setup::SetupState loaded = setup::loadState(dir.path(), ok);
+    check(ok, "load saved state ok");
+    check(loaded.stage == setup::Stage::S4_PendingRelogin && loaded.packagesDone
+          && loaded.groupsAdded && loaded.pendingRelogin, "state round-trip on disk");
+    check(setup::isIncomplete(loaded), "S4 incomplete");
+
+    // 损坏文件（截断 JSON）→ 丢弃重建，不崩溃。
+    const QString path = dir.path() + QLatin1Char('/') + setup::stateFileName();
+    QFile f(path);
+    check(f.open(QIODevice::WriteOnly), "open state file to corrupt");
+    f.write("{ \"schemaVersion\" : 1, \"stage\"");   // 截断
+    f.close();
+    const setup::SetupState broken = setup::loadState(dir.path(), ok);
+    check(!ok && broken.stage == setup::Stage::S0_NotInstalled, "truncated JSON -> discard & rebuild");
+}
+
 static void testRepairPlan()
 {
     using namespace repair;
@@ -163,6 +199,7 @@ int main(int argc, char *argv[])
     testStageNames();
     testDecisions();
     testStateFile();
+    testStateFileIO();
     testRepairPlan();
     testUnloadConsumers();
     std::printf("%s: orchestrator %d checks, %d failures\n",

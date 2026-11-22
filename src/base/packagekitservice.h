@@ -7,6 +7,7 @@
 
 class QDBusPendingCallWatcher;
 class QDBusMessage;
+class QTimer;
 
 // PackageKit D-Bus 封装（方案 §4.3）。
 // 设计要点：主线程不阻塞——全部事务调用走 QtDBus 异步（pendingCall + 信号）；
@@ -51,6 +52,8 @@ public:
     static bool needsRestart(bool requireRestartSignal, bool rebootMarkerExists);
     static QString errorMessage(uint errorCode, const QString &fallbackDetail = QString());
     static QStringList installSet();
+    // 事务看门狗超时（毫秒）：方法调用成功但守护进程崩溃不发 Finished 时，兜底释放 busy。
+    static int transactionTimeoutMs();
 
     // ---- 实例：异步 D-Bus 调用 ----
     bool beginTransaction(Method method, const QStringList &packageIds = QStringList(),
@@ -69,6 +72,7 @@ private slots:
     // 事务信号统一走 QDBusConnection 按名连接（不依赖 QDBusInterface 内省），
     // 用 QDBusMessage 按参数位置解析，避免动态信号签名不匹配导致连接静默失败。
     void onTxSignal(const QDBusMessage &message);
+    void onWatchdogTimeout();
 
 private:
     class Private;

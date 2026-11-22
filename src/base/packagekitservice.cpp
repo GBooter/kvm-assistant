@@ -9,6 +9,7 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QFileInfo>
+#include <QTimer>
 
 #include "envdetector.h"
 
@@ -58,12 +59,22 @@ public:
     QDBusInterface *tx = nullptr;   // 当前事务对象；成功后由调用方持有直到 finished
     bool busy = false;
     bool sawRequireRestart = false;
+    QTimer *watchdog = nullptr;      // 事务看门狗：守护进程崩溃不发 Finished 时兜底释放 busy
 };
+
+int PackageKitService::transactionTimeoutMs()
+{
+    // 装包可能耗时较久；10 分钟无 Finished 视为守护进程异常，兜底释放 busy。
+    return 600000;
+}
 
 PackageKitService::PackageKitService(QObject *parent)
     : QObject(parent)
     , d(new Private())
 {
+    d->watchdog = new QTimer(this);
+    d->watchdog->setSingleShot(true);
+    connect(d->watchdog, &QTimer::timeout, this, &PackageKitService::onWatchdogTimeout);
 }
 
 PackageKitService::~PackageKitService()
@@ -157,10 +168,12 @@ bool PackageKitService::beginTransaction(Method method, const QStringList &packa
 
     d->busy = true;
     d->sawRequireRestart = false;
+    d->watchdog->start(transactionTimeoutMs());   // 整周期兜底：超时未见 Finished 则释放 busy
 
     QDBusConnection bus = QDBusConnection::systemBus();
     if (!bus.isConnected()) {
         d->busy = false;
+        d->watchdog->stop();
         emit errorOccurred(0, QStringLiteral("系统 D-Bus 不可连接"));
         return false;
     }
@@ -189,6 +202,7 @@ void PackageKitService::onCreateFinished(QDBusPendingCallWatcher *watcher)
     if (reply.isError()) {
         const QString detail = reply.error().message();
         d->busy = false;
+        d->watchdog->stop();
         emit errorOccurred(0, errorMessage(0, detail));
         return;
     }
@@ -253,6 +267,7 @@ void PackageKitService::onCreateFinished(QDBusPendingCallWatcher *watcher)
                 // finished 信号可能不会到来，主动收尾。
                 if (d->busy) {
                     d->busy = false;
+                    d->watchdog->stop();
                     emit finished(exitFromFinished(PK_EXIT_FAILED), detail);
                 }
             }
@@ -284,6 +299,7 @@ void PackageKitService::onTxSignal(const QDBusMessage &message)
     } else if (member == QLatin1String("Finished")) {
         // Finished(u exit, u runtime)
         d->busy = false;
+        d->watchdog->stop();   // 事务正常结束，取消看门狗
         const Exit ex = exitFromFinished(argUInt(0));
         // 只有成功的事务才允许升级为 NeedRestart：/var/run/reboot-required 是系统级标记，
         // 可能由更早的更新遗留；若失败/取消也被它覆盖，会误导用户以为成功。
@@ -296,6 +312,17 @@ void PackageKitService::onTxSignal(const QDBusMessage &message)
         // RequireRestart(u type, s package_id)
         d->sawRequireRestart = true;
     }
+}
+
+void PackageKitService::onWatchdogTimeout()
+{
+    // 看门狗触发：方法已发出但 PackageKit 守护进程崩溃/卡死，始终没来 Finished。
+    // 必须释放 busy，否则 UI 永久停在"装包中"且无法重试。
+    if (!d->busy)
+        return;
+    d->busy = false;
+    emit errorOccurred(0, QStringLiteral("包管理服务无响应，操作已中止，可重试"));
+    emit finished(Exit::Failed, QStringLiteral("transaction timeout"));
 }
 
 void PackageKitService::cancel()

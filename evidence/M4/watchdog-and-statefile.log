@@ -1,0 +1,32 @@
+# M4 收口：事务看门狗 + 状态文件原子读写 证据
+时间：2026-11-22 14:41:09 CST
+
+## 1. 事务看门狗（packagekitservice）
+缺陷：方法调用成功但 PackageKit 守护进程崩溃不发 Finished → d->busy 永久 true，UI 卡死无法重试。
+修复：QTimer 单次看门狗（transactionTimeoutMs=600000ms），begin 启动、Finished/Create失败/方法失败时停止；
+      超时槽释放 busy + 发 errorOccurred + finished(Failed)。
+验证：transactionTimeoutMs>0 断言；接线代码审查。真实超时触发需 10 分钟或注入，未做（M4 联调）。
+
+## 2. 状态文件原子读写（setupstate）
+缺口：原只有 toJson/fromJson/文件名，无真实 load/save → S2r/S4 断点续装无法跨进程。
+修复：loadState/saveState 用 QSaveFile（同目录临时文件 + rename 原子替换，崩溃不留截断 JSON）。
+
+## 3. ctest 全量 5/5
+1/5 Test #1: appconfig ........................   Passed    0.03 sec
+2/5 Test #2: envdetector ......................   Passed    0.12 sec
+3/5 Test #3: packagekitservice ................   Passed    0.05 sec
+4/5 Test #4: helper ...........................   Passed    0.02 sec
+5/5 Test #5: orchestrator .....................   Passed    0.05 sec
+100% tests passed, 0 tests failed out of 5
+
+## 4. 断言明细
+appconfig          PASS: appconfig 17 checks, 0 failures
+envdetector        PASS: envdetector 36 checks, 0 failures
+packagekitservice  PASS: packagekitservice 31 checks, 0 failures
+helper             PASS: helper 56 checks, 0 failures
+orchestrator       PASS: orchestrator 51 checks, 0 failures
+总计 191 断言（上轮 182，本轮 +9：packagekit +1、orchestrator +8）
+
+## 5. 未覆盖
+- 看门狗真实超时触发（需 10 分钟/注入，留 M4 联调）。
+- 状态文件跨进程重启续装端到端（留 M4 orchestrator 接线）。

@@ -38,6 +38,7 @@ static void testProgress()
     check(indet.percentage == -1 && PackageKitService::isIndeterminate(indet.percentage), "progress -1 indeterminate (C7)");
     check(!PackageKitService::isIndeterminate(0) && !PackageKitService::isIndeterminate(100), "progress 0/100 determinate");
     check(PackageKitService::isIndeterminate(101), "progress 101 indeterminate (PackageKit unknown progress)");
+    check(PackageKitService::transactionTimeoutMs() > 0, "watchdog timeout positive");
 }
 
 static void testBusyError()

@@ -1,6 +1,11 @@
 #include "setupstate.h"
 
+#include <QDir>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QJsonValue>
+#include <QSaveFile>
 
 namespace setup {
 
@@ -170,6 +175,42 @@ bool isIncomplete(const SetupState &state)
 QString stateFileName()
 {
     return QStringLiteral("setup-state.json");
+}
+
+SetupState loadState(const QString &dirPath, bool &ok)
+{
+    SetupState state;   // 默认 S0
+    ok = false;
+    const QString path = QDir(dirPath).filePath(stateFileName());
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return state;   // 文件缺失：首次启动，正常
+    const QByteArray raw = file.readAll();
+    file.close();
+    QJsonParseError parseErr;
+    const QJsonDocument doc = QJsonDocument::fromJson(raw, &parseErr);
+    if (parseErr.error != QJsonParseError::NoError || !doc.isObject())
+        return state;   // JSON 截断/非法：丢弃重建
+    return fromJson(doc.object(), ok);
+}
+
+bool saveState(const QString &dirPath, const SetupState &state)
+{
+    // QSaveFile：写同目录临时文件 → commit() 时原子 rename(2)，崩溃/断电不会留下半截 JSON。
+    // 目标目录须已存在（AppDataLocation 由调用方确保）。
+    QDir dir(dirPath);
+    if (!dir.exists())
+        return false;
+    const QString path = dir.filePath(stateFileName());
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly))
+        return false;
+    const QJsonDocument doc(toJson(state));
+    if (file.write(doc.toJson(QJsonDocument::Indented)) < 0) {
+        file.cancelWriting();
+        return false;
+    }
+    return file.commit();
 }
 
 } // namespace setup

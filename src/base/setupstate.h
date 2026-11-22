@@ -63,8 +63,13 @@ QJsonObject toJson(const SetupState &state);
 SetupState fromJson(const QJsonObject &obj, bool &ok);
 // 是否处于"未完成"（用于启动时显示"继续安装"横幅）。
 bool isIncomplete(const SetupState &state);
-// 原子写语义的「目标路径」：调用方先写临时文件再 rename 到此路径。
 QString stateFileName();   // 固定 "setup-state.json"
+
+// 状态文件真实读写（§4.5.2）：QSaveFile 同目录临时文件 + rename 原子替换，崩溃/断电不留截断 JSON。
+// load 失败（文件缺失/schema 不符/JSON 非法/字段类型错）返回默认 S0 状态并把 ok 置 false，调用方据此重建。
+SetupState loadState(const QString &dirPath, bool &ok);
+// save 返回是否成功；失败时 lastError 由调用方记录。
+bool saveState(const QString &dirPath, const SetupState &state);
 
 } // namespace setup
 
