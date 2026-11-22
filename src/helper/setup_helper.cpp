@@ -17,6 +17,7 @@
 #include <unistd.h>
 
 #include <cstdio>
+#include <cstdlib>
 
 namespace {
 
@@ -40,7 +41,17 @@ int main(int argc, char *argv[])
 {
     QCoreApplication app(argc, argv);
     openlog("kvm-assistant-helper", LOG_PID | LOG_NDELAY, LOG_AUTH);
-    const uid_t caller = ::getuid();   // pkexec 后为 0；审计记录真实调用者需 polkit 变量，原始 uid 仅作留痕
+    // pkexec 提权后 getuid()=0，审计若记它会失去调用者追溯能力。
+    // pkexec 在环境中设置 PKEXEC_UID 为原始调用者 uid；优先取它，取不到再用 getuid() 留痕。
+    uid_t caller = ::getuid();
+    if (caller == 0) {
+        if (const char *p = ::getenv("PKEXEC_UID")) {
+            char *end = nullptr;
+            const unsigned long v = ::strtoul(p, &end, 10);
+            if (end && *end == '\0' && v <= 0xFFFFFFFFUL)
+                caller = static_cast<uid_t>(v);
+        }
+    }
 
     const QStringList args = app.arguments();
     if (args.size() < 2)

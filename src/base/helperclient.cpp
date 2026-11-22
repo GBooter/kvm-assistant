@@ -14,6 +14,13 @@ HelperClient::HelperClient(QObject *parent)
                       QString::fromUtf8(out),
                       QString::fromUtf8(err));
     });
+    // QProcess::start() 指向不存在的程序（如 pkexec/helper 未安装）时只发 errorOccurred(FailedToStart)，
+    // 不发 finished() → 调用方会永久挂起。这里补一个出口。FailedToStart 不伴随 finished，不会重复发射。
+    connect(m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart)
+            emit finished(Result::Failed, QString(),
+                          QStringLiteral("无法启动 pkexec：请确认 policykit-1 与 helper 已安装"));
+    });
 }
 
 HelperClient::~HelperClient() = default;

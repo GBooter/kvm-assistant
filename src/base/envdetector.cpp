@@ -9,6 +9,7 @@
 
 #include <libvirt/libvirt.h>
 #include <libvirt/virterror.h>
+#include <pwd.h>
 #include <unistd.h>
 
 namespace env {
@@ -151,7 +152,10 @@ QVector<CardResult> EnvDetector::detectAll()
     }
     results << packages(dpkgStatus);
 
-    const QString userName = QString::fromUtf8(qgetenv("USER"));
+    // 用真实 uid 反查用户名，而非 $USER 环境变量（su/sudo/显示管理器下可能不准或被篡改）。
+    QString userName;
+    if (const struct passwd *pw = ::getpwuid(::getuid()))
+        userName = QString::fromUtf8(pw->pw_name);
     bool inEtcGroup = false;
     bool effective = false;
     const QString groupText = readTextFile(QStringLiteral("/etc/group"));
@@ -239,7 +243,10 @@ HostInfo EnvDetector::hostInfo()
             PoolSpace space;
             space.name = QString::fromUtf8(virStoragePoolGetName(pools[i]));
             space.availableBytes = pi.available;
-            const QString xml = QString::fromUtf8(virStoragePoolGetXMLDesc(pools[i], 0));
+            // vir*GetXMLDesc 返回堆分配 char*，调用方必须 free，否则每次 hostInfo() 按池数泄漏。
+            char *rawXml = virStoragePoolGetXMLDesc(pools[i], 0);
+            const QString xml = QString::fromUtf8(rawXml ? rawXml : "");
+            free(rawXml);
             const auto pathMatch = QRegularExpression(QStringLiteral("<path>([^<]+)</path>")).match(xml);
             if (pathMatch.hasMatch())
                 space.path = pathMatch.captured(1);

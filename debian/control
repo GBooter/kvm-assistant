@@ -20,7 +20,7 @@ Rules-Requires-Root: no
 
 Package: kvm-assistant
 Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}
+Depends: ${shlibs:Depends}, ${misc:Depends}, policykit-1
 Description: KVM virtual machine assistant for deepin
  A friendly KVM virtual machine assistant for deepin, covering environment
  checks, virtual machine lifecycle, a guided install wizard, storage and ISO

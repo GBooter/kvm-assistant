@@ -17,11 +17,13 @@
 //   /usr/share/dbus-1/interfaces/org.freedesktop.PackageKit.Transaction.xml
 // 与方案 §4.3 文字的差异（以实现为准，已记入 M1-② 验证记录）：
 //   - 方案写 ResolvePackages；真实 Transaction 方法名为 Resolve。
-//   - 方案写 RemovePackages 三参；真实为四参 (t flags, as ids, b autoremove, b unused)。
-//     autoremove 是第三个参数，第四个布尔传 false。
+//   - 方案写 RemovePackages 三参；真实为四参 (t flags, as ids, b allow_deps, b autoremove)。
+//     第三参是 allow_deps（允许连带删除依赖），第四参才是 autoremove（嵌入式精简）；本应用用
+//     allow_deps=false、autoremove=调用方意图，避免误开激进删依赖。
 //   - 方案写 RestartRequired 信号；真实 Transaction 信号为 RequireRestart(u type, s package_id)，
 //     主接口另有 RestartSchedule()。重启判定 = RequireRestart 信号 或 /var/run/reboot-required 存在。
-//   - 进度：Transaction 属性 Percentage(int) 经 PropertyChanged 推送；-1 → indeterminate（C7）。
+//   - 进度：Transaction 无 PropertyChanged 信号（Percentage 是只读属性）。包级进度用
+//     ItemProgress(s id, u status, u percentage)；101 表示无法计算 → indeterminate（C7）。
 //   - 错误码数值不硬编码：PackageKit 错误枚举无本机头文件可查，按方案 B13「未映射原文折叠展示」，
 //     只按 detail 关键词识别忙/锁（T-16 不抢锁），其余原样交给 UI 折叠展示，避免臆造数值。
 
@@ -85,14 +87,16 @@ QString PackageKitService::methodName(Method method)
 PackageKitService::Progress PackageKitService::progressFromPercentage(int raw, const QString &packageName)
 {
     Progress p;
-    p.percentage = raw;   // -1 原样保留 → indeterminate（C7）
+    // 归一到 UI 约定：-1 = indeterminate（C7）。raw<0 或 >100（PackageKit 用 101 表示无法计算）都归一为 -1。
+    p.percentage = isIndeterminate(raw) ? -1 : raw;
     p.packageName = packageName;
     return p;
 }
 
 bool PackageKitService::isIndeterminate(int rawPercentage)
 {
-    return rawPercentage < 0;
+    // PackageKit XML：percentage=101 表示后端无法计算完成度；-1 是 UI indeterminate 约定。
+    return rawPercentage < 0 || rawPercentage > 100;
 }
 
 bool PackageKitService::isBusyError(uint /*errorCode*/, const QString &detail)
@@ -198,16 +202,17 @@ void PackageKitService::onCreateFinished(QDBusPendingCallWatcher *watcher)
     delete d->tx;
     d->tx = new QDBusInterface(PK_SERVICE, path, PK_TX_IFACE, QDBusConnection::systemBus(), this);
 
-    connect(d->tx, SIGNAL(PropertyChanged(QString,QDBusVariant)),
-            this, SLOT(onPropertyChanged(QString,QDBusVariant)));
-    connect(d->tx, SIGNAL(Package(uint,QString,QString)),
-            this, SLOT(onPackageSignal(uint,QString,QString)));
-    connect(d->tx, SIGNAL(ErrorCode(uint,QString)),
-            this, SLOT(onErrorCode(uint,QString)));
-    connect(d->tx, SIGNAL(Finished(uint,uint)),
-            this, SLOT(onFinished(uint,uint)));
-    connect(d->tx, SIGNAL(RequireRestart(uint,QString)),
-            this, SLOT(onRequireRestart(uint,QString)));
+    // 关键（M4 审阅修复）：QDBusInterface 的 SIGNAL() 字符串连接依赖接口内省生成 metaObject；
+    // 服务未激活/内省失败时静默返回 false，所有信号都收不到。改用 QDBusConnection 按名连接，
+    // 不依赖内省。实测 5 个连接均返回 true。
+    QDBusConnection bus = QDBusConnection::systemBus();
+    const char *signalNames[] = {"ItemProgress", "Package", "ErrorCode", "Finished", "RequireRestart"};
+    for (const char *sig : signalNames) {
+        bus.connect(QLatin1String(PK_SERVICE), path, QLatin1String(PK_TX_IFACE),
+                    QLatin1String(sig), this, SLOT(onTxSignal(QDBusMessage)));
+    }
+    // 进度：Transaction 的 Percentage 是只读属性，没有 PropertyChanged 信号；
+    // 包级进度走 ItemProgress(s id, u status, u percentage)，在 onTxSignal 中解析。
 
     // flags：0 = 默认；force = TransactionFlagForce(1<<6=64)，方案无强制场景默认 0。
     const quint64 flags = force ? 64ULL : 0ULL;
@@ -219,9 +224,10 @@ void PackageKitService::onCreateFinished(QDBusPendingCallWatcher *watcher)
         mw = new QDBusPendingCallWatcher(
                  d->tx->asyncCall(QStringLiteral("InstallPackages"), flags, ids), this); break;
     case Method::RemovePackages:
-        // 真实签名为四参 (t, as, b autoremove, b unused)；第四参固定 false。
+        // 真实四参 (t flags, as ids, b allow_deps, b autoremove)：
+        // 第三参 allow_deps=false（不连带删依赖），第四参才是 autoremove。
         mw = new QDBusPendingCallWatcher(
-                 d->tx->asyncCall(QStringLiteral("RemovePackages"), flags, ids, autoremove, false), this); break;
+                 d->tx->asyncCall(QStringLiteral("RemovePackages"), flags, ids, false, autoremove), this); break;
     case Method::UpdatePackages:
         mw = new QDBusPendingCallWatcher(
                  d->tx->asyncCall(QStringLiteral("UpdatePackages"), flags, ids), this); break;
@@ -255,36 +261,41 @@ void PackageKitService::onCreateFinished(QDBusPendingCallWatcher *watcher)
     }
 }
 
-void PackageKitService::onPropertyChanged(const QString &name, const QDBusVariant &value)
+void PackageKitService::onTxSignal(const QDBusMessage &message)
 {
-    if (name == QStringLiteral("Percentage")) {
-        emit progressChanged(progressFromPercentage(value.variant().toInt()));
+    // 按信号名分派；参数从 QDBusMessage::arguments() 按位置取（D-Bus 基础类型已转 QVariant）。
+    const QString member = message.member();
+    const QList<QVariant> a = message.arguments();
+    const auto argUInt = [&a](int i) -> uint { return i < a.size() ? a.at(i).toUInt() : 0; };
+    const auto argStr  = [&a](int i) -> QString { return i < a.size() ? a.at(i).toString() : QString(); };
+
+    if (member == QLatin1String("ItemProgress")) {
+        // ItemProgress(s id, u status, u percentage)：第三参 percentage；101 = 无法计算 → indeterminate。
+        PackageKitService::Progress p = progressFromPercentage(static_cast<int>(argUInt(2)));
+        p.packageName = argStr(0);
+        emit progressChanged(p);
+    } else if (member == QLatin1String("Package")) {
+        // Package(u info, s package_id, s summary)
+        emit package(argStr(1));
+    } else if (member == QLatin1String("ErrorCode")) {
+        // ErrorCode(u code, s detail)
+        const uint code = argUInt(0);
+        emit errorOccurred(code, errorMessage(code, argStr(1)));
+    } else if (member == QLatin1String("Finished")) {
+        // Finished(u exit, u runtime)
+        d->busy = false;
+        const Exit ex = exitFromFinished(argUInt(0));
+        // 只有成功的事务才允许升级为 NeedRestart：/var/run/reboot-required 是系统级标记，
+        // 可能由更早的更新遗留；若失败/取消也被它覆盖，会误导用户以为成功。
+        if (ex == Exit::Success
+            && needsRestart(d->sawRequireRestart, QFileInfo::exists(QLatin1String(REBOOT_MARKER))))
+            emit finished(Exit::NeedRestart, QString());
+        else
+            emit finished(ex, QString());
+    } else if (member == QLatin1String("RequireRestart")) {
+        // RequireRestart(u type, s package_id)
+        d->sawRequireRestart = true;
     }
-}
-
-void PackageKitService::onPackageSignal(uint /*info*/, const QString &packageId, const QString &/*summary*/)
-{
-    emit package(packageId);
-}
-
-void PackageKitService::onErrorCode(uint errorCode, const QString &detail)
-{
-    emit errorOccurred(errorCode, errorMessage(errorCode, detail));
-}
-
-void PackageKitService::onFinished(uint exitCode, uint /*runtime*/)
-{
-    d->busy = false;
-    const Exit ex = exitFromFinished(exitCode);
-    if (needsRestart(d->sawRequireRestart, QFileInfo::exists(QLatin1String(REBOOT_MARKER))))
-        emit finished(Exit::NeedRestart, QString());
-    else
-        emit finished(ex, QString());
-}
-
-void PackageKitService::onRequireRestart(uint /*type*/, const QString &/*packageId*/)
-{
-    d->sawRequireRestart = true;
 }
 
 void PackageKitService::cancel()

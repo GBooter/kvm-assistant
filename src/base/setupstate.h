@@ -35,8 +35,11 @@ bool needsReboot(bool restartSignal, bool rebootMarkerExists);
 // 纯函数：加组后是否已生效（getgroups 实际包含 libvirt/kvm gid）。
 bool groupsEffective(bool inEtcGroup, bool sessionHasGroup);
 // 纯函数：给定当前阶段与探测结果，决定下一阶段。仅做判定，不执行副作用。
+// rebootNeeded：调用方已综合「RestartRequired/RequireRestart 信号 或 /var/run/reboot-required」的最终判定。
+// groupsAdded：/etc/group 是否已写入组成员（加组动作是否成功）；groupsOk：会话是否实际生效。
+//   二者分开才能区分「加组失败（留 S3 重试）」与「已加组待重登（转 S4）」。
 StageDecision decideNext(Stage current, bool packagesDone, bool rebootNeeded,
-                         bool groupsOk, bool libvirtOk);
+                         bool groupsAdded, bool groupsOk, bool libvirtOk);
 
 // ---- 状态文件（AppDataLocation/setup-state.json）----
 constexpr int SCHEMA_VERSION = 1;   // schemaVersion；不匹配丢弃重建（§4.5.2）

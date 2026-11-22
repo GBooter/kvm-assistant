@@ -1,0 +1,11 @@
+# PackageKit RemovePackages 参数语义实证
+来源：/usr/share/dbus-1/interfaces/org.freedesktop.PackageKit.Transaction.xml 方法文档
+
+签名：RemovePackages(t transaction_flags, as package_ids, b allow_deps, b autoremove)
+- 第三参 allow_deps："If true allow other packages to be removed with the package, but false
+  should cause the script to abort if other packages are dependant on the package"（允许连带删依赖）
+- 第四参 autoremove："only really interesting on embedded devices with limited flash storage"
+  （嵌入式精简存储，清理孤立依赖）
+
+结论：原实现把 autoremove 放第三参、第四参写死 false → 语义完全反了。
+修复：第三参 allow_deps=false（不连带删依赖），第四参=调用方 autoremove 意图。

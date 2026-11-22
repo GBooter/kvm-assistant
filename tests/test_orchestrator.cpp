@@ -40,16 +40,18 @@ static void testDecisions()
     check(groupsEffective(true, true), "groups effective");
     check(!groupsEffective(true, false) && !groupsEffective(false, true), "groups not effective");
 
-    check(decideNext(Stage::S0_NotInstalled, false, false, false, false).next == Stage::S1_Installing, "S0->S1");
-    check(decideNext(Stage::S1_Installing, false, false, false, false).next == Stage::S1_Installing, "S1 stay if not done");
-    check(decideNext(Stage::S1_Installing, true, true, false, false).next == Stage::S2r_PendingReboot, "S1->S2r on reboot");
-    check(decideNext(Stage::S1_Installing, true, false, false, false).next == Stage::S3_AddingGroups, "S1->S3 no reboot");
-    check(decideNext(Stage::S3_AddingGroups, false, false, false, false).next == Stage::S4_PendingRelogin, "S3->S4 not effective");
-    check(decideNext(Stage::S3_AddingGroups, false, false, true, false).next == Stage::S5_ConfiguringLibvirt, "S3->S5 effective");
-    check(decideNext(Stage::S4_PendingRelogin, false, false, false, false).next == Stage::S4_PendingRelogin, "S4 stay if still not effective");
-    check(decideNext(Stage::S4_PendingRelogin, false, false, true, false).next == Stage::S5_ConfiguringLibvirt, "S4->S5 after relogin");
-    check(decideNext(Stage::S5_ConfiguringLibvirt, false, false, false, false).next == Stage::S5_ConfiguringLibvirt, "S5 stay if not ready");
-    check(decideNext(Stage::S5_ConfiguringLibvirt, false, false, false, true).next == Stage::S6_Done, "S5->S6 done");
+    // decideNext(当前, packagesDone, rebootNeeded, groupsAdded, groupsOk, libvirtOk)
+    check(decideNext(Stage::S0_NotInstalled, false, false, false, false, false).next == Stage::S1_Installing, "S0->S1");
+    check(decideNext(Stage::S1_Installing, false, false, false, false, false).next == Stage::S1_Installing, "S1 stay if not done");
+    check(decideNext(Stage::S1_Installing, true, true, false, false, false).next == Stage::S2r_PendingReboot, "S1->S2r on reboot");
+    check(decideNext(Stage::S1_Installing, true, false, false, false, false).next == Stage::S3_AddingGroups, "S1->S3 no reboot");
+    check(decideNext(Stage::S3_AddingGroups, false, false, false, false, false).next == Stage::S3_AddingGroups, "S3 stay if add-groups failed (not misled to relogin)");
+    check(decideNext(Stage::S3_AddingGroups, false, false, true, false, false).next == Stage::S4_PendingRelogin, "S3->S4 added but not effective");
+    check(decideNext(Stage::S3_AddingGroups, false, false, true, true, false).next == Stage::S5_ConfiguringLibvirt, "S3->S5 effective");
+    check(decideNext(Stage::S4_PendingRelogin, false, false, true, false, false).next == Stage::S4_PendingRelogin, "S4 stay if still not effective");
+    check(decideNext(Stage::S4_PendingRelogin, false, false, true, true, false).next == Stage::S5_ConfiguringLibvirt, "S4->S5 after relogin");
+    check(decideNext(Stage::S5_ConfiguringLibvirt, false, false, true, true, false).next == Stage::S5_ConfiguringLibvirt, "S5 stay if not ready");
+    check(decideNext(Stage::S5_ConfiguringLibvirt, false, false, true, true, true).next == Stage::S6_Done, "S5->S6 done");
 }
 
 static void testStateFile()
@@ -84,6 +86,11 @@ static void testStateFile()
     badStage.insert(QStringLiteral("stage"), QStringLiteral("S99"));
     setup::fromJson(badStage, ok);
     check(!ok, "bad stage rejected");
+
+    QJsonObject badType = o;
+    badType.insert(QStringLiteral("packagesDone"), QStringLiteral("true"));  // 字符串冒充 bool
+    setup::fromJson(badType, ok);
+    check(!ok, "wrong boolean type rejected (discard & rebuild)");
 
     check(setup::stateFileName() == QStringLiteral("setup-state.json"), "state file name");
 }

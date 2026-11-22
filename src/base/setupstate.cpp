@@ -45,7 +45,7 @@ bool groupsEffective(bool inEtcGroup, bool sessionHasGroup)
 }
 
 StageDecision decideNext(Stage current, bool packagesDone, bool rebootNeeded,
-                         bool groupsOk, bool libvirtOk)
+                         bool groupsAdded, bool groupsOk, bool libvirtOk)
 {
     StageDecision d;
     switch (current) {
@@ -57,7 +57,8 @@ StageDecision decideNext(Stage current, bool packagesDone, bool rebootNeeded,
         if (!packagesDone) {
             d.next = Stage::S1_Installing;
             d.reason = QStringLiteral("install not finished, stay and retry");
-        } else if (needsReboot(rebootNeeded, false)) {
+        } else if (rebootNeeded) {
+            // rebootNeeded 已是调用方综合信号与 /var/run/reboot-required 的最终判定。
             d.next = Stage::S2r_PendingReboot;
             d.reason = QStringLiteral("reboot required, wait for user (never auto-reboot)");
         } else {
@@ -71,7 +72,11 @@ StageDecision decideNext(Stage current, bool packagesDone, bool rebootNeeded,
         d.reason = QStringLiteral("after reboot, proceed to groups");
         break;
     case Stage::S3_AddingGroups:
-        if (!groupsOk) {
+        // 区分加组失败与已加组待重登：/etc/group 未写入 → 留 S3 重试，不能误导用户去注销重登。
+        if (!groupsAdded) {
+            d.next = Stage::S3_AddingGroups;
+            d.reason = QStringLiteral("add-groups failed, stay and retry");
+        } else if (!groupsOk) {
             d.next = Stage::S4_PendingRelogin;
             d.reason = QStringLiteral("groups configured but not effective, wait for relogin");
         } else {
@@ -134,12 +139,22 @@ SetupState fromJson(const QJsonObject &obj, bool &ok)
     if (!stageOk)
         return s;
     s.schemaVersion = schema;
-    s.pendingReboot = obj.value(QStringLiteral("pendingReboot")).toBool(false);
-    s.pendingRelogin = obj.value(QStringLiteral("pendingRelogin")).toBool(false);
-    s.packagesDone = obj.value(QStringLiteral("packagesDone")).toBool(false);
-    s.groupsAdded = obj.value(QStringLiteral("groupsAdded")).toBool(false);
-    s.networkReady = obj.value(QStringLiteral("networkReady")).toBool(false);
-    s.poolReady = obj.value(QStringLiteral("poolReady")).toBool(false);
+    // 关键布尔字段须确实是 bool；类型错误（如被写成字符串 "true"）时 toBool 得到 false，
+    // 会静默把进度打回未安装/未加组。此处严格校验，任一不符即丢弃重建，避免误判。
+    bool typeOk = true;
+    auto readBool = [&obj, &typeOk](const char *key, bool &out) {
+        const QJsonValue v = obj.value(QString::fromLatin1(key));
+        if (!v.isBool()) { typeOk = false; return; }
+        out = v.toBool();
+    };
+    readBool("pendingReboot", s.pendingReboot);
+    readBool("pendingRelogin", s.pendingRelogin);
+    readBool("packagesDone", s.packagesDone);
+    readBool("groupsAdded", s.groupsAdded);
+    readBool("networkReady", s.networkReady);
+    readBool("poolReady", s.poolReady);
+    if (!typeOk)
+        return s;
     s.lastError = obj.value(QStringLiteral("lastError")).toString();
     s.updatedAt = obj.value(QStringLiteral("updatedAt")).toString();
     s.appVersion = obj.value(QStringLiteral("appVersion")).toString();

@@ -1,0 +1,21 @@
+# D-Bus 动态信号连接方式实证（M4 静态审阅，2026-11-22）
+
+## 背景
+QDBusInterface 的 SIGNAL()/SLOT() 字符串连接依赖接口内省生成的 metaObject；
+当 PackageKit 服务未激活/内省失败时，连接静默返回 false，所有信号都收不到。
+
+## 实验 A：QDBusInterface + SIGNAL()（错误方式）
+对 org.freedesktop.PackageKit.Transaction 的 5 个信号 + PropertyChanged 逐个字符串连接：
+ItemProgress=0 PropertyChanged=0 Package=0 ErrorCode=0 Finished=0 RequireRestart=0
+→ 全部失败（无 Qt 输出提示信号不存在于 metaObject）。
+
+## 实验 B：QDBusConnection::connect 按名连接（正确方式）
+bus.connect(service, path, iface, signalName, receiver, SLOT(onSig(QDBusMessage)))：
+ItemProgress=1 ErrorCode=1 PropertiesChanged=1
+→ 成功，且不依赖接口内省。
+
+## 结论
+M1-② PackageKitService 原用方式 A，改为方式 B（统一 onTxSignal(QDBusMessage) 按名分派）。
+同时确认：Transaction 无 PropertyChanged 信号（Percentage 是只读属性），
+包级进度真实信号为 ItemProgress(s,u,u)，101=无法计算→indeterminate。
+来源：/usr/share/dbus-1/interfaces/org.freedesktop.PackageKit.Transaction.xml

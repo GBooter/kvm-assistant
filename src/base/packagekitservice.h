@@ -6,7 +6,7 @@
 #include <QStringList>
 
 class QDBusPendingCallWatcher;
-class QDBusVariant;
+class QDBusMessage;
 
 // PackageKit D-Bus 封装（方案 §4.3）。
 // 设计要点：主线程不阻塞——全部事务调用走 QtDBus 异步（pendingCall + 信号）；
@@ -66,11 +66,9 @@ signals:
 
 private slots:
     void onCreateFinished(QDBusPendingCallWatcher *watcher);
-    void onPropertyChanged(const QString &name, const QDBusVariant &value);
-    void onPackageSignal(uint info, const QString &packageId, const QString &summary);
-    void onErrorCode(uint errorCode, const QString &detail);
-    void onFinished(uint exitCode, uint runtime);
-    void onRequireRestart(uint type, const QString &packageId);
+    // 事务信号统一走 QDBusConnection 按名连接（不依赖 QDBusInterface 内省），
+    // 用 QDBusMessage 按参数位置解析，避免动态信号签名不匹配导致连接静默失败。
+    void onTxSignal(const QDBusMessage &message);
 
 private:
     class Private;

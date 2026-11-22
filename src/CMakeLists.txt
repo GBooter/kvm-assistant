@@ -60,6 +60,9 @@ target_link_libraries(kvm-assistant-helperguard PUBLIC Qt6::Core)
 add_executable(kvm-assistant-setup-helper
     helper/setup_helper.cpp
 )
+# 安装后的运行时文件名须与 HelperClient::defaultHelperPath() 及 polkit policy 的 exec.path
+# 完全一致（/usr/lib/kvm-assistant/setup-helper），否则 pkexec 找不到二进制、授权规则不命中。
+set_target_properties(kvm-assistant-setup-helper PROPERTIES OUTPUT_NAME setup-helper)
 target_link_libraries(kvm-assistant-setup-helper PRIVATE kvm-assistant-helperguard)
 
 # 安装规则就位，但本会话不执行（无 root）；真实安装/提权实测随 M4 打包 + 测试 VM。
