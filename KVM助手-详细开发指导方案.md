@@ -1,6 +1,6 @@
 # KVM助手（kvm-assistant）详细开发指导方案
 
-- 版本：v4.1（常用操作体验优化版；配套《KVM助手-方案审计报告.md》v3 + 2026-11-22 独立复核 + v4.1 体验优化）
+- 版本：v4.2（决策与实测纠偏版；v4.1 常用操作体验优化；配套《KVM助手-方案审计报告.md》v3 + 2026-11-22 独立复核 + v4.1 体验优化 + v4.2 决策/实测同步）
 - 日期：2026-11-22
 - 目标平台：deepin 25（社区版 25.3 已验证；一期仅 amd64）
 - 技术栈：C++ / Qt 6.8 / DTK6 Widgets（已确认）
@@ -14,6 +14,7 @@
   - **F5（中）** §9 风险 21：helper 被商店拒收的 Plan B（D-Bus system service 激活替代 pkexec），上架前做预审咨询。
   - **F6（低）** §8、§9 风险 22、附录 A：工期由 17~28 人日重估为 26~56 人日（1.5~2×）；appId / 许可证列 P0 门硬待办；附录 A 补充「能力类事实吻合、运行状态类结论须在 P0 于目标交付环境重新固化」的复核说明。
 - **v4.1 修订摘要（常用操作体验优化，文内以「U#」标注）**：针对「原生 KVM 添加磁盘/挂 ISO/改网络逻辑繁琐、不符合普通用户直觉」的问题，确立「把 libvirt 专业抽象藏到后台、用户只面对意图」的设计原则。**U1 一键添加磁盘**：用户只需给容量，后台自动选默认池→建 qcow2 卷→按 OS 选总线→热挂载→存配置，空间预检前置，高级项折叠。 **U2 ISO 拖拽 + 静默导入（用户决策：静默自动导入）**：拖 ISO 到窗口任意处或点选文件即挂光驱，读不到时后台自动 `virStorageVolUpload` 导入池（用户无感知），配「最近使用」+ 下载目录增量扫描 + 池内 ISO 清理入口。 **U3 场景化网络（用户决策：NAT + 桥接都做，进一期）**：把「选网络」翻译成「选上网方式」——NAT（能上网，推荐）/ 桥接（局域网可见），网卡型号默认「自动」，改完直接显示 guest IP；桥接涉及 helper 扩权、短暂断网、NetworkManager 协作等代价，已在 §2.4.6 如实设计。 **U4 配套**：功能矩阵、向导、ISO 库、错误场景、测试项（T-36~38）、工作量、风险、helper 白名单同步更新。v4 的 F1~F6 全部保留，无冲突。
+- **v4.2 修订摘要（决策与实测纠偏，2026-11-22 用户授权同步）**：① **桥接移回二期**（用户拍板「桥接灰置，一期只交 NAT」+ P0 实测宿主无线-only、无 Ethernet controller）：一期桥接入口灰置并明示原因，§2.4.6 桥接技术设计保留为二期依据；② **polkit 触点回到 2 个**，helper 白名单移除 `bridge-ctl`（二期再实现）；③ **T-38 拆分**：一期只验 NAT 子项，桥接子项登记二期；④ **三页容器改 QStackedWidget**（M0 实测：DStackWidget 的 setCurrentIndex 为 protected、popWidget 默认删除 widget，是推进/回退导航栈；DStackWidget 仅用于 M2 向导）；⑤ **主窗口初始尺寸来源明确**：show 前 resize() 被 DMainWindow 覆盖，初始尺寸 DTK 默认，代码只设最小 960×640（逻辑像素）；⑥ **C8 翻译顺序加严**：加载必须先于任何 tr() 取值（含 productName/description），不仅是先于窗口创建；⑦ **取证像素口径**：本机 DPR=1.75，X11 工具用物理像素、Qt 用逻辑像素，GUI 证据须标注口径；⑧ 工作量与风险表同步（M3b NAT-only 3~6 人日，合计 28~59，桥接增量外置二期）。
 - 本文档为开发指导，不含实现代码。环境事实与实证结论见附录 A；实施流程见《KVM助手-开发流程.md》。
 
 ---
@@ -35,10 +36,10 @@
 | 配置中心 | 磁盘扩容（含快照门控）、**一键添加磁盘（U1：只填容量，自动建卷/选总线/挂载）**、移除磁盘、光驱弹出/插入 ISO、**拖拽挂载 ISO（U2：静默导入私有 ISO）**、存储位置迁移、discard 空间回收 | 一期 |
 | 配置中心 | 存储池管理（默认池+自定义目录池、引用检查）、卷浏览、**ISO 库（U2：最近使用 + 下载目录增量扫描 + 静默导入 + 清理入口）** | 一期 |
 | 配置中心 | 快照（BIOS 全功能；UEFI 关机态全功能、运行态引导关机；树状管理、能力门控） | 一期 |
-| 配置中心 | **场景化网络（U3：NAT「能上网」/ 桥接「局域网可见」一句话选择、网卡型号自动、IP 直接展示）**、网卡增删（高级）、引导顺序、开机自启、显示配置（显卡/SPICE/剪贴板与声音指引） | 一期 |
+| 配置中心 | **场景化网络（U3：NAT「能上网」一句话选择、网卡型号自动、IP 直接展示；桥接「局域网可见」二期，一期灰置+原因）**、网卡增删（高级）、引导顺序、开机自启、显示配置（显卡/SPICE/剪贴板与声音指引） | 一期（NAT） |
 | 设置 | ISO 目录、扫描目录、显示器行为、确认偏好、默认存储池、自动续装 | 一期 |
 | 高级 | CPU/内存热插拔、在线磁盘迁移（blockcopy）、vCPU 拓扑、磁盘缓存模式、USB hostdev 直通、NAT 端口转发、SPICE 密码/TLS、截图、XML 导出/导入、预设模板、定时快照/备份、CPU 绑定、NUMA/hugepages、Secure Boot 开关、外部快照、链接克隆、virtiofs 共享文件夹、内嵌 SPICE 显示器、资源监控、多架构（arm64/loong64） | 二期 |
-| 配置中心 | **桥接网络（U3，一期）**：选中物理网卡→helper 建 Linux bridge→VM 接入；含断网警告、NetworkManager 协作、回退。原列二期，v4.1 依用户需求移入一期 | 一期（U3） |
+| 配置中心 | **桥接网络（U3，二期）**：选中物理网卡→helper 建 Linux bridge→VM 接入；含断网警告、NetworkManager 协作、回退。v4.1 曾移入一期，**v4.2 依用户决策与 P0 实测（无线-only）移回二期；一期入口灰置并明示原因** | 二期（U3） |
 | 非目标 | 远程主机管理、qemu:///session 模式、GPU 直通（二期后再评估）、非 x86（一期） | 不做 |
 
 ---
@@ -231,7 +232,7 @@ DTK 无 DWizard，用 DDialog + DStackWidget + 自绘步骤条；每步可回退
 #### 2.4.5 克隆 / 离线备份
 关机前置（运行中提示先关机）；全量克隆：新名称 → 逐盘卷流复制到目标池（默认同源）→ 新域 XML（新 UUID/MAC/磁盘路径/nvram）→ 定义；按盘进度、可取消（清理半成品）。**字节级复制保留内部快照（E3）**。兼作 UEFI 运行态备份替代。备份导出：卷流下载到用户指定目录（免特权）。链接克隆二期。
 
-#### 2.4.6 网络（U3 场景化重做，NAT + 桥接进一期）
+#### 2.4.6 网络（U3 场景化重做；v4.2：NAT 一期，桥接二期）
 
 **交互原则（U3）**：用户不选「网络对象/型号」，而是选「上网方式」；专业项折叠到高级。IP 直接展示，不让用户进 guest 查。
 
@@ -240,15 +241,15 @@ DTK 无 DWizard，用 DDialog + DStackWidget + 自绘步骤条；每步可回退
 | 方式 | 用户看到的文案 | 后台动作 | 何时用 |
 |---|---|---|---|
 | NAT（默认，推荐） | 「能上网；外部机器访问不到虚拟机」 | 接入 default 网络（virNetworkLookupByName("default")）；缺则按 §2.1 S5 补齐；网卡型号默认自动（Linux virtio / Windows e1000e） | 绝大多数场景，开箱即用 |
-| 桥接（U3 新入一期） | 「虚拟机和主机同网段，局域网其他机器能访问它」 | 选中物理网卡 → 建/复用 Linux bridge → 网卡接入桥接网络（详见下） | 需局域网可见（如虚拟机当服务器） |
+| 桥接（U3，**二期**；一期灰置） | 「虚拟机和主机同网段，局域网其他机器能访问它」 | 选中物理网卡 → 建/复用 Linux bridge → 网卡接入桥接网络（详见下） | 需局域网可见（如虚拟机当服务器） |
 
 **网卡型号默认「自动」**：按 guest OS 选（Linux virtio / Windows 免驱阶段 e1000e），懂行的用户在「高级」里手改 virtio/e1000e/rtl8139；Windows 切 virtio 前给驱动提示（复用 B17/B9）。
 
-**IP 展示**：与 §2.2.1 同源（B7，NAT 租约 `virNetworkGetDHCPLeases`，agent 在位用 `virDomainGetInterfaceAddresses` 增强）；桥接模式下优先显示 guest 自报地址。default 网络未活动给「一键启动」，不抛英文错。
+**IP 展示**：与 §2.2.1 同源（B7，NAT 租约 `virNetworkGetDHCPLeases`，agent 在位用 `virDomainGetInterfaceAddresses` 增强）；桥接模式下优先显示 guest 自报地址（桥接二期）。default 网络未活动给「一键启动」，不抛英文错。
 
 **高级（折叠）**：增删网卡（LIVE\|CONFIG 热插）、MAC 地址、链路状态、端口转发（仍二期，灰置说明）。
 
-**桥接的技术设计与其代价（如实声明，U3）**：桥接比 NAT 复杂得多，以下均为一期必须实现/处理的真实工作，不做乐观简化：
+**桥接的技术设计与其代价（如实声明，U3；v4.2 起为二期实施依据）**：桥接比 NAT 复杂得多，以下为二期必须实现/处理的真实工作，不做乐观简化；**一期仅实现第 7 条的灰置与原因说明**：
 
 1. **物理网卡选择与校验**：列出宿主物理网卡（排除 lo/virbr*/vnet*/docker*、无线网卡默认不建议并说明原因），用户选一块；多网卡需用户明确。
 2. **建 Linux bridge**：经 helper（§4.4 扩权）用 `nmcli`/NetworkManager 创建桥接接口并把物理网卡从原连接迁移到桥（**这是有特权与断网风险的操作**），或经 libvirt 定义 bridge 网络；两种方式按环境可用性择一（P0 固化时实测决定）。
@@ -256,7 +257,7 @@ DTK 无 DWizard，用 DDialog + DStackWidget + 自绘步骤条；每步可回退
 4. **NetworkManager 协作**：桥接配置须写入 NM 连接配置（持久化、重启有效），避免与 libvirt 默认网络冲突；与 systemd-networkd 环境的差异在 P0 记录。
 5. **失败回退**：桥接创建失败或断网未恢复时，helper 提供「回滚到原网卡配置」（保存迁移前连接配置，失败自动/手动还原）；绝不留半配置导致宿主失联。
 6. **与 F2 联动**：卸载环境时若存在自定义桥接，二次确认是否清理桥接配置（默认保留，避免断网）。
-7. **能力探测**：桥接能力纳入 P0 基线实测（宿主是否有可用物理网卡/无线芯片是否支持 4 地址模式）；不支持时 UI 灰置桥接并说明原因，不隐藏失败。
+7. **能力探测**：桥接能力纳入 P0 基线实测（宿主是否有可用物理网卡/无线芯片是否支持 4 地址模式）；不支持时 UI 灰置桥接并说明原因，不隐藏失败。**P0 已实测（基线 v1.3）：宿主仅 Intel AX201 无线、无 Ethernet controller，`iw phy` 的 AP/VLAN 不等于 station 4addr 可桥接 → 一期灰置成立**；灰置文案与二期登记见 M3b。
 
 #### 2.4.7 引导
 固件类型只读展示（切换固件会致系统无法启动，禁止 UI 切换，二期评估）；引导顺序设备列表上下移（持久 XML，运行中标注重启生效）；自启 DSwitchButton（virDomainSetAutostart 立即生效）。
@@ -282,7 +283,7 @@ DTK 无 DWizard，用 DDialog + DStackWidget + 自绘步骤条；每步可回退
 ## 3. UI/UX 详细设计
 
 ### 3.1 主窗口
-DMainWindow + DTitlebar：左图标名称，中 DTabBar「环境管家 | 虚拟机 | ISO 与存储」，右设置+菜单（帮助/关于/退出）。DStackWidget 三页。最小 960×640，高分屏 DTK 默认。
+DMainWindow + DTitlebar：左图标名称，中 DTabBar「环境管家 | 虚拟机 | ISO 与存储」（`setVisibleAddButton(false)`），右设置+菜单（帮助/关于/退出）。**QStackedWidget 三页**（v4.2 纠偏：DStackWidget 是导航栈，setCurrentIndex 为 protected、popWidget 默认删除 widget，仅用于向导）。最小 960×640（**逻辑像素**），初始尺寸 DTK 默认（**show 前 resize() 会被 DMainWindow 覆盖，M0 实测**）；居中标题须清空以免与居中 DTabBar 重叠。高分屏注意 DPR（本机 1.75），X11 取证用物理像素须换算。
 
 ### 3.2 页面线框
 
@@ -330,7 +331,7 @@ DStyledItemDelegate 自绘；右键与行内按钮同源；危险项红色文案
 |---|---|
 | 入口/单实例/翻译 | DApplication |
 | 主窗口/标题栏 | DMainWindow / DTitlebar |
-| 页面切换 | DTabBar + DStackWidget |
+| 页面切换 | DTabBar + QStackedWidget（v4.2 纠偏） |
 | 向导 | DDialog + DStackWidget + 自绘步骤条 |
 | 列表/委托 | DListView / DStyledItemDelegate |
 | 快照树 | **QTreeView**（DTK6 无 DTreeView） |
@@ -351,7 +352,7 @@ DStyledItemDelegate 自绘；右键与行内按钮同源；危险项红色文案
 - 每页空态/错误态/权限引导必备。
 - 主题经 DPalette/DGuiApplicationHelper，禁 QSS 硬编码色；字体经 DFontSizeManager，禁 setPixelSize。
 - 图标：DCI 应用图标亮暗双态；OS 图标自绘通用图形避商标；操作图标用内建/主题基础名。
-- **翻译**：loadTranslator 先于窗口创建，同时加载 qtbase_zh_CN（C8）；关于页含"非 deepin 官方应用"声明 + 帮助入口（C9）。
+- **翻译**：loadTranslator **先于任何 tr() 取值（含 productName/description）与窗口创建**（C8，v4.2 加严：M0 实测晚加载会把关于页/窗口标题固定成英文），同时加载 qtbase_zh_CN；关于页含"非 deepin 官方应用"声明 + 帮助入口（C9）。
 - XML 读-改-写前重新读取最新 XML，缩小与 virt-manager 并发编辑窗口（C11）。
 
 ---
@@ -407,15 +408,15 @@ UI → 服务 → 基础单向依赖；服务间信号槽协作；UI 不直调 l
 ### 4.3 PackageKit 集成
 D-Bus org.freedesktop.PackageKit（1.3.1 在位）；CreateTransaction → InstallPackages / RemovePackages(autoremove) / UpdatePackages / GetUpdates / ResolvePackages / **RepairSystem（E11）**；PropertyChanged(percentage) → 进度（-1 切 indeterminate）；Package → 包名文案；Finished/ErrorCode → 分支；RestartRequired + /var/run/reboot-required → 重启判定；授权走系统 polkit，不代存密码不 pkexec apt；忙/锁 → "系统正在安装更新，稍后重试"+重试，不抢锁不删锁；取消 → 状态停留可续；包集常量集中管理。
 
-### 4.4 特权模型（GUI 永不 root；v4.1 由 2 个增至 3 个 polkit 触点）
+### 4.4 特权模型（GUI 永不 root；v4.2 回到 2 个 polkit 触点，桥接触点移二期）
 1. PackageKit：系统标准授权。
 2. kvm-assistant-setup-helper（/usr/lib/kvm-assistant/，pkexec 调用）：
-   - 白名单操作：add-groups（usermod -aG libvirt,kvm）、remove-groups（gpasswd -d）、service-ctl（systemctl start/stop/enable/disable libvirtd，服务名固定）、**read-vm-log（只读 cat /var/log/libvirt/qemu/<name>.log，路径白名单+域名校验，B11/D7）**、**bridge-ctl（U3 桥接新增：仅限 nmcli 建/删桥接连接、把指定物理网卡加入/移出桥；物理网卡名白名单校验，禁止任意 iface 参数；迁移前保存原连接配置供回滚）**。
-   - 安全：argv 直传 execve 不经 shell；用户名 getpwnam 校验 uid≥1000；操作枚举白名单；拒绝路径参数（read-vm-log 仅接受域名，内部拼白名单路径；bridge-ctl 仅接受白名单内的网卡名与固定桥名前缀如 `virbr-assist*`）；pkexec 默认环境净化；syslog 审计（操作/目标/调用者 uid）。
+   - 白名单操作：add-groups（usermod -aG libvirt,kvm）、remove-groups（gpasswd -d）、service-ctl（systemctl start/stop/enable/disable libvirtd，服务名固定）、**read-vm-log（只读 cat /var/log/libvirt/qemu/<name>.log，路径白名单+域名校验，B11/D7）**。**bridge-ctl 移二期不实现**（v4.2 桥接灰置决策；二期恢复时按原设计：仅限 nmcli 建/删桥接连接、把指定物理网卡加入/移出桥，物理网卡名白名单校验，禁止任意 iface 参数，迁移前保存原连接配置供回滚）。
+   - 安全：argv 直传 execve 不经 shell；用户名 getpwnam 校验 uid≥1000；操作枚举白名单；拒绝路径参数（read-vm-log 仅接受域名，内部拼白名单路径；bridge-ctl 二期恢复时仅接受白名单内的网卡名与固定桥名前缀如 `virbr-assist*`）；pkexec 默认环境净化；syslog 审计（操作/目标/调用者 uid）。
    - polkit policy：org.kvmassistant.setup-helper.exec，auth_admin_keep，annotation exec.path 指向 helper；中英文 description/message；随 deb 安装 /usr/share/polkit-1/actions/。
    - 取消（126/127）→ 状态停留+可重试文案。
-   - **桥接触点说明（U3）**：桥接是本应用除装包、加组之外的第 3 次授权（用户点「应用桥接」时触发），仍 ≤「每流程触点」约束但总数由 2 变 3；桥接操作权限更高（改宿主网络），须在授权对话框显著说明「将临时中断网络」。
-   - 商店审核说明材料：最小权限、只读日志、审计日志（D2）、**桥接改网的必要性与回滚保障（U3，审核风险上升，与 F5 一并准备）**。
+   - **桥接触点说明（U3，二期）**：一期不实现桥接，polkit 触点保持 2 个（装包、加组/服务）。二期恢复桥接时为第 3 次授权（用户点「应用桥接」时触发），权限更高（改宿主网络），须在授权对话框显著说明「将临时中断网络」。
+   - 商店审核说明材料：最小权限、只读日志、审计日志（D2）；**桥接改网的必要性与回滚保障随桥接移二期准备（v4.2，一期审核风险下降）**。
    - 安全边界声明：libvirt 组成员≈root 信任域（与 virt-manager 一致），应用威胁模型信任该组成员（D5）。
 
 ### 4.5 数据与状态
@@ -466,9 +467,9 @@ D-Bus org.freedesktop.PackageKit（1.3.1 在位）；CreateTransaction → Insta
 | 34 | 快照链过深 | 链深计数 | >3 性能警告（B19） |
 | 35 | **添加磁盘空间不足（U1）** | 容量输入即校验池剩余 | 当场提示+换存储位置入口，不等末步失败 |
 | 36 | **拖拽 ISO 静默导入失败（U2）** | vol-upload 错误串 | 提示「导入失败，可重试」，保留原文件不丢；不阻塞改用其他 ISO |
-| 37 | **桥接：无可用物理网卡（U3）** | 网卡枚举 | 桥接项灰置+说明「未检测到可桥接网卡」，NAT 仍可用 |
-| 38 | **桥接：断网未恢复（U3）** | 迁移后连通性探测 | helper 自动回滚到原连接配置；失败给「一键回滚」+断网求助文案 |
-| 39 | **桥接：无线网卡不支持（U3）** | 芯片/模式探测（P0 固化） | 默认不建议并说明 4 地址模式限制；不支持则灰置 |
+| 37 | **桥接：无可用物理网卡（U3；一期即灰置场景）** | 网卡枚举 | 桥接项灰置+说明「未检测到可桥接网卡」，NAT 仍可用（**一期必验，本机无线-only 命中**） |
+| 38 | **桥接：断网未恢复（U3，二期）** | 迁移后连通性探测 | helper 自动回滚到原连接配置；失败给「一键回滚」+断网求助文案 |
+| 39 | **桥接：无线网卡不支持（U3；灰置一期、建桥二期）** | 芯片/模式探测（P0 已固化：无线-only） | 默认不建议并说明 4 地址模式限制；不支持则灰置 |
 
 ---
 
@@ -515,7 +516,7 @@ D-Bus org.freedesktop.PackageKit（1.3.1 在位）；CreateTransaction → Insta
 | T-35 | **卸载共存消费者检测（F2）** | 装 virt-manager 时卸载 → libvirtd 保持 enabled、组成员保留、结果页说明；无消费者时才禁用移除 |
 | T-36 | **一键添加磁盘全流程（U1）** | 只填容量 → 建正确总线/格式的卷并挂载成功；运行中即时生效；空间不足当场拦截；高级项可改总线 |
 | T-37 | **拖拽 ISO + 静默导入（U2）** | 拖 `~/Downloads` 下 0600 ISO → 自动导入池且挂载成功、进安装界面；最近使用/扫描条目可用；导入占用提示正确；清理入口只删池卷不删原文件 |
-| T-38 | **场景化网络 NAT + 桥接（U3）** | NAT 一键接入能上网且显示 IP；桥接选中网卡→建桥→VM 与主机同网段、局域网可访问；**断网注入测试回滚成功**；无网卡/无线不支持时正确灰置；polkit 第 3 触点文案含断网警告 |
+| T-38 | **场景化网络（U3；v4.2 拆分）** | **一期（NAT 子项）**：NAT 一键接入能上网且显示 IP；无网卡/无线不支持时桥接入口正确灰置并明示原因。**二期（桥接子项）**：选中网卡→建桥→VM 与主机同网段、局域网可访问；断网注入测试回滚成功；polkit 第 3 触点文案含断网警告 |
 
 ---
 
@@ -531,7 +532,7 @@ control/rules(cmake)/changelog/copyright（许可证待定）/install/postinst�
 安装路径：helper /usr/lib/kvm-assistant/setup-helper；policy /usr/share/polkit-1/actions/org.kvmassistant.setup-helper.policy；**DConfig meta /usr/share/dsg/configs/io.github.kvmassistant/io.github.kvmassistant.settings.json（A7）**；翻译 /usr/share/kvm-assistant/translations/。lintian 清洁为 M4 验收。
 
 ### 7.3 身份与 i18n
-applicationName/可执行名 kvm-assistant；appId=desktop basename=io.github.kvmassistant（占位）；configId=io.github.kvmassistant.settings；源字符串英文+zh_CN/en_US .ts；loadTranslator 先于窗口且含 qtbase_zh_CN（C8）；.desktop 中英文 Name/Comment；单实例/DLogManager/DAboutDialog（版本/许可证/非官方声明/帮助链接，C9）。
+applicationName/可执行名 kvm-assistant；appId=desktop basename=io.github.kvmassistant（占位）；configId=io.github.kvmassistant.settings；源字符串英文+zh_CN/en_US .ts；loadTranslator 先于任何 tr() 取值与窗口创建且含 qtbase_zh_CN（C8，v4.2 加严）；.desktop 中英文 Name/Comment；单实例/DLogManager/DAboutDialog（版本/许可证/非官方声明/帮助链接，C9）。
 
 ### 7.4 商店材料
 隐私声明：无遥测无收集；网络仅系统包管理；ISO 识别纯本地。DCI 图标亮暗双态；OS 图标避商标。亮暗截图各一套（环境/向导/配置中心/快照）。描述用痛点→方案对照；版本如实（仓库为准）。**helper 审核说明：最小操作白名单+只读日志+polkit auth_admin_keep+syslog 审计（D2）**。
@@ -545,10 +546,11 @@ applicationName/可执行名 kvm-assistant；appId=desktop basename=io.github.kv
 | M0 骨架 | 开发依赖；CMake+DApplication+三页空壳+DConfig+翻译骨架+debian 雏形 | 编译运行、亮暗/单实例/关于正常 | 0.5~1 天 |
 | M1 环境管家 | EnvDetector(含 /dev/kvm 两态 F1)+PackageKitService(含 RepairSystem 实测 F4)+helper/polkit(含 read-vm-log)+Orchestrator+仪表盘+卸载(含消费者检测 F2) | T-01..05、T-16、T-32..35 | 5~8 天（↑含 F4 故障注入与 F2 检测） |
 | M2 虚拟机基础 | LibvirtService(线程+事件)+VmListModel+全生命周期(含保存状态/按键/批量/重命名)+向导(含 U1 磁盘容量式/U2 拖拽 ISO+静默导入)+模板设备完备+ViewerLauncher+能力表回归(含 UEFI 快照/显卡/nvram 实测定稿) | T-06..08、T-12、T-21..27、T-36..37 | 9~13 天（↑依赖嵌套环境+U1/U2） |
-| M3 配置中心 | 计算/磁盘(扩容门控/**U1 一键添加**/光驱/迁移)/池(引用检查)/快照全流程(含三层门控 F3)/克隆/**场景化网络 U3(NAT+桥接+helper bridge-ctl+回滚)**/引导/显示+ISO 与存储页(U2)+错误本地化 | T-09..15、T-28..31、T-38 | 11~18 天（↑↑桥接为最大增量） |
+| M3a 配置中心（无桥接） | 计算/磁盘(扩容门控/**U1 一键添加**/光驱/迁移)/池(引用检查)/快照全流程(含三层门控 F3)/克隆/引导/显示+ISO 与存储页(U2)+错误本地化 | T-09..15、T-28..31 | 6~9 天 |
+| M3b 场景化网络（NAT-only） | NAT 一键接入+IP 直显；**桥接入口灰置+原因+二期登记（v4.2）**；helper 不实现 bridge-ctl | T-38（NAT 子项） | 3~6 天（桥接增量外置二期） |
 | M4 上架打磨 | i18n 全量(含 qtbase)、DCI 图标、错误态补全、lintian、商店材料、四组合矩阵、helper 预审材料(F5 + U3 桥接改网说明) | T-17..20、T-32 | 4~6 天 |
 
-**合计 v4.1 约 30~62 人日（F6 基线 26~56 + U 系列约 +4~6；不含审核等待与 P0 前置闭环）**。U 系列增量构成：U1 一键磁盘约 +1、U2 拖拽 ISO+静默导入+ISO 库重做约 +1.5~2.5、U3 场景化网络（NAT 小、桥接大：建桥/断网警告/回滚/NM 协作/第 3 触点/审核说明）约 +2~3。**桥接是本次最大工作量与风险增量，且强依赖 P0 实测宿主网络环境**；若 P0 发现宿主无可桥接物理网卡或无线不支持，U3 桥接须降级为灰置说明（不删设计）。**商店审核等待、P0 前置条件闭环单列，不计入人日**。M1/M2 可部分并行；每阶段在测试 VM 跑对应验收，阶段门细则见《KVM助手-开发流程.md》。二期项另立计划。
+**合计 v4.2 约 28~59 人日（与《KVM助手-开发计划.md》§4.1 一致；不含审核等待与 P0 前置闭环；桥接二期增量外置另计）**。U 系列增量构成：U1 一键磁盘约 +1、U2 拖拽 ISO+静默导入+ISO 库重做约 +1.5~2.5、U3 场景化网络（NAT 小、桥接大：建桥/断网警告/回滚/NM 协作/第 3 触点/审核说明）约 +2~3。**P0 已实测宿主无线-only、无可桥接物理网卡，v4.2 依用户决策将 U3 桥接降级为一期灰置说明（设计保留为二期依据）**；桥接仍是二期最大工作量与风险增量。**商店审核等待、P0 前置条件闭环单列，不计入人日**。M1/M2 可部分并行；每阶段在测试 VM 跑对应验收，阶段门细则见《KVM助手-开发流程.md》。二期项另立计划。
 
 ---
 
@@ -578,9 +580,9 @@ applicationName/可执行名 kvm-assistant；appId=desktop basename=io.github.kv
 | 20 | **default 池/网在目标环境可能缺失或 owner 异常（本机复核 not found / nobody:nogroup）** | 环境管家 S5 自动补齐（设计已覆盖）；P0 在非测试 VM 上确认真实状态并固化能力表，DConfig/池路径不硬编码 |
 | 21 | **helper 被商店拒收（pkexec 为敏感项，F5）** | 上架前做商店预审咨询；预备 D-Bus system service 激活替代 pkexec 的 Plan B；最小权限说明材料（D2） |
 | 22 | **appId 域名 / 许可证未定稿阻塞上架（F6）** | P0 门硬待办：appId 由需求方定稿或 io.github.<账号>；许可证建议 GPL-3.0-or-later；未闭环不得进入 M0 之后的商店提交阶段 |
-| 23 | **桥接建桥导致宿主短暂断网甚至失联（U3，高危）** | 执行前 DWarningButton 明确警告「网络会中断、勿远程执行、建议有线」；helper 迁移前保存原连接配置；失败自动/手动回滚；断网注入为必测项 T-38 |
-| 24 | **桥接与 NetworkManager / systemd-networkd 环境差异（U3）** | P0 固化时实测目标环境用哪种网络栈；桥接配置持久化到 NM 连接；两栈差异记入能力表；不支持则灰置 |
-| 25 | **桥接需第 3 个 polkit 触点且权限更高，商店审核风险上升（U3+F5）** | 授权对话框显著说明断网后果；审核说明材料补充桥接必要性与回滚保障；与 F5 的 D-Bus 备选方案一并准备；预审不通过则桥接降级 |
+| 23 | **桥接建桥导致宿主短暂断网甚至失联（U3，高危；二期）** | 执行前 DWarningButton 明确警告「网络会中断、勿远程执行、建议有线」；helper 迁移前保存原连接配置；失败自动/手动回滚；断网注入为二期必测项（T-38 桥接子项） |
+| 24 | **桥接与 NetworkManager / systemd-networkd 环境差异（U3；二期）** | P0 固化时实测目标环境用哪种网络栈；桥接配置持久化到 NM 连接；两栈差异记入能力表；不支持则灰置 |
+| 25 | **桥接需第 3 个 polkit 触点且权限更高，商店审核风险上升（U3+F5；二期，一期不触发）** | 授权对话框显著说明断网后果；审核说明材料补充桥接必要性与回滚保障；与 F5 的 D-Bus 备选方案一并准备；预审不通过则桥接降级 |
 | 26 | **静默导入 ISO 致池空间堆积、用户不知情（U2）** | 导入时显示占用提示；ISO 库提供「最近使用排序 + 一键清理长期未用导入项」（二次确认，只删池卷不删原文件） |
 | 27 | **拖拽 ISO/OS 自动识别失败致体验打折（U2）** | 识别失败显示「未识别，手动选」+ curated 列表兜底（E14）；拖拽失败回退到 DFileDialog 选文件，不阻塞 |
 
