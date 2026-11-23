@@ -1,0 +1,23 @@
+# M2 T-08 自定义存储位置验证证据
+时间：2026-11-23
+
+## 场景
+- 新建目录池 `m2-test-custom-pool`，路径 `/tmp/kvm-assistant-m2-custom`（隔离测试资产）。
+- 通过 `libvirtwrite::createDomain(newPoolPath=...)` 一次完成：建池 → 建 1 GiB qcow2 → define → start。
+- 系统盘与 ISO 均只用测试资产；域名为 `m2-test-custom`。
+
+## 验证结果（libvirtwrite 集成 48 check）
+- 目录池被定义且活动，`pool-dumpxml` 的 target path 与请求路径一致。
+- 系统盘卷位于自定义池路径下。
+- 卷 owner = **64055**（libvirt-qemu），域可正常启动 → qemu 访问权限成立。
+- 强制断电、删除域并删磁盘、销毁/取消定义测试池、删除测试目录全部成功。
+- 结束后 `virsh pool-list` 仅剩 `default` / `pool` / `系统镜像`，无 `m2-test-*` 残留。
+
+## 环境限制（如实记录）
+- `/home/Another` 为 **0750**，qemu(64055) 无法穿越，因此 home 下的“新目录”场景被向导直接拒绝。
+- 本次验证的是自定义目录池机制与 DAC 所有权；**home 路径场景与已有卷 relabel 未验证**。
+- T-08 端到端（home 目录 + 真实资产）仍属于受限项。
+
+## 测试
+ctest 18/18 全过；断言 454 → **463**（libvirtwrite 39 → 48）。
+回退点：`589836c`。

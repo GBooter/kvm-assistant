@@ -112,7 +112,7 @@ void cleanupAll()
         return;
     }
 
-    for (const char *name : {DOMAIN, RENAMED}) {
+    for (const char *name : {DOMAIN, RENAMED, "m2-test-created", "m2-test-custom"}) {
         virDomainPtr domain = virDomainLookupByName(conn, name);
         if (!domain)
             continue;
@@ -136,27 +136,32 @@ void cleanupAll()
         virDomainFree(domain);
     }
 
-    virStoragePoolPtr pool = virStoragePoolLookupByName(conn, POOL);
-    if (pool) {
-        if (virStoragePoolIsActive(pool) == 1) {
-            virStoragePoolRefresh(pool, 0);
-            virStorageVolPtr *volumes = nullptr;
-            const int count = virStoragePoolListAllVolumes(pool, &volumes, 0);
-            for (int i = 0; i < count; ++i) {
-                if (!volumes[i])
-                    continue;
-                virStorageVolDelete(volumes[i], 0);
-                virStorageVolFree(volumes[i]);
+    const auto cleanupPool = [conn](const char *name, const QString &path) {
+        virStoragePoolPtr pool = virStoragePoolLookupByName(conn, name);
+        if (pool) {
+            if (virStoragePoolIsActive(pool) == 1) {
+                virStoragePoolRefresh(pool, 0);
+                virStorageVolPtr *volumes = nullptr;
+                const int count = virStoragePoolListAllVolumes(pool, &volumes, 0);
+                for (int i = 0; i < count; ++i) {
+                    if (!volumes[i])
+                        continue;
+                    virStorageVolDelete(volumes[i], 0);
+                    virStorageVolFree(volumes[i]);
+                }
+                if (count > 0)
+                    free(volumes);
+                virStoragePoolDestroy(pool);
             }
-            if (count > 0)
-                free(volumes);
-            virStoragePoolDestroy(pool);
+            virStoragePoolUndefine(pool);
+            virStoragePoolFree(pool);
         }
-        virStoragePoolUndefine(pool);
-        virStoragePoolFree(pool);
-    }
+        QDir(path).removeRecursively();
+    };
+
+    cleanupPool(POOL, baseDir());
+    cleanupPool("m2-test-custom-pool", QStringLiteral("/tmp/kvm-assistant-m2-custom"));
     virConnectClose(conn);
-    QDir(baseDir()).removeRecursively();
 }
 
 bool setup(QString *error, QString *volumePath)
@@ -408,6 +413,50 @@ int main(int argc, char *argv[])
     check(libvirtwrite::removeDomain(QStringLiteral("m2-test-created"), true, &cleanupError),
           "remove created domain");
     check(lookup(conn, "m2-test-created") == nullptr, "created domain gone");
+
+    // T-08：自定义存储位置（新建目录池 + 卷 owner 64055 + 开机）
+    {
+        libvirtwrite::CreatePlan custom;
+        custom.poolName = QStringLiteral("m2-test-custom-pool");
+        custom.newPoolPath = QStringLiteral("/tmp/kvm-assistant-m2-custom");
+        custom.volumeName = QStringLiteral("m2-test-custom.qcow2");
+        custom.diskSizeGiB = 1;
+        custom.spec = xmlbuilder::defaultsFor(xmlbuilder::OsFamily::Linux);
+        custom.spec.name = QStringLiteral("m2-test-custom");
+        custom.spec.memoryMiB = 512;
+        custom.spec.vcpu = 1;
+        custom.spec.isoPath = mediaPath(1);
+        custom.importIso = false;
+        custom.start = true;
+
+        const libvirtwrite::CreateResult customResult = libvirtwrite::createDomain(custom, {});
+        check(customResult.ok,
+              qPrintable(QStringLiteral("custom storage create: %1").arg(customResult.error)));
+        check(customResult.volumePath.startsWith(custom.newPoolPath),
+              "disk volume in custom pool path");
+        check(QFileInfo(customResult.volumePath).ownerId() == 64055,
+              "custom disk volume owned by qemu uid");
+        check(waitActive(conn, "m2-test-custom", true, 15000), "custom domain running");
+
+        virStoragePoolPtr customPool =
+            virStoragePoolLookupByName(conn, "m2-test-custom-pool");
+        check(customPool != nullptr, "custom pool defined");
+        if (customPool) {
+            check(virStoragePoolIsActive(customPool) == 1, "custom pool active");
+            char *poolXml = virStoragePoolGetXMLDesc(customPool, 0);
+            check(poolXml && QString::fromUtf8(poolXml).contains(custom.newPoolPath),
+                  "custom pool path matches");
+            free(poolXml);
+            virStoragePoolFree(customPool);
+        }
+
+        QString customError;
+        libvirtwrite::forceOffDomain(QStringLiteral("m2-test-custom"), &customError);
+        waitActive(conn, "m2-test-custom", false, 10000);
+        check(libvirtwrite::removeDomain(QStringLiteral("m2-test-custom"), true, &customError),
+              "remove custom domain");
+        check(lookup(conn, "m2-test-custom") == nullptr, "custom domain gone");
+    }
 
     virConnectClose(conn);
     cleanupAll();
