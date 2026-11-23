@@ -1,6 +1,6 @@
 # KVM助手 验收追溯矩阵
 
-- 版本：v1.13（v1.0 全量映射；v1.1 按 P0 基线复测更新 §4；v1.2 按用户决策调整 T-38 一期范围；v1.3 记录 M0 验证结果与证据命名口径；v1.4 记录 M1-① EnvDetector 单元层子项通过；v1.5 记录 M1-② PackageKitService 单元层子项通过；v1.6 记录 M1-③ helper 单元层+越权拒绝进程级子项通过；v1.7 记录 M1-④⑤⑥ 状态机/修复计划/F2 消费者检测单元层子项通过；v1.8 按源码与测试实测修正 §0 状态统计；v1.9 记录 M2-A 纯逻辑地基子项通过；v1.10 记录 M2-B 只读 libvirt 连接/枚举与 IP 展示层子项；v1.11 记录 M2-C1~C5 生命周期写操作真实集成子项；v1.12 记录 M2-C6~C12 创建编排/导入/向导构造子项；v1.13 记录 T-08 自定义目录池与 DAC 所有权子项）
+- 版本：v1.14（v1.0 全量映射；v1.1 按 P0 基线复测更新 §4；v1.2 按用户决策调整 T-38 一期范围；v1.3 记录 M0 验证结果与证据命名口径；v1.4 记录 M1-① EnvDetector 单元层子项通过；v1.5 记录 M1-② PackageKitService 单元层子项通过；v1.6 记录 M1-③ helper 单元层+越权拒绝进程级子项通过；v1.7 记录 M1-④⑤⑥ 状态机/修复计划/F2 消费者检测单元层子项通过；v1.8 按源码与测试实测修正 §0 状态统计；v1.9 记录 M2-A 纯逻辑地基子项通过；v1.10 记录 M2-B 只读 libvirt 连接/枚举与 IP 展示层子项；v1.11 记录 M2-C1~C5 生命周期写操作真实集成子项；v1.12 记录 M2-C6~C12 创建编排/导入/向导构造子项；v1.13 记录 T-08 自定义目录池与 DAC 所有权子项；v1.14 记录 D 批能力回归：T-12/T-21 实测、T-06 安装器进入、T-07 无 Win11 介质）
 - 日期：2026-11-23
 - 来源：《KVM助手-详细开发指导方案.md》v4.3 §6（T-01~T-38）、《KVM助手-开发流程.md》v1.1 §3.1（v4.3 仅 D-Bus 签名纠偏，验收项口径未变）
 - 用途：把每条验收项绑定到阶段门、任务、验证层次与证据路径；任务归档时必须填入实际证据路径
@@ -56,13 +56,13 @@ evidence/
 | T-03 | 一键修复（停服务/停网络/删组） | M1 | M1-⑤_repair | 集成 | `evidence/M1/T-03_*`；子项已验 `evidence/M1/M1-④⑤⑥_orchestrator_unit.log`、`evidence/M4/watchdog-and-statefile.log` | 子项通过（单元层：红卡→修复动作映射/绿卡跳过/顺序稳定，含 F1 不误判为加组，51 check）；真实停服务/停网络/删组未执行 |
 | T-04 | 卸载-保留磁盘 | M1 | M1-⑥_uninstall | 集成 | `evidence/M1/T-04_*` | 未开始 |
 | T-05 | 卸载-彻底删除，池目录与无关文件不受影响 | M1 | M1-⑥_uninstall | 故障 | `evidence/M1/T-05_*` | 未开始 |
-| T-06 | 向导创建 deepin 25（BIOS+virtio），含中文/空格 ISO 路径 | M2 | M2-①_libvirt、M2-④_wizard | 系统 | `evidence/M2/T-06_*`；子项已验 `evidence/M2/M2-A_pure-logic.log`、`evidence/M2/M2-C_wizard-import.log` | XML 生成 + 创建编排子项通过（BIOS+virtio+qxl、中文/空格 ISO 路径、建卷+导入+define+start；xmlbuilder 70、集成 39 check）；向导交互与真实 deepin 安装未验 |
-| T-07 | 向导创建 Win11（UEFI+TPM+SATA/e1000e），显卡定稿 | M2 | M2-④_wizard、M2-⑦_capability | 系统 | `evidence/M2/T-07_*`；子项已验 `evidence/M2/M2-A_pure-logic.log`、`evidence/M2/M2-C_wizard-import.log` | XML 生成子项通过（UEFI loader/nvram、TPM 2.0、SATA/e1000e、第二光驱、4G/2vCPU/64G 下限）；B17 与真实 Win11 安装未验 |
+| T-06 | 向导创建 deepin 25（BIOS+virtio），含中文/空格 ISO 路径 | M2 | M2-①_libvirt、M2-④_wizard | 系统 | `evidence/M2/T-06_*`；子项已验 `evidence/M2/M2-A_pure-logic.log`、`evidence/M2/M2-C_wizard-import.log`、`evidence/M2/M2-D_capability-regression.log` | 环境/镜像层通过（deepin 25.3 真 ISO 经中文/空格路径进入图形安装器，截图证据）；应用向导创建未复跑 |
+| T-07 | 向导创建 Win11（UEFI+TPM+SATA/e1000e），显卡定稿 | M2 | M2-④_wizard、M2-⑦_capability | 系统 | `evidence/M2/T-07_*`；子项已验 `evidence/M2/M2-A_pure-logic.log`、`evidence/M2/M2-C_wizard-import.log` | 无 Win11 ISO（仅 Win7/XP 与 tiny11builder 工具 zip），端到端阻塞；UEFI/TPM/第二光驱仅 XML 生成子项 |
 | T-08 | 自定义存储位置（home 新目录），DAC relabel | M2 | M2-④_wizard | 集成 | `evidence/M2/T-08_*`；子项已验 `evidence/M2/M2-C_custom-storage.log` | 自定义目录池与 qemu 访问子项通过（/tmp 可穿越目录、卷 owner 64055、域可启动）；home 0750 被 UI 拒绝，home 场景未验 |
 | T-09 | 磁盘扩容在线成功 + 含快照禁用门控 | M3a | M3a-②_disk | 能力 | `evidence/M3a/T-09_*` | 未开始 |
 | T-10 | 磁盘迁移，快照随迁保留，旧卷可选删 | M3a | M3a-②_disk | 集成 | `evidence/M3a/T-10_*` | 未开始 |
 | T-11 | BIOS 快照创建→回滚→删除，分支正确 | M3a | M3a-④_snapshot | 能力 | `evidence/M3a/T-11_*` | 未开始 |
-| T-12 | UEFI 快照能力回归：关机态全通过，运行态禁用+引导 | M2 | M2-⑦_capability | 能力 | `evidence/M2/T-12_*`；子项已验 `evidence/M2/M2-A_pure-logic.log` | 判定层子项通过（BIOS 全状态允许；UEFI 关机态允许、运行/暂停态禁用+关机引导，capabilitytable 14 check）；真实快照回归未开始 |
+| T-12 | UEFI 快照能力回归：关机态全通过，运行态禁用+引导 | M2 | M2-⑦_capability | 能力 | `evidence/M2/T-12_*`；子项已验 `evidence/M2/M2-A_pure-logic.log`、`evidence/M2/M2-D_capability-regression.log` | 能力层通过（UEFI 关机态快照创建/回滚/删除全成功；运行态被 libvirt 以 pflash 拒绝，错误串与 CapabilityTable 一致）；UI 门控留 M3a |
 | T-13 | 克隆独立运行，UUID/MAC 不冲突，快照保留 | M3a | M3a-⑤_clone | 集成 | `evidence/M3a/T-13_*` | 未开始 |
 | T-14 | CPU/内存修改持久化，聚合重启生效 | M3a | M3a-①_compute | 集成 | `evidence/M3a/T-14_*` | 未开始 |
 | T-15 | 网卡增删/引导/自启生效，XML 正确 | M3a | M3a-⑥_network_basic | 集成 | `evidence/M3a/T-15_*` | 未开始 |
@@ -71,7 +71,7 @@ evidence/
 | T-18 | 高分屏/字体缩放不溢出不截断 | M4 | M4-④_matrix | 系统 | `evidence/M4/T-18_*` | 未开始 |
 | T-19 | 单实例/异常 XML/断线重连 | M4（M0 基础） | M0-②_single、M4-③_errorstate | 故障 | `evidence/M4/T-19_*`；单实例子项 `evidence/M0/M0_single-instance.log`；只读连接子项 `evidence/M2/M2-B_readonly-libvirt.log` | 单实例+只读连接/域池网枚举子项通过（libvirtreader 9、libvirtservice 4）；异常 XML/断线重连未注入 |
 | T-20 | deb 干净安装，lintian 清洁，装完即用 | M4 | M4-⑤_package | 系统 | `evidence/M4/T-20_*`；构建+lintian 子项 M0 补验已验 `evidence/M0/deb/` | 构建/lintian 子项通过（0 E/0 I，2 W 留痕）；干净安装/装完即用未开始 |
-| T-21 | 重命名 BIOS/UEFI，nvram 同步性验证 | M2 | M2-③_lifecycle | 能力 | `evidence/M2/T-21_*`；子项已验 `evidence/M2/M2-C_lifecycle-write.log` | BIOS 关机态重命名子项通过（真实测试域，含备注）；UEFI 重命名按设计禁用，nvram 同步未验 |
+| T-21 | 重命名 BIOS/UEFI，nvram 同步性验证 | M2 | M2-③_lifecycle | 能力 | `evidence/M2/T-21_*`；子项已验 `evidence/M2/M2-C_lifecycle-write.log`、`evidence/M2/M2-D_capability-regression.log` | BIOS 关机态重命名通过；UEFI 实测重命名后 nvram 路径仍指旧名（不同步），应用侧禁用策略正确；UI 未预先置灰 |
 | T-22 | 光驱弹出/插入运行中换盘 | M2 | M2-③_lifecycle | 集成 | `evidence/M2/T-22_*`；子项已验 `evidence/M2/M2-C_lifecycle-write.log` | 运行中 SATA 光驱换盘子项通过（真实测试域，XML source 已更新）；guest 识别未验 |
 | T-23 | 发送按键 Ctrl+Alt+Del 送达 | M2 | M2-③_lifecycle | 集成 | `evidence/M2/T-23_*`；子项已验 `evidence/M2/M2-C_lifecycle-write.log` | virDomainSendKey Ctrl+Alt+Del 调用子项通过；guest 送达未验 |
 | T-24 | 保存状态/恢复/放弃保存 | M2 | M2-③_lifecycle | 集成 | `evidence/M2/T-24_*`；子项已验 `evidence/M2/M2-C_lifecycle-write.log` | managed save/恢复/放弃子项通过（BIOS 测试域）；UEFI/TPM 保存状态未验 |

@@ -1,0 +1,50 @@
+# M2-D 能力回归证据（第一批）
+时间：2026-11-23
+
+## D4 / T-12 UEFI 快照能力回归
+测试域：`m2-test-uefi-snap`，OVMF 4M pflash + q35 + 256 MiB qcow2。
+
+- 关机态：
+  - `snapshot-create-as s1` → 成功
+  - `snapshot-list` → s1（shutoff）
+  - `snapshot-revert s1` → 成功
+  - `snapshot-delete s1` → 成功
+- 运行态：
+  - `start` → 运行中
+  - `snapshot-create-as s2` → 失败，原文：
+    `不支持具有基于 pflash 的固件的虚拟机的内部快照`
+- 结论：与方案 §2.4.4 和 CapabilityTable 判定完全一致（关机态允许、运行态禁用）。
+  UI 的禁用+引导文案属 M3a 快照界面，本批未做。
+
+## D5 / T-21 UEFI 重命名 nvram 同步
+- 重命名前 XML：
+  `<nvram template='/usr/share/OVMF/OVMF_VARS_4M.fd'>/var/lib/libvirt/qemu/nvram/m2-test-uefi-snap_VARS.fd</nvram>`
+- `virDomainRename("m2-test-uefi-snap" → "m2-test-uefi-renamed")` → 成功；旧名查询失败。
+- 重命名后新域 XML 的 nvram 路径**仍是旧名** `m2-test-uefi-snap_VARS.fd`。
+- 结论：本机 libvirt 9.10 **不会**随重命名同步 nvram 路径；应用侧一期禁用 UEFI 重命名的策略正确。
+  当前 UI 是提交后报错，不是按 UEFI 状态预先置灰，M3a 可改进。
+
+## D1 / T-06 deepin 25.3 安装器进入
+- ISO：`/media/Another/Date/软件/系统镜像/deepin-desktop-community-25.3.0-amd64.iso`
+  （路径含中文与目录名，验证了中文/空格 XML 转义与 qemu 读取）。
+- 测试域：`m2-test-t06`，BIOS/q35/virtio 磁盘/2048 MiB，ISO 从光驱启动。
+- 启动后截图：deepin Boot menu。
+- 发送 `KEY_DOWN` + `KEY_ENTER` 选择安装项，约 75 秒后进入
+  **“欢迎安装deepin系统 / 选择语言”** 图形安装器。
+- 证据图片：
+  - `evidence/M2/T-06_boot-menu.png`
+  - `evidence/M2/T-06_installer-language.png`
+- 边界：截图用的域由 virsh 定义（VNC+vga）以方便截屏；应用向导的 SPICE/qxl 组合未做视觉复跑。
+
+## D2 / T-07 Win11
+- 宿主没有 Win11 ISO：仅有 Win7、Windows XP ISO，以及 tiny11builder 工具 zip（不是镜像）。
+- T-07 端到端无法执行；UEFI/TPM/SATA/e1000e/第二光驱仅停留在 XmlBuilder 生成侧子项。
+- 未用 Win7 冒充 Win11，未下载第三方镜像。
+
+## 清理核验
+- 所有测试域已 destroy/undefine；`/tmp/kvm-assistant-m2-d`、`/tmp/kvm-assistant-m2-t06` 已删除。
+- `virsh list --all` 仅剩 `linux2022`（关闭）；既有池未变。
+- 未触碰用户生产资产。
+
+## 回归
+无代码变更；ctest 18/18、断言 463（与上一轮一致）。
