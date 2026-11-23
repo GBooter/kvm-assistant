@@ -258,6 +258,8 @@ void fillDomainDetail(virConnectPtr conn, DomainDetail &detail, const QString &x
                 disk.device = attrs.value(QLatin1String("device")).toString();
             } else if (inDisk && name == QLatin1String("driver")) {
                 disk.format = attrs.value(QLatin1String("type")).toString();
+                disk.discard =
+                    attrs.value(QLatin1String("discard")) == QLatin1String("unmap");
             } else if (inDisk && name == QLatin1String("source")) {
                 disk.path = attrs.value(QLatin1String("file")).toString();
             } else if (inDisk && name == QLatin1String("target")) {

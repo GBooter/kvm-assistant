@@ -57,6 +57,8 @@ public slots:
                         bool deleteChildren);
     void createPool(const QString &poolName, const QString &path);
     void deletePool(const QString &poolName, bool deleteVolumes);
+    void resizeDisk(const QString &domainName, const QString &diskTarget,
+                    qint64 newCapacityBytes);
 
 signals:
     void snapshotReady(libvirtdata::Snapshot snapshot);

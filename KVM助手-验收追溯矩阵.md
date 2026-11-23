@@ -1,6 +1,6 @@
 # KVM助手 验收追溯矩阵
 
-- 版本：v1.15（v1.0 全量映射；v1.1 按 P0 基线复测更新 §4；v1.2 按用户决策调整 T-38 一期范围；v1.3 记录 M0 验证结果与证据命名口径；v1.4 记录 M1-① EnvDetector 单元层子项通过；v1.5 记录 M1-② PackageKitService 单元层子项通过；v1.6 记录 M1-③ helper 单元层+越权拒绝进程级子项通过；v1.7 记录 M1-④⑤⑥ 状态机/修复计划/F2 消费者检测单元层子项通过；v1.8 按源码与测试实测修正 §0 状态统计；v1.9 记录 M2-A 纯逻辑地基子项通过；v1.10 记录 M2-B 只读 libvirt 连接/枚举与 IP 展示层子项；v1.11 记录 M2-C1~C5 生命周期写操作真实集成子项；v1.12 记录 M2-C6~C12 创建编排/导入/向导构造子项；v1.13 记录 T-08 自定义目录池与 DAC 所有权子项；v1.14 记录 D 批能力回归：T-12/T-21 实测、T-06 安装器进入、T-07 无 Win11 介质；v1.15 记录 M3a-D1/D2 配置中心壳、快照全流程与 F3 门控子项）
+- 版本：v1.16（v1.0 全量映射；v1.1 按 P0 基线复测更新 §4；v1.2 按用户决策调整 T-38 一期范围；v1.3 记录 M0 验证结果与证据命名口径；v1.4 记录 M1-① EnvDetector 单元层子项通过；v1.5 记录 M1-② PackageKitService 单元层子项通过；v1.6 记录 M1-③ helper 单元层+越权拒绝进程级子项通过；v1.7 记录 M1-④⑤⑥ 状态机/修复计划/F2 消费者检测单元层子项通过；v1.8 按源码与测试实测修正 §0 状态统计；v1.9 记录 M2-A 纯逻辑地基子项通过；v1.10 记录 M2-B 只读 libvirt 连接/枚举与 IP 展示层子项；v1.11 记录 M2-C1~C5 生命周期写操作真实集成子项；v1.12 记录 M2-C6~C12 创建编排/导入/向导构造子项；v1.13 记录 T-08 自定义目录池与 DAC 所有权子项；v1.14 记录 D 批能力回归：T-12/T-21 实测、T-06 安装器进入、T-07 无 Win11 介质；v1.15 记录 M3a-D1/D2 配置中心壳、快照全流程与 F3 门控子项；v1.16 记录 M3a-D3 扩容门控与 discard 在位子项）
 - 日期：2026-11-23
 - 来源：《KVM助手-详细开发指导方案.md》v4.3 §6（T-01~T-38）、《KVM助手-开发流程.md》v1.1 §3.1（v4.3 仅 D-Bus 签名纠偏，验收项口径未变）
 - 用途：把每条验收项绑定到阶段门、任务、验证层次与证据路径；任务归档时必须填入实际证据路径
@@ -11,18 +11,18 @@
 
 **38 条验收项已全量映射到 P0~M4，无孤儿项。** 其中 T-32 按职责拆为 T-32a / T-32b 两个子项（分别归 M1 与 M4），T-36 / T-37 在 M2 主验、M3a 复验配置中心侧，T-38 单列 M3b 作为桥接风险闸门。
 
-**当前状态（2026-11-23 实测核对）**：无任何验收项端到端「通过」。39 行中 26 行有单元/进程/构建级子项证据（T-01、T-02、T-03、T-06、T-07、T-08、T-11、T-12、T-16、T-19、T-20、T-21、T-22、T-23、T-24、T-25、T-26、T-27、T-30、T-31、T-32a、T-33、T-34、T-35、T-36、T-37），其余 13 行尚无实现证据。
+**当前状态（2026-11-23 实测核对）**：无任何验收项端到端「通过」。39 行中 28 行有单元/进程/构建级子项证据（T-01、T-02、T-03、T-06、T-07、T-08、T-09、T-11、T-12、T-16、T-19、T-20、T-21、T-22、T-23、T-24、T-25、T-26、T-27、T-28、T-30、T-31、T-32a、T-33、T-34、T-35、T-36、T-37），其余 11 行尚无实现证据。
 
 | 门 | 未开始 | 有子项证据 | 合计 |
 |---|---|---|---|
 | M1 | 2（T-04、T-05） | 8 | 10 |
 | M2 | 0 | 13 | 13 |
-| M3a | 7 | 3（T-11、T-30、T-31） | 10 |
+| M3a | 5 | 5（T-09、T-11、T-28、T-30、T-31） | 10 |
 | M3b | 1 | 0 | 1 |
 | M4 | 3（T-17、T-18、T-32b） | 2（T-19、T-20） | 5 |
-| 合计 | 13 | 26 | 39 |
+| 合计 | 11 | 28 | 39 |
 
-> 统计口径：`未开始` = 该行无任何已归档证据；`有子项证据` = 仅子项（单元/进程/构建级）通过，原项端到端仍未开始，不得记为「通过」。当前 ctest 23/23、断言 599。
+> 统计口径：`未开始` = 该行无任何已归档证据；`有子项证据` = 仅子项（单元/进程/构建级）通过，原项端到端仍未开始，不得记为「通过」。当前 ctest 24/24、断言 632。
 
 ---
 
@@ -59,7 +59,7 @@ evidence/
 | T-06 | 向导创建 deepin 25（BIOS+virtio），含中文/空格 ISO 路径 | M2 | M2-①_libvirt、M2-④_wizard | 系统 | `evidence/M2/T-06_*`；子项已验 `evidence/M2/M2-A_pure-logic.log`、`evidence/M2/M2-C_wizard-import.log`、`evidence/M2/M2-D_capability-regression.log` | 环境/镜像层通过（deepin 25.3 真 ISO 经中文/空格路径进入图形安装器，截图证据）；应用向导创建未复跑 |
 | T-07 | 向导创建 Win11（UEFI+TPM+SATA/e1000e），显卡定稿 | M2 | M2-④_wizard、M2-⑦_capability | 系统 | `evidence/M2/T-07_*`；子项已验 `evidence/M2/M2-A_pure-logic.log`、`evidence/M2/M2-C_wizard-import.log` | 无 Win11 ISO（仅 Win7/XP 与 tiny11builder 工具 zip），端到端阻塞；UEFI/TPM/第二光驱仅 XML 生成子项 |
 | T-08 | 自定义存储位置（home 新目录），DAC relabel | M2 | M2-④_wizard | 集成 | `evidence/M2/T-08_*`；子项已验 `evidence/M2/M2-C_custom-storage.log` | 自定义目录池与 qemu 访问子项通过（/tmp 可穿越目录、卷 owner 64055、域可启动）；home 0750 被 UI 拒绝，home 场景未验 |
-| T-09 | 磁盘扩容在线成功 + 含快照禁用门控 | M3a | M3a-②_disk | 能力 | `evidence/M3a/T-09_*` | 未开始 |
+| T-09 | 磁盘扩容在线成功 + 含快照禁用门控 | M3a | M3a-②_disk | 能力 | `evidence/M3a/T-09_*`；子项已验 `evidence/M3a/M3a-D3_ctest.log`、`evidence/M3a/M3a-D3_验证记录.md` | 真实 libvirt 集成子项通过（关机态 1→2/3 GiB、在线 3→4 GiB、缩小与持平拒绝、含快照拒绝；`resize` 21 check；UI 预禁用+原因）；guest 内分区/文件系统扩展未验 |
 | T-10 | 磁盘迁移，快照随迁保留，旧卷可选删 | M3a | M3a-②_disk | 集成 | `evidence/M3a/T-10_*` | 未开始 |
 | T-11 | BIOS 快照创建→回滚→删除，分支正确 | M3a | M3a-④_snapshot | 能力 | `evidence/M3a/T-11_*`；子项已验 `evidence/M3a/M3a-D1D2_ctest.log`、`evidence/M3a/M3a-D1D2_验证记录.md` | 真实 libvirt 集成子项通过（`m3-test-snap` 关机态：创建 s1/s2、父子链与描述/当前标记、回滚 s1、删除 s2/s1 全成功；`snapshotwrite` 30 check）；GUI 视觉与复杂多子分支未验 |
 | T-12 | UEFI 快照能力回归：关机态全通过，运行态禁用+引导 | M2 | M2-⑦_capability | 能力 | `evidence/M2/T-12_*`；子项已验 `evidence/M2/M2-A_pure-logic.log`、`evidence/M2/M2-D_capability-regression.log`、`evidence/M3a/M3a-D1D2_验证记录.md` | 能力层通过（UEFI 关机态快照创建/回滚/删除全成功；运行态被 libvirt 以 pflash 拒绝，错误串与 CapabilityTable 一致）；M3a UI 门控冒烟通过（运行态禁用+“先关机”横幅，关机态放开；`vmdetailpage` 12 check） |
@@ -78,7 +78,7 @@ evidence/
 | T-25 | 强制重启、批量启停 | M2 | M2-③_lifecycle | 集成 | `evidence/M2/T-25_*`；子项已验 `evidence/M2/M2-C_lifecycle-write.log` | 启动/暂停/恢复/强制断电子项通过；批量循环与重启未双域/guest 验证 |
 | T-26 | IP 展示（NAT 租约 + agent 增强） | M2 | M2-②_vmlist | 集成 | `evidence/M2/T-26_*`；子项已验 `evidence/M2/M2-B_readonly-libvirt.log` | IP 列展示与租约读取代码子项通过（vmlistmodel 13 check）；宿主当前无运行域，真实租约与 agent 增强未实测 |
 | T-27 | 声音/剪贴板/绝对指针模板设备在位 + guest vdagent | M2 | M2-⑤_xmltemplate | 集成 | `evidence/M2/T-27_*`；子项已验 `evidence/M2/M2-A_pure-logic.log` | 模板设备生成子项通过（acpi/apic、ich9+SPICE 音频、USB tablet、virtio-serial/spicevmc、qemu-ga、virtio-rng 均在位）；guest 侧 vdagent 实测未开始 |
-| T-28 | discard 空间回收，fstrim 后 qcow2 占用下降 | M3a | M3a-②_disk | 集成 | `evidence/M3a/T-28_*` | 未开始 |
+| T-28 | discard 空间回收，fstrim 后 qcow2 占用下降 | M3a | M3a-②_disk | 集成 | `evidence/M3a/T-28_*`；子项已验 `evidence/M3a/M3a-D3_ctest.log`、`evidence/M3a/M3a-D3_验证记录.md` | discard=unmap 在位子项通过（读取解析、集成域 XML、UI 展示与指引）；guest fstrim 后宿主占用下降未验（无已安装 guest） |
 | T-29 | 私有 ISO 导入池后可启动 | M3a（M2 主验） | M2-④_wizard、M3a-⑦_isolibrary | 集成 | `evidence/M3a/T-29_*` | 未开始 |
 | T-30 | VM 日志查看，helper 只读，越权路径拒绝 | M3a（M1 基础） | M1-③_helper、M3a-⑦_isolibrary | 故障 | `evidence/M3a/T-30_*`；子项已验 `evidence/M1/M1-③_helper_unit.log` | 单元层 56/0 + 越权拒绝进程级验证通过（bridge-ctl/未知操作/路径穿越均 exit=2 未 exec）；真实提权/日志展示端到端留 M4 测试 VM |
 | T-31 | 池引用删除阻止、错误中文映射、qtbase 翻译 | M3a（M4 复验翻译） | M3a-⑧_errorl10n、M3a-③_pool | 单元 | `evidence/M3a/T-31_*`；子项已验 `evidence/M3a/M3a-D1D2_ctest.log`、`evidence/M3a/M3a-D1D2_验证记录.md` | 池引用检查子项通过（`readPools` 返回 usedBy，`poolpolicy::deleteBlocker` 阻止被引用池删除，`poolpolicy` 13 check；集成侧 30 check 含引用反查）；错误中文映射与 qtbase 翻译未开始（D7） |

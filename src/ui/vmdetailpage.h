@@ -17,6 +17,7 @@ class QLabel;
 class QPushButton;
 class QStackedWidget;
 class QStandardItemModel;
+class QTableWidget;
 class QTreeView;
 
 class VmDetailPage : public QWidget
@@ -44,6 +45,8 @@ private slots:
     void revertSelectedSnapshot();
     void deleteSelectedSnapshot();
     void updateSnapshotActions();
+    void resizeSelectedDisk();
+    void updateDiskActions();
 
 private:
     QWidget *buildComputeTab();
@@ -58,6 +61,7 @@ private:
     QString selectedSnapshotName() const;
     const libvirtdata::SnapshotInfo *snapshotInfo(const QString &name) const;
     int directChildCount(const QString &name) const;
+    const libvirtdata::DiskInfo *selectedDisk() const;
 
     QString m_domainName;
     LibvirtService *m_service = nullptr;
@@ -79,7 +83,9 @@ private:
     QLabel *m_noteValue = nullptr;
 
     // 磁盘
-    QLabel *m_diskSummary = nullptr;
+    QTableWidget *m_diskTable = nullptr;
+    QPushButton *m_resizeDiskButton = nullptr;
+    QLabel *m_discardHint = nullptr;
 
     // 快照
     QStandardItemModel *m_snapshotModel = nullptr;

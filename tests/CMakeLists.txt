@@ -275,6 +275,24 @@ target_link_libraries(kvm-assistant-test-snapshotwrite PRIVATE
 add_test(NAME snapshotwrite COMMAND kvm-assistant-test-snapshotwrite)
 set_tests_properties(snapshotwrite PROPERTIES TIMEOUT 180)
 
+add_executable(kvm-assistant-test-resize
+    test_resize.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirtwriter.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirtreader.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirttypes.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/xmlbuilder.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/snapshotlogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/vmstate.cpp
+)
+target_include_directories(kvm-assistant-test-resize PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-resize PRIVATE
+    Qt6::Core
+    Qt6::Xml
+    PkgConfig::LIBVIRT
+)
+add_test(NAME resize COMMAND kvm-assistant-test-resize)
+set_tests_properties(resize PROPERTIES TIMEOUT 180)
+
 add_executable(kvm-assistant-test-vmdetailpage
     test_vmdetailpage.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/vmdetailpage.cpp

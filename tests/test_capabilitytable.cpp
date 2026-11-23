@@ -115,6 +115,26 @@ static void testErrorFallback()
           "unrelated error has no mapping");
 }
 
+static void testResizeGate()
+{
+    check(resizeRule(0, 10, 20).allowed, "resize growth allowed without snapshots");
+
+    const ResizeRule shrink = resizeRule(0, 10, 10);
+    check(!shrink.allowed && shrink.reason.contains(QStringLiteral("大于")),
+          "resize rejects same/shrink");
+
+    const ResizeRule snap = resizeRule(2, 10, 20);
+    check(!snap.allowed && snap.reason.contains(QStringLiteral("快照")),
+          "resize blocked by snapshots");
+
+    const QString detail = QStringLiteral("Can't resize a v2 image which has snapshots");
+    check(isKnownResizeError(detail), "known resize error recognized");
+    check(resizeErrorText(detail).contains(QStringLiteral("快照")),
+          "resize error localized");
+    check(!isKnownResizeError(QStringLiteral("permission denied")),
+          "unrelated resize error ignored");
+}
+
 int main(int argc, char *argv[])
 {
     QCoreApplication app(argc, argv);
@@ -122,6 +142,7 @@ int main(int argc, char *argv[])
     testFirmwareSupport();
     testThreeLayerGate();
     testErrorFallback();
+    testResizeGate();
     std::printf("%s: capabilitytable %d checks, %d failures\n",
                 failures ? "FAIL" : "PASS", checks, failures);
     return failures ? 1 : 0;

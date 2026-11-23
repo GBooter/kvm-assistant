@@ -246,3 +246,14 @@ void LibvirtService::deletePool(const QString &poolName, bool deleteVolumes)
     value.flag = deleteVolumes;
     m_worker->postWrite(value);
 }
+
+void LibvirtService::resizeDisk(const QString &domainName, const QString &diskTarget,
+                                qint64 newCapacityBytes)
+{
+    LibvirtWorker::WriteRequest value;
+    value.type = LibvirtWorker::WriteRequest::ResizeDisk;
+    value.name = domainName;
+    value.arg = diskTarget;
+    value.value = newCapacityBytes;
+    m_worker->postWrite(value);
+}

@@ -267,6 +267,13 @@ void LibvirtWorker::executeWrite(const WriteRequest &request)
         if (ok)
             finish(QStringLiteral("已删除存储池"));
         break;
+    case WriteRequest::ResizeDisk:
+        ok = libvirtwrite::resizeDisk(request.name, request.arg, request.value, &error);
+        if (ok)
+            message = QStringLiteral("已扩容：%1 → %2 GiB")
+                          .arg(request.arg)
+                          .arg(request.value / (1024LL * 1024 * 1024));
+        break;
     case WriteRequest::CreateDomain: {
         const auto progress = [this](int percent, const QString &progressMessage) {
             emit importProgress(percent, progressMessage);

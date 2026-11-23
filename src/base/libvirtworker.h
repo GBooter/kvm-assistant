@@ -53,15 +53,17 @@ public:
             SnapshotDelete,
             PoolCreate,
             PoolDelete,
+            ResizeDisk,
         };
 
         Type type = Start;
         QString name;
-        QString arg;        // 新名称/备注/按键/ISO 路径/快照名/池路径
+        QString arg;        // 新名称/备注/按键/ISO 路径/快照名/池路径/磁盘设备名
         QString description;
         QStringList names;  // 批量操作
         bool flag = false;  // 删除时是否同时删磁盘/删卷/删子快照
         bool includeMemory = false;
+        qint64 value = 0;   // 扩容目标字节数
         libvirtwrite::CreatePlan plan;
     };
 

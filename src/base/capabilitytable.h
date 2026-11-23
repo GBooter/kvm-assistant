@@ -82,6 +82,18 @@ bool isKnownSnapshotError(const QString &detail);
 // 命中已知错误串时返回中文兜底文案，否则空串。
 QString snapshotErrorText(const QString &detail);
 
+// ---- 扩容门控（M3a-D3 / T-09）----
+// 本机 libvirt 9.10 无 dirty bitmap 查询 API；判据为内部快照数 + 错误串兜底，
+// 不宣称已覆盖 dirty bitmap。
+struct ResizeRule {
+    bool allowed = true;
+    QString reason;
+};
+
+ResizeRule resizeRule(int snapshotCount, qint64 currentGiB, qint64 newGiB);
+bool isKnownResizeError(const QString &detail);
+QString resizeErrorText(const QString &detail);
+
 } // namespace capability
 
 #endif // CAPABILITYTABLE_H

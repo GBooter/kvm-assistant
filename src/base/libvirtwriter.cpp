@@ -823,6 +823,85 @@ bool deletePool(const QString &poolName, bool deleteVolumes, QString *error)
     return true;
 }
 
+bool resizeDisk(const QString &domainName, const QString &diskTarget,
+                qint64 newCapacityBytes, QString *error)
+{
+    if (newCapacityBytes <= 0)
+        return fail(error, QStringLiteral("新容量必须大于 0"));
+
+    ConnectionGuard conn;
+    if (!openRw(conn, error))
+        return false;
+    DomainGuard domain{lookup(conn.conn, domainName, error)};
+    if (!domain.domain)
+        return false;
+
+    const bool active = virDomainIsActive(domain.domain) == 1;
+    const QString xml = domainXml(domain.domain, VIR_DOMAIN_XML_INACTIVE);
+    QDomDocument doc;
+    if (!doc.setContent(xml))
+        return fail(error, QStringLiteral("读取虚拟机 XML 失败"));
+
+    QString diskPath;
+    const QDomNodeList disks = doc.elementsByTagName(QStringLiteral("disk"));
+    for (int i = 0; i < disks.size(); ++i) {
+        const QDomElement disk = disks.at(i).toElement();
+        if (disk.attribute(QStringLiteral("device")) != QLatin1String("disk"))
+            continue;
+        const QDomElement target = disk.firstChildElement(QStringLiteral("target"));
+        if (target.attribute(QStringLiteral("dev")) != diskTarget)
+            continue;
+        const QDomElement source = disk.firstChildElement(QStringLiteral("source"));
+        diskPath = source.attribute(QStringLiteral("file"));
+        break;
+    }
+    if (diskPath.isEmpty())
+        return fail(error, QStringLiteral("未找到可扩容的本地磁盘：%1").arg(diskTarget));
+
+    const int snapshotCount = virDomainSnapshotNum(domain.domain, 0);
+    if (snapshotCount > 0) {
+        return fail(error, QStringLiteral("该虚拟机含 %1 个内部快照，扩容前请先删除快照")
+                               .arg(snapshotCount));
+    }
+
+    unsigned long long currentCapacity = 0;
+    if (active) {
+        virDomainBlockInfo info;
+        if (virDomainGetBlockInfo(domain.domain, diskTarget.toUtf8().constData(), &info, 0) == 0)
+            currentCapacity = info.capacity;
+    } else {
+        virStorageVolPtr volume =
+            virStorageVolLookupByPath(conn.conn, diskPath.toUtf8().constData());
+        if (volume) {
+            virStorageVolInfo info;
+            if (virStorageVolGetInfo(volume, &info) == 0)
+                currentCapacity = info.capacity;
+            virStorageVolFree(volume);
+        } else {
+            virResetLastError();
+        }
+    }
+    if (currentCapacity > 0 && newCapacityBytes <= qint64(currentCapacity))
+        return fail(error, QStringLiteral("新容量必须大于当前容量，不支持缩小"));
+
+    virResetLastError();
+    int rc = -1;
+    if (active) {
+        rc = virDomainBlockResize(domain.domain, diskTarget.toUtf8().constData(),
+                                  static_cast<unsigned long long>(newCapacityBytes),
+                                  VIR_DOMAIN_BLOCK_RESIZE_BYTES);
+    } else {
+        VolGuard volume{virStorageVolLookupByPath(conn.conn, diskPath.toUtf8().constData())};
+        if (!volume.vol)
+            return fail(error, QStringLiteral("未找到磁盘对应卷：%1").arg(diskPath));
+        rc = virStorageVolResize(volume.vol,
+                                 static_cast<unsigned long long>(newCapacityBytes), 0);
+    }
+    if (rc < 0)
+        return fail(error, QStringLiteral("扩容失败：%1").arg(libvirtdata::lastErrorText()));
+    return true;
+}
+
 CreateResult createDomain(const CreatePlan &plan, const ProgressCallback &progress)
 {
     CreateResult result;

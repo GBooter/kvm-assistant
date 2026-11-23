@@ -58,6 +58,11 @@ bool deleteSnapshot(const QString &domainName, const QString &snapshotName,
 bool defineDirectoryPool(const QString &poolName, const QString &path, QString *error);
 bool deletePool(const QString &poolName, bool deleteVolumes, QString *error);
 
+// 磁盘扩容（T-09）：仅增长；含内部快照时拒绝。运行中走 virDomainBlockResize，
+// 关机态直接扩卷（qcow2），下次启动生效。
+bool resizeDisk(const QString &domainName, const QString &diskTarget,
+                qint64 newCapacityBytes, QString *error);
+
 // ---- 创建向导编排（C6~C12）----
 struct CreatePlan {
     xmlbuilder::DomainSpec spec;

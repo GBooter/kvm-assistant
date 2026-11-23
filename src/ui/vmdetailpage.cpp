@@ -17,10 +17,13 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QSpinBox>
 #include <QStackedWidget>
 #include <QStandardItem>
 #include <QStandardItemModel>
 #include <QTabBar>
+#include <QTableWidget>
+#include <QTableWidgetItem>
 #include <QTreeView>
 #include <QVBoxLayout>
 
@@ -144,11 +147,45 @@ QWidget *VmDetailPage::buildDiskTab()
 {
     auto *page = new QWidget(this);
     auto *layout = new QVBoxLayout(page);
-    m_diskSummary = new QLabel(page);
-    m_diskSummary->setWordWrap(true);
-    m_diskSummary->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    layout->addWidget(m_diskSummary);
-    layout->addStretch();
+
+    m_diskTable = new QTableWidget(page);
+    m_diskTable->setObjectName(QStringLiteral("diskTable"));
+    m_diskTable->setColumnCount(8);
+    m_diskTable->setHorizontalHeaderLabels(
+        {tr("设备"), tr("类型"), tr("总线"), tr("格式"), tr("容量"),
+         tr("已用"), tr("discard"), tr("路径")});
+    m_diskTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+    m_diskTable->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_diskTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_diskTable->verticalHeader()->setVisible(false);
+    m_diskTable->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    m_diskTable->horizontalHeader()->setSectionResizeMode(7, QHeaderView::Stretch);
+    layout->addWidget(m_diskTable, 1);
+
+    auto *buttons = new QHBoxLayout;
+    auto *refresh = new QPushButton(tr("刷新"), page);
+    m_resizeDiskButton = new QPushButton(tr("扩容…"), page);
+    m_resizeDiskButton->setObjectName(QStringLiteral("resizeDisk"));
+    buttons->addWidget(refresh);
+    buttons->addWidget(m_resizeDiskButton);
+    buttons->addStretch();
+    layout->addLayout(buttons);
+
+    m_discardHint = new QLabel(page);
+    m_discardHint->setWordWrap(true);
+    layout->addWidget(m_discardHint);
+
+    auto *guidance = new QLabel(
+        tr("扩容后需在 guest 内扩展分区/文件系统：deepin 磁盘管理器、Windows 磁盘管理，"
+           "或在 Linux 中执行 growpart + resize2fs/xfs_growfs。"),
+        page);
+    guidance->setWordWrap(true);
+    layout->addWidget(guidance);
+
+    connect(refresh, &QPushButton::clicked, this, &VmDetailPage::refreshRequested);
+    connect(m_resizeDiskButton, &QPushButton::clicked, this, &VmDetailPage::resizeSelectedDisk);
+    connect(m_diskTable, &QTableWidget::itemSelectionChanged,
+            this, &VmDetailPage::updateDiskActions);
     return page;
 }
 
@@ -259,18 +296,51 @@ void VmDetailPage::setDetail(const QString &name, const libvirtdata::DomainDetai
                              : detail.bootOrder.join(QStringLiteral(" → ")));
     m_autostartValue->setText(detail.autostart ? tr("已开启") : tr("已关闭"));
 
-    QStringList diskLines;
-    for (const libvirtdata::DiskInfo &disk : detail.disks) {
+    m_diskTable->setRowCount(detail.disks.size());
+    bool anyDiscard = false;
+    bool qcow2WithoutDiscard = false;
+    for (int row = 0; row < detail.disks.size(); ++row) {
+        const libvirtdata::DiskInfo &disk = detail.disks.at(row);
         const QString kind = disk.device == QLatin1String("cdrom") ? tr("光驱") : tr("磁盘");
-        diskLines << tr("%1 ｜ %2 ｜ %3 ｜ %4 ｜ 容量 %5 GiB ｜ 已用 %6 GiB\n    %7")
-                         .arg(kind, disk.target, disk.bus, disk.format)
-                         .arg(disk.capacityGiB)
-                         .arg(disk.allocationGiB)
-                         .arg(disk.path);
+        const QString discard = disk.device == QLatin1String("disk")
+            ? (disk.discard ? tr("已启用") : tr("未启用"))
+            : QStringLiteral("-");
+        const QStringList cells{
+            disk.target,
+            kind,
+            disk.bus,
+            disk.format,
+            QStringLiteral("%1 GiB").arg(disk.capacityGiB),
+            QStringLiteral("%1 GiB").arg(disk.allocationGiB),
+            discard,
+            disk.path,
+        };
+        for (int column = 0; column < cells.size(); ++column) {
+            auto *item = new QTableWidgetItem(cells.at(column));
+            item->setData(Qt::UserRole, row);
+            m_diskTable->setItem(row, column, item);
+        }
+        if (disk.device == QLatin1String("disk")) {
+            anyDiscard = anyDiscard || disk.discard;
+            if (disk.format == QLatin1String("qcow2") && !disk.discard)
+                qcow2WithoutDiscard = true;
+        }
     }
-    m_diskSummary->setText(diskLines.isEmpty()
-                               ? tr("未发现可展示的磁盘设备。")
-                               : diskLines.join(QStringLiteral("\n\n")));
+
+    if (qcow2WithoutDiscard) {
+        m_discardHint->setText(
+            tr("部分 qcow2 磁盘未启用 discard=unmap，guest 内 fstrim 无法回收宿主空间；"
+               "需要回收时请重建磁盘（后续批次提供）。"));
+        m_discardHint->setStyleSheet(QStringLiteral("color: #d9534f;"));
+    } else if (anyDiscard) {
+        m_discardHint->setText(
+            tr("qcow2 磁盘已启用 discard=unmap：guest 内执行 fstrim 后，宿主实际占用可下降。"));
+        m_discardHint->setStyleSheet(QString());
+    } else {
+        m_discardHint->setText(tr("未发现可展示的磁盘设备。"));
+        m_discardHint->setStyleSheet(QString());
+    }
+    updateDiskActions();
 
     m_transaction.setApplied(QStringLiteral("vcpu"), tr("CPU 核心数"),
                              QString::number(detail.vcpu));
@@ -490,4 +560,91 @@ void VmDetailPage::deleteSelectedSnapshot()
         == QMessageBox::Yes) {
         m_service->deleteSnapshot(m_domainName, name, false);
     }
+}
+
+const libvirtdata::DiskInfo *VmDetailPage::selectedDisk() const
+{
+    if (!m_diskTable)
+        return nullptr;
+    const int row = m_diskTable->currentRow();
+    if (row < 0 || row >= m_detail.disks.size())
+        return nullptr;
+    return &m_detail.disks.at(row);
+}
+
+void VmDetailPage::updateDiskActions()
+{
+    const libvirtdata::DiskInfo *disk = selectedDisk();
+    const bool usable = m_detailLoaded && disk
+                        && disk->device == QLatin1String("disk")
+                        && !disk->path.isEmpty();
+    if (!m_resizeDiskButton)
+        return;
+
+    if (!usable) {
+        m_resizeDiskButton->setEnabled(false);
+        m_resizeDiskButton->setToolTip(tr("请选择一个本地磁盘"));
+        return;
+    }
+
+    // 含内部快照时预先禁用并说明，而不是点开后才报错。
+    const capability::ResizeRule gate =
+        capability::resizeRule(m_detail.snapshotCount, disk->capacityGiB, disk->capacityGiB + 1);
+    m_resizeDiskButton->setEnabled(gate.allowed);
+    m_resizeDiskButton->setToolTip(gate.allowed ? QString() : gate.reason);
+}
+
+void VmDetailPage::resizeSelectedDisk()
+{
+    const libvirtdata::DiskInfo *selected = selectedDisk();
+    if (!selected)
+        return;
+    const libvirtdata::DiskInfo disk = *selected;
+
+    const capability::ResizeRule gate =
+        capability::resizeRule(m_detail.snapshotCount, disk.capacityGiB, disk.capacityGiB + 1);
+    if (!gate.allowed) {
+        QMessageBox::warning(this, tr("扩容磁盘"), gate.reason);
+        return;
+    }
+
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("扩容磁盘 %1").arg(disk.target));
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *form = new QFormLayout;
+    form->addRow(tr("磁盘"), new QLabel(disk.target, &dialog));
+    form->addRow(tr("当前容量"),
+                 new QLabel(tr("%1 GiB").arg(disk.capacityGiB), &dialog));
+    auto *sizeSpin = new QSpinBox(&dialog);
+    sizeSpin->setRange(int(disk.capacityGiB) + 1, 4096);
+    sizeSpin->setValue(int(disk.capacityGiB) + 1);
+    sizeSpin->setSuffix(tr(" GiB"));
+    form->addRow(tr("新容量"), sizeSpin);
+    layout->addLayout(form);
+
+    const bool running = m_detail.state == vmstate::PowerState::Running;
+    auto *note = new QLabel(
+        running ? tr("运行中扩容将立即生效；仍需在 guest 内扩展分区/文件系统。")
+                : tr("虚拟机未运行：容量将在下次开机时生效。"),
+        &dialog);
+    note->setWordWrap(true);
+    layout->addWidget(note);
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel,
+                                         &dialog);
+    layout->addWidget(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+
+    const qint64 newGiB = sizeSpin->value();
+    if (newGiB <= disk.capacityGiB) {
+        QMessageBox::warning(this, tr("扩容磁盘"),
+                             tr("新容量必须大于当前容量，不支持缩小。"));
+        return;
+    }
+
+    m_service->resizeDisk(m_domainName, disk.target, newGiB * 1024LL * 1024 * 1024);
 }

@@ -1,0 +1,24 @@
+kvm-assistant-test-appconfig: PASS: appconfig 17 checks, 0 failures
+kvm-assistant-test-capabilitytable: PASS: capabilitytable 36 checks, 0 failures
+kvm-assistant-test-configtransaction: PASS: configtransaction 16 checks, 0 failures
+kvm-assistant-test-createwizard: PASS: createwizard smoke
+kvm-assistant-test-envdetector: PASS: envdetector 36 checks, 0 failures
+kvm-assistant-test-helper: PASS: helper 56 checks, 0 failures
+kvm-assistant-test-libvirtmapping: PASS: libvirtmapping 18 checks, 0 failures
+kvm-assistant-test-libvirtreader: PASS: libvirtreader 34 checks, 0 failures
+kvm-assistant-test-libvirtservice: PASS: libvirtservice 4 checks, 0 failures
+kvm-assistant-test-libvirtwrite: PASS: libvirtwrite-integration 48 checks, 0 failures
+kvm-assistant-test-libvirtwriter: PASS: libvirtwriter 14 checks, 0 failures
+kvm-assistant-test-orchestrator: PASS: orchestrator 51 checks, 0 failures
+kvm-assistant-test-osidentity: PASS: osidentity 12 checks, 0 failures
+kvm-assistant-test-packagekitservice: PASS: packagekitservice 34 checks, 0 failures
+kvm-assistant-test-poolpolicy: PASS: poolpolicy 13 checks, 0 failures
+kvm-assistant-test-resize: PASS: resize 21 checks, 0 failures
+kvm-assistant-test-snapshotlogic: PASS: snapshotlogic 24 checks, 0 failures
+kvm-assistant-test-snapshotwrite: PASS: snapshotwrite 30 checks, 0 failures
+kvm-assistant-test-viewerlauncher: PASS: viewerlauncher 15 checks, 0 failures
+kvm-assistant-test-vmdetailpage: PASS: vmdetailpage 18 checks, 0 failures
+kvm-assistant-test-vmlistmodel: PASS: vmlistmodel 13 checks, 0 failures
+kvm-assistant-test-vmstate: PASS: vmstate 19 checks, 0 failures
+kvm-assistant-test-wizardlogic: PASS: wizardlogic 33 checks, 0 failures
+kvm-assistant-test-xmlbuilder: PASS: xmlbuilder 70 checks, 0 failures

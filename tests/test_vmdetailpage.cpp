@@ -6,6 +6,7 @@
 #include <QPushButton>
 #include <QStackedWidget>
 #include <QStandardItemModel>
+#include <QTableWidget>
 #include <QTreeView>
 
 #include <cstdio>
@@ -89,6 +90,38 @@ int main(int argc, char *argv[])
         check(treeNames(model).join(QLatin1Char('|')).contains(QStringLiteral("s2")),
               "child snapshot listed");
     }
+
+    // ---- 磁盘页与扩容预门控 ----
+    auto *diskTable = page.findChild<QTableWidget *>(QStringLiteral("diskTable"));
+    auto *resize = page.findChild<QPushButton *>(QStringLiteral("resizeDisk"));
+    check(diskTable && resize, "disk widgets constructed");
+
+    libvirtdata::DiskInfo disk;
+    disk.target = QStringLiteral("vda");
+    disk.device = QStringLiteral("disk");
+    disk.bus = QStringLiteral("virtio");
+    disk.format = QStringLiteral("qcow2");
+    disk.path = QStringLiteral("/tmp/m3-test-ui.qcow2");
+    disk.capacityGiB = 1;
+    disk.discard = true;
+
+    libvirtdata::DomainDetail withDisk = bios;
+    withDisk.disks = {disk};
+    withDisk.snapshotCount = 0;
+    page.setDetail(withDisk.name, withDisk);
+    check(diskTable && diskTable->rowCount() == 1, "disk row populated");
+    check(resize && !resize->isEnabled(), "resize disabled before selection");
+    if (diskTable)
+        diskTable->selectRow(0);
+    check(resize && resize->isEnabled(), "resize enabled for selected local disk");
+
+    withDisk.snapshotCount = 1;
+    page.setDetail(withDisk.name, withDisk);
+    if (diskTable)
+        diskTable->selectRow(0);
+    check(resize && !resize->isEnabled(), "resize pre-disabled when snapshots exist");
+    check(resize && resize->toolTip().contains(QStringLiteral("快照")),
+          "resize tooltip explains snapshot gate");
 
     std::printf("%s: vmdetailpage %d checks, %d failures\n",
                 failures ? "FAIL" : "PASS", checks, failures);

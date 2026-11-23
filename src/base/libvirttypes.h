@@ -56,6 +56,7 @@ struct DiskInfo {
     QString path;
     qint64 capacityGiB = 0;
     qint64 allocationGiB = 0;
+    bool discard = false; // driver discard='unmap'
 };
 
 struct DomainDetail {

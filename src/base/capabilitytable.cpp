@@ -101,4 +101,35 @@ QString snapshotErrorText(const QString &detail)
     return QString();
 }
 
+ResizeRule resizeRule(int snapshotCount, qint64 currentGiB, qint64 newGiB)
+{
+    ResizeRule rule;
+    if (newGiB <= currentGiB) {
+        rule.allowed = false;
+        rule.reason = QStringLiteral("新容量必须大于当前容量，不支持缩小");
+        return rule;
+    }
+    if (snapshotCount > 0) {
+        rule.allowed = false;
+        rule.reason = QStringLiteral("该虚拟机含 %1 个内部快照，扩容前请先删除快照")
+                          .arg(snapshotCount);
+        return rule;
+    }
+    return rule;
+}
+
+bool isKnownResizeError(const QString &detail)
+{
+    const QString text = detail.toLower();
+    return text.contains(QStringLiteral("resize"))
+           && text.contains(QStringLiteral("snapshot"));
+}
+
+QString resizeErrorText(const QString &detail)
+{
+    if (isKnownResizeError(detail))
+        return QStringLiteral("该磁盘含内部快照，无法扩容，请先删除快照");
+    return QString();
+}
+
 } // namespace capability
