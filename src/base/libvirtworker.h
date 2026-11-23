@@ -28,10 +28,38 @@ public:
         Shutdown,
     };
 
+    struct WriteRequest {
+        enum Type {
+            Start,
+            Shutdown,
+            ForceOff,
+            Pause,
+            Resume,
+            Reboot,
+            SaveState,
+            RestoreState,
+            DiscardSave,
+            Rename,
+            SetNote,
+            Remove,
+            SendKey,
+            ChangeMedia,
+            BatchStart,
+            BatchShutdown,
+        };
+
+        Type type = Start;
+        QString name;
+        QString arg;        // 新名称/备注/按键/ISO 路径
+        QStringList names;  // 批量操作
+        bool flag = false;  // 删除时是否同时删磁盘
+    };
+
     explicit LibvirtWorker(QObject *parent = nullptr);
     ~LibvirtWorker() override;
 
     void post(Command command);
+    void postWrite(const WriteRequest &request);
     void requestStop();
     bool isConnected() const;
 
@@ -39,6 +67,7 @@ signals:
     void snapshotReady(libvirtdata::Snapshot snapshot);
     void connectionChanged(bool connected, QString message);
     void domainStateChanged(QString name, int state);
+    void operationFinished(bool ok, QString message);
 
 protected:
     void run() override;
@@ -65,6 +94,7 @@ private:
     void refreshNow();
     void closeConnection(bool intentional);
     void processCommands();
+    void executeWrite(const WriteRequest &request);
     void runOnce();
     int computeTimeoutMs() const;
     void dispatchTimers();
@@ -89,6 +119,7 @@ private:
 
     mutable QMutex m_mutex;
     QQueue<Command> m_commands;
+    QQueue<WriteRequest> m_writes;
     int m_wakeFds[2] = {-1, -1};
 
     std::atomic<bool> m_stop{false};

@@ -137,12 +137,46 @@ add_executable(kvm-assistant-test-libvirtservice
     ${CMAKE_SOURCE_DIR}/src/base/libvirtservice.cpp
     ${CMAKE_SOURCE_DIR}/src/base/libvirtworker.cpp
     ${CMAKE_SOURCE_DIR}/src/base/libvirtreader.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirtwriter.cpp
     ${CMAKE_SOURCE_DIR}/src/base/libvirttypes.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/xmlbuilder.cpp
 )
 target_include_directories(kvm-assistant-test-libvirtservice PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(kvm-assistant-test-libvirtservice PRIVATE
     Qt6::Core
+    Qt6::Xml
     PkgConfig::LIBVIRT
 )
 add_test(NAME libvirtservice COMMAND kvm-assistant-test-libvirtservice)
 set_tests_properties(libvirtservice PROPERTIES TIMEOUT 30)
+
+add_executable(kvm-assistant-test-libvirtwriter
+    test_libvirtwriter.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirtwriter.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirtreader.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirttypes.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/xmlbuilder.cpp
+)
+target_include_directories(kvm-assistant-test-libvirtwriter PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-libvirtwriter PRIVATE
+    Qt6::Core
+    Qt6::Xml
+    PkgConfig::LIBVIRT
+)
+add_test(NAME libvirtwriter COMMAND kvm-assistant-test-libvirtwriter)
+
+add_executable(kvm-assistant-test-libvirtwrite
+    test_libvirtwrite.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirtwriter.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirtreader.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirttypes.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/xmlbuilder.cpp
+)
+target_include_directories(kvm-assistant-test-libvirtwrite PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-libvirtwrite PRIVATE
+    Qt6::Core
+    Qt6::Xml
+    PkgConfig::LIBVIRT
+)
+add_test(NAME libvirtwrite COMMAND kvm-assistant-test-libvirtwrite)
+set_tests_properties(libvirtwrite PROPERTIES TIMEOUT 180)

@@ -1,20 +1,32 @@
 #include "vmlistpage.h"
 
+#include "base/libvirtservice.h"
+#include "base/vmstate.h"
 #include "vmlistmodel.h"
 
+#include <QAbstractButton>
 #include <QAbstractItemView>
+#include <QAction>
+#include <QFileDialog>
 #include <QFont>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QInputDialog>
+#include <QItemSelectionModel>
 #include <QLabel>
+#include <QLineEdit>
+#include <QMenu>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QStackedWidget>
 #include <QTableView>
+#include <QToolButton>
 #include <QVBoxLayout>
 
-VmListPage::VmListPage(VmListModel *model, QWidget *parent)
+VmListPage::VmListPage(VmListModel *model, LibvirtService *service, QWidget *parent)
     : QWidget(parent)
     , m_model(model)
+    , m_service(service)
 {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(16, 12, 16, 16);
@@ -28,7 +40,9 @@ VmListPage::VmListPage(VmListModel *model, QWidget *parent)
     title->setFont(titleFont);
 
     m_status = new QLabel(tr("正在连接 libvirt…"), this);
-    auto *refresh = new QPushButton(tr("刷新"), this);
+    auto *refresh = new QToolButton(this);
+    refresh->setText(tr("刷新"));
+    refresh->setToolButtonStyle(Qt::ToolButtonTextOnly);
 
     header->addWidget(title);
     header->addStretch();
@@ -37,12 +51,67 @@ VmListPage::VmListPage(VmListModel *model, QWidget *parent)
     header->addWidget(refresh);
     layout->addLayout(header);
 
-    m_stack = new QStackedWidget(this);
+    // ---- 操作栏 ----
+    auto *actions = new QHBoxLayout;
+    actions->setSpacing(6);
 
+    const auto makeButton = [this](QAction *action) {
+        auto *button = new QToolButton(this);
+        button->setDefaultAction(action);
+        button->setToolButtonStyle(Qt::ToolButtonTextOnly);
+        return button;
+    };
+
+    m_startAction = new QAction(tr("启动"), this);
+    m_shutdownAction = new QAction(tr("关机"), this);
+    m_deleteAction = new QAction(tr("删除"), this);
+
+    m_forceOffAction = new QAction(tr("强制断电"), this);
+    m_pauseAction = new QAction(tr("暂停"), this);
+    m_resumeAction = new QAction(tr("恢复"), this);
+    m_rebootAction = new QAction(tr("重启"), this);
+    m_saveAction = new QAction(tr("保存状态"), this);
+    m_restoreAction = new QAction(tr("恢复状态"), this);
+    m_discardAction = new QAction(tr("放弃保存"), this);
+    m_renameAction = new QAction(tr("重命名"), this);
+    m_noteAction = new QAction(tr("备注"), this);
+    m_mediaAction = new QAction(tr("更换 ISO"), this);
+    m_sendKeyAction = new QAction(tr("发送 Ctrl+Alt+Del"), this);
+
+    auto *moreMenu = new QMenu(this);
+    moreMenu->addAction(m_forceOffAction);
+    moreMenu->addAction(m_pauseAction);
+    moreMenu->addAction(m_resumeAction);
+    moreMenu->addAction(m_rebootAction);
+    moreMenu->addSeparator();
+    moreMenu->addAction(m_saveAction);
+    moreMenu->addAction(m_restoreAction);
+    moreMenu->addAction(m_discardAction);
+    moreMenu->addSeparator();
+    moreMenu->addAction(m_renameAction);
+    moreMenu->addAction(m_noteAction);
+    moreMenu->addAction(m_mediaAction);
+    moreMenu->addAction(m_sendKeyAction);
+
+    m_moreButton = new QToolButton(this);
+    m_moreButton->setText(tr("更多"));
+    m_moreButton->setPopupMode(QToolButton::InstantPopup);
+    m_moreButton->setMenu(moreMenu);
+    m_moreButton->setToolButtonStyle(Qt::ToolButtonTextOnly);
+
+    actions->addWidget(makeButton(m_startAction));
+    actions->addWidget(makeButton(m_shutdownAction));
+    actions->addWidget(m_moreButton);
+    actions->addWidget(makeButton(m_deleteAction));
+    actions->addStretch();
+    layout->addLayout(actions);
+
+    // ---- 列表 ----
+    m_stack = new QStackedWidget(this);
     m_view = new QTableView(m_stack);
     m_view->setModel(m_model);
     m_view->setSelectionBehavior(QAbstractItemView::SelectRows);
-    m_view->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_view->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_view->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_view->setAlternatingRowColors(true);
     m_view->verticalHeader()->setVisible(false);
@@ -58,16 +127,133 @@ VmListPage::VmListPage(VmListModel *model, QWidget *parent)
 
     layout->addWidget(m_stack, 1);
 
-    connect(refresh, &QPushButton::clicked, this, &VmListPage::refreshRequested);
-    connect(m_model, &QAbstractItemModel::modelReset, this, &VmListPage::updateEmptyState);
-    connect(m_model, &QAbstractItemModel::rowsInserted, this, &VmListPage::updateEmptyState);
-    connect(m_model, &QAbstractItemModel::rowsRemoved, this, &VmListPage::updateEmptyState);
+    // ---- 连接 ----
+    connect(refresh, &QToolButton::clicked, this, &VmListPage::refreshRequested);
+    connect(m_startAction, &QAction::triggered, this, [this] {
+        const QStringList names = selectedNames();
+        if (!names.isEmpty())
+            m_service->startDomains(names);
+    });
+    connect(m_shutdownAction, &QAction::triggered, this, [this] {
+        const QStringList names = selectedNames();
+        if (!names.isEmpty())
+            m_service->shutdownDomains(names);
+    });
+
+    connect(m_pauseAction, &QAction::triggered, this, [this] {
+        const QString name = singleSelectedName();
+        if (!name.isEmpty())
+            m_service->pauseDomain(name);
+    });
+    connect(m_resumeAction, &QAction::triggered, this, [this] {
+        const QString name = singleSelectedName();
+        if (!name.isEmpty())
+            m_service->resumeDomain(name);
+    });
+    connect(m_forceOffAction, &QAction::triggered, this, [this] {
+        const QString name = singleSelectedName();
+        if (name.isEmpty())
+            return;
+        if (QMessageBox::warning(this, tr("强制断电"),
+                                 tr("强制断电可能导致数据丢失，确定继续？"),
+                                 QMessageBox::Yes | QMessageBox::No)
+            == QMessageBox::Yes) {
+            m_service->forceOffDomain(name);
+        }
+    });
+    connect(m_rebootAction, &QAction::triggered, this, [this] {
+        const QString name = singleSelectedName();
+        if (name.isEmpty())
+            return;
+        if (QMessageBox::question(this, tr("重启"), tr("确定重启「%1」？").arg(name))
+            == QMessageBox::Yes) {
+            m_service->rebootDomain(name);
+        }
+    });
+    connect(m_saveAction, &QAction::triggered, this, [this] {
+        const QString name = singleSelectedName();
+        if (!name.isEmpty())
+            m_service->saveState(name);
+    });
+    connect(m_restoreAction, &QAction::triggered, this, [this] {
+        const QString name = singleSelectedName();
+        if (!name.isEmpty())
+            m_service->restoreState(name);
+    });
+    connect(m_discardAction, &QAction::triggered, this, [this] {
+        const QString name = singleSelectedName();
+        if (!name.isEmpty())
+            m_service->discardSavedState(name);
+    });
+    connect(m_renameAction, &QAction::triggered, this, [this] {
+        const QString name = singleSelectedName();
+        if (name.isEmpty())
+            return;
+        bool ok = false;
+        const QString newName = QInputDialog::getText(this, tr("重命名"),
+                                                      tr("新名称"), QLineEdit::Normal,
+                                                      name, &ok);
+        if (ok && !newName.isEmpty() && newName != name)
+            m_service->renameDomain(name, newName);
+    });
+    connect(m_noteAction, &QAction::triggered, this, [this] {
+        const QString name = singleSelectedName();
+        if (name.isEmpty())
+            return;
+        const auto *info = selectedInfo();
+        bool ok = false;
+        const QString note = QInputDialog::getText(this, tr("备注"),
+                                                   tr("备注（留空清除）"), QLineEdit::Normal,
+                                                   info ? info->note : QString(), &ok);
+        if (ok)
+            m_service->setNote(name, note);
+    });
+    connect(m_mediaAction, &QAction::triggered, this, [this] {
+        const QString name = singleSelectedName();
+        if (name.isEmpty())
+            return;
+        const QString iso = QFileDialog::getOpenFileName(
+            this, tr("选择 ISO"), QString(),
+            tr("ISO 镜像 (*.iso);;所有文件 (*)"));
+        if (!iso.isEmpty())
+            m_service->changeMedia(name, iso);
+    });
+    connect(m_sendKeyAction, &QAction::triggered, this, [this] {
+        const QString name = singleSelectedName();
+        if (!name.isEmpty())
+            m_service->sendKey(name, QStringLiteral("Ctrl+Alt+Del"));
+    });
+    connect(m_deleteAction, &QAction::triggered, this, [this] {
+        const QString name = singleSelectedName();
+        if (name.isEmpty())
+            return;
+        QMessageBox box(this);
+        box.setIcon(QMessageBox::Warning);
+        box.setWindowTitle(tr("删除虚拟机"));
+        box.setText(tr("确定删除「%1」？将同时删除其全部快照。").arg(name));
+        QAbstractButton *keep = box.addButton(tr("删除，保留磁盘"), QMessageBox::DestructiveRole);
+        QAbstractButton *wipe = box.addButton(tr("删除并删除磁盘"), QMessageBox::DestructiveRole);
+        box.addButton(QMessageBox::Cancel);
+        box.exec();
+        if (box.clickedButton() == keep)
+            m_service->removeDomain(name, false);
+        else if (box.clickedButton() == wipe)
+            m_service->removeDomain(name, true);
+    });
+
+    connect(m_model, &QAbstractItemModel::modelReset, this, &VmListPage::updateActions);
+    connect(m_model, &QAbstractItemModel::rowsInserted, this, &VmListPage::updateActions);
+    connect(m_model, &QAbstractItemModel::rowsRemoved, this, &VmListPage::updateActions);
+    connect(m_view->selectionModel(), &QItemSelectionModel::selectionChanged,
+            this, &VmListPage::updateActions);
 
     updateEmptyState();
+    updateActions();
 }
 
 void VmListPage::setConnectionState(bool connected, const QString &message)
 {
+    m_connected = connected;
     if (connected) {
         m_status->setText(tr("已连接 qemu:///system"));
         m_status->setStyleSheet(QString());
@@ -75,6 +261,83 @@ void VmListPage::setConnectionState(bool connected, const QString &message)
         m_status->setText(message.isEmpty() ? tr("libvirt 未连接") : message);
         m_status->setStyleSheet(QStringLiteral("color: #d9534f;"));
     }
+    updateActions();
+}
+
+void VmListPage::showOperationResult(bool ok, const QString &message)
+{
+    m_status->setText(message);
+    m_status->setStyleSheet(ok ? QStringLiteral("color: #2e7d32;")
+                               : QStringLiteral("color: #d9534f;"));
+}
+
+QStringList VmListPage::selectedNames() const
+{
+    QStringList names;
+    const QModelIndexList rows = m_view->selectionModel()->selectedRows(0);
+    for (const QModelIndex &index : rows) {
+        const auto *info = m_model->domainAt(index.row());
+        if (info)
+            names << info->name;
+    }
+    return names;
+}
+
+QString VmListPage::singleSelectedName()
+{
+    const QStringList names = selectedNames();
+    if (names.size() == 1)
+        return names.first();
+    m_status->setText(tr("请先选择一台虚拟机"));
+    m_status->setStyleSheet(QStringLiteral("color: #d9534f;"));
+    return QString();
+}
+
+const libvirtdata::DomainInfo *VmListPage::selectedInfo() const
+{
+    const QModelIndexList rows = m_view->selectionModel()->selectedRows(0);
+    if (rows.size() != 1)
+        return nullptr;
+    return m_model->domainAt(rows.first().row());
+}
+
+void VmListPage::updateActions()
+{
+    const bool enabled = m_connected && m_service;
+    const QStringList names = selectedNames();
+    const auto *info = selectedInfo();
+    const vmstate::PowerState state = info ? info->state : vmstate::PowerState::Unknown;
+
+    bool anyStart = false;
+    bool anyShutdown = false;
+    for (const QString &name : names) {
+        for (int row = 0; row < m_model->rowCount(); ++row) {
+            const auto *rowInfo = m_model->domainAt(row);
+            if (rowInfo && rowInfo->name == name) {
+                anyStart = anyStart || vmstate::canStart(rowInfo->state);
+                anyShutdown = anyShutdown || vmstate::canShutdown(rowInfo->state);
+                break;
+            }
+        }
+    }
+
+    const bool one = info != nullptr;
+    m_startAction->setEnabled(enabled && anyStart);
+    m_shutdownAction->setEnabled(enabled && anyShutdown);
+    m_deleteAction->setEnabled(enabled && one && state == vmstate::PowerState::Shutoff);
+    m_forceOffAction->setEnabled(enabled && one && state != vmstate::PowerState::Shutoff
+                                 && state != vmstate::PowerState::Unknown);
+    m_pauseAction->setEnabled(enabled && one && state == vmstate::PowerState::Running);
+    m_resumeAction->setEnabled(enabled && one && state == vmstate::PowerState::Paused);
+    m_rebootAction->setEnabled(enabled && one && state == vmstate::PowerState::Running);
+    m_saveAction->setEnabled(enabled && one && vmstate::canSave(state));
+    m_restoreAction->setEnabled(enabled && one && state == vmstate::PowerState::Shutoff);
+    m_discardAction->setEnabled(enabled && one && state == vmstate::PowerState::Shutoff);
+    m_renameAction->setEnabled(enabled && one && state == vmstate::PowerState::Shutoff);
+    m_noteAction->setEnabled(enabled && one);
+    m_mediaAction->setEnabled(enabled && one);
+    m_sendKeyAction->setEnabled(enabled && one && state == vmstate::PowerState::Running);
+    m_moreButton->setEnabled(enabled && one);
 }
 
 void VmListPage::updateEmptyState()

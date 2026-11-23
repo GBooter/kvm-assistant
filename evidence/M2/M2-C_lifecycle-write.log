@@ -1,0 +1,41 @@
+# M2-C1~C5 生命周期写操作验证证据
+时间：2026-11-23
+
+## 交付
+- `src/base/libvirtwriter.*`：短连接 RW 写操作（启停/暂停/恢复/重启/保存状态/重命名/备注/删除/按键/换盘）
+- `src/base/libvirtworker.*`：写命令队列、批量启停、operationFinished 汇总
+- `src/base/libvirtservice.*`：写操作门面槽
+- `src/ui/vmlistpage.*`：启动/关机/更多菜单/删除/批量选择/确认框
+- `src/ui/vmlistmodel.*`：`domainAt` 供动作状态判断
+
+## 环境发现（重要）
+- `/home/Another` 权限为 **0750**，qemu 用户（uid 64055）无法穿越，导致卷访问被拒。
+- 测试资产改放 `/tmp/kvm-assistant-m2-test`（1777），卷文件显式 0666；测试结束清理。
+- 该调整只影响测试资产，不改变生产路径；影响分析 §7 已同步。
+
+## 真实集成流程（仅操作 m2-test-*）
+1. 建池 `m2-test-pool`、卷 `m2-test-root.qcow2`、域 `m2-test-lifecycle`。
+2. 启动 → 暂停 → 恢复 → 发送 Ctrl+Alt+Del。
+3. 运行中更换 SATA 光驱 ISO，确认 XML source 已更新。
+4. managed save → 恢复 → 再保存 → 放弃保存。
+5. 强制断电 → BIOS 重命名 → 设置备注。
+6. 建内部快照 → 删除域并删除磁盘（先删快照、删卷）。
+7. 删除池与测试目录。
+
+## 构建与测试
+cmake --build build -j4 → exit 0
+ctest 16/16 全过。
+断言：上一轮 379 → **425**（+46：libvirtwriter 14、libvirtwrite 集成 32）。
+
+## 清理核验
+- `/tmp/kvm-assistant-m2-test` 不存在。
+- `virsh list --all` 仅剩 `linux2022`（关闭），无 `m2-test-*`。
+- `pool-list --all` 仍为 `default` / `pool` / `系统镜像`，无 `m2-test-pool`。
+- 未触碰生产域与既有池卷。
+
+## 未覆盖与边界
+- 优雅关机/客户机重启未在空白 guest 上断言（仅验证强制断电）。
+- 批量启停只走代码循环，未用双域做集成断言。
+- UEFI/TPM 的 managed save、UEFI 重命名、guest 内按键/换盘识别未验（D6）。
+- UI 动作仅做离屏启动冒烟，未逐个点击验证（视觉矩阵属 M4）。
+- 回退点：`8742af7`。

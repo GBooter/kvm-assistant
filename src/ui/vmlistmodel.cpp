@@ -83,6 +83,13 @@ void VmListModel::setSnapshot(const libvirtdata::Snapshot &snapshot)
     endResetModel();
 }
 
+const libvirtdata::DomainInfo *VmListModel::domainAt(int row) const
+{
+    if (row < 0 || row >= m_domains.size())
+        return nullptr;
+    return &m_domains.at(row);
+}
+
 void VmListModel::clear()
 {
     beginResetModel();

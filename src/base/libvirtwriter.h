@@ -1,0 +1,46 @@
+#ifndef LIBVIRTWRITER_H
+#define LIBVIRTWRITER_H
+
+// M2-C1~C5 写操作封装（方案 §2.2 / §2.3）。
+// 设计：读连接保持只读；每个写操作临时打开 qemu:///system RW 连接，执行后立即关闭。
+// 所有写操作只由 LibvirtWorker 在专属线程调用；UI 不直接触碰 libvirt。
+
+#include <QString>
+#include <QStringList>
+#include <QVector>
+
+namespace libvirtwrite {
+
+constexpr char RW_URI[] = "qemu:///system";
+
+// ---- 纯函数（可单测）----
+// "Ctrl+Alt+Del" → Linux input-event-codes；未知键或空串返回空并写 error。
+QVector<uint> keyCodesFor(const QString &combo, QString *error);
+bool isUefiXml(const QString &xml);
+// 仅返回 device='disk' 且 type='file' 的 source file，跳过光驱与网络盘。
+QStringList diskPathsFromXml(const QString &xml);
+bool canRename(bool uefi, bool active, QString *reason);
+
+// ---- 写操作（短连接 RW）----
+bool startDomain(const QString &name, QString *error);
+bool shutdownDomain(const QString &name, QString *error);
+bool forceOffDomain(const QString &name, QString *error);
+bool pauseDomain(const QString &name, QString *error);
+bool resumeDomain(const QString &name, QString *error);
+bool rebootDomain(const QString &name, QString *error);
+
+bool saveState(const QString &name, QString *error);
+bool restoreState(const QString &name, QString *error);
+bool discardSavedState(const QString &name, QString *error);
+bool hasManagedSave(const QString &name, bool *has, QString *error);
+
+bool renameDomain(const QString &oldName, const QString &newName, QString *error);
+bool setNote(const QString &name, const QString &note, QString *error);
+bool removeDomain(const QString &name, bool removeDisks, QString *error);
+
+bool sendKey(const QString &name, const QString &combo, QString *error);
+bool changeMedia(const QString &name, const QString &isoPath, QString *error);
+
+} // namespace libvirtwrite
+
+#endif // LIBVIRTWRITER_H

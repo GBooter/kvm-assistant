@@ -26,6 +26,8 @@ set(PROJECT_SOURCES
     base/libvirttypes.h
     base/libvirtreader.cpp
     base/libvirtreader.h
+    base/libvirtwriter.cpp
+    base/libvirtwriter.h
     base/libvirtworker.cpp
     base/libvirtworker.h
     base/libvirtservice.cpp
@@ -57,6 +59,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     Qt6::Gui
     Qt6::Widgets
     Qt6::DBus
+    Qt6::Xml
     Dtk6::Core
     Dtk6::Gui
     Dtk6::Widget

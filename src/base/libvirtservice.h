@@ -1,12 +1,13 @@
 #ifndef LIBVIRTSERVICE_H
 #define LIBVIRTSERVICE_H
 
-// M2-B1/B2 门面：主线程只与 LibvirtService 交互，所有 libvirt 调用在专属线程执行。
-// 只读：连接使用 virConnectOpenReadOnly("qemu:///system")。
+// M2-B/C 门面：主线程只与 LibvirtService 交互，所有 libvirt 调用在专属线程执行。
+// 列表轮询走只读长连接；写操作在 worker 内临时打开 RW 短连接，用完即关。
 
 #include "base/libvirttypes.h"
 
 #include <QObject>
+#include <QStringList>
 
 class LibvirtWorker;
 
@@ -25,10 +26,29 @@ public:
 public slots:
     void refresh();
 
+    // M2-C1~C5 写操作：全部转交工作线程，主线程不阻塞。
+    void startDomain(const QString &name);
+    void shutdownDomain(const QString &name);
+    void forceOffDomain(const QString &name);
+    void pauseDomain(const QString &name);
+    void resumeDomain(const QString &name);
+    void rebootDomain(const QString &name);
+    void saveState(const QString &name);
+    void restoreState(const QString &name);
+    void discardSavedState(const QString &name);
+    void renameDomain(const QString &oldName, const QString &newName);
+    void setNote(const QString &name, const QString &note);
+    void removeDomain(const QString &name, bool removeDisks);
+    void sendKey(const QString &name, const QString &combo);
+    void changeMedia(const QString &name, const QString &isoPath);
+    void startDomains(const QStringList &names);
+    void shutdownDomains(const QStringList &names);
+
 signals:
     void snapshotReady(libvirtdata::Snapshot snapshot);
     void connectionChanged(bool connected, const QString &message);
     void domainStateChanged(const QString &name, int state);
+    void operationFinished(bool ok, const QString &message);
 
 private:
     LibvirtWorker *m_worker = nullptr;

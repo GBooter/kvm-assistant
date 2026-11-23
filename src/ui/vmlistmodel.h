@@ -30,6 +30,8 @@ public:
     QVariant headerData(int section, Qt::Orientation orientation,
                         int role = Qt::DisplayRole) const override;
 
+    const libvirtdata::DomainInfo *domainAt(int row) const;
+
 public slots:
     void setSnapshot(const libvirtdata::Snapshot &snapshot);
     void clear();

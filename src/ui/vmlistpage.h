@@ -1,35 +1,67 @@
 #ifndef VMLISTPAGE_H
 #define VMLISTPAGE_H
 
-// M2-B4：虚拟机列表页。只读展示，刷新通过信号交给组合根调用 LibvirtService。
+// M2-B4/C1~C5：虚拟机列表页。展示只读数据；写操作全部转交 LibvirtService。
+
+#include "base/libvirttypes.h"
 
 #include <QWidget>
 
+class LibvirtService;
 class VmListModel;
+class QAction;
 class QLabel;
 class QStackedWidget;
 class QTableView;
+class QToolButton;
 
 class VmListPage : public QWidget
 {
     Q_OBJECT
 
 public:
-    explicit VmListPage(VmListModel *model, QWidget *parent = nullptr);
+    explicit VmListPage(VmListModel *model, LibvirtService *service,
+                        QWidget *parent = nullptr);
 
 public slots:
     void setConnectionState(bool connected, const QString &message);
+    void showOperationResult(bool ok, const QString &message);
 
 signals:
     void refreshRequested();
 
+private slots:
+    void updateActions();
+
 private:
+    QStringList selectedNames() const;
+    QString singleSelectedName();
+    const libvirtdata::DomainInfo *selectedInfo() const;
     void updateEmptyState();
 
     VmListModel *m_model = nullptr;
+    LibvirtService *m_service = nullptr;
     QLabel *m_status = nullptr;
     QStackedWidget *m_stack = nullptr;
     QTableView *m_view = nullptr;
+
+    QAction *m_startAction = nullptr;
+    QAction *m_shutdownAction = nullptr;
+    QAction *m_deleteAction = nullptr;
+    QAction *m_forceOffAction = nullptr;
+    QAction *m_pauseAction = nullptr;
+    QAction *m_resumeAction = nullptr;
+    QAction *m_rebootAction = nullptr;
+    QAction *m_saveAction = nullptr;
+    QAction *m_restoreAction = nullptr;
+    QAction *m_discardAction = nullptr;
+    QAction *m_renameAction = nullptr;
+    QAction *m_noteAction = nullptr;
+    QAction *m_mediaAction = nullptr;
+    QAction *m_sendKeyAction = nullptr;
+    QToolButton *m_moreButton = nullptr;
+
+    bool m_connected = false;
 };
 
 #endif // VMLISTPAGE_H

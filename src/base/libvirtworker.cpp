@@ -1,6 +1,7 @@
 #include "libvirtworker.h"
 
 #include "base/libvirtreader.h"
+#include "base/libvirtwriter.h"
 
 #include <libvirt/virterror.h>
 
@@ -60,6 +61,15 @@ void LibvirtWorker::post(Command command)
     wake();
 }
 
+void LibvirtWorker::postWrite(const WriteRequest &request)
+{
+    {
+        QMutexLocker locker(&m_mutex);
+        m_writes.enqueue(request);
+    }
+    wake();
+}
+
 void LibvirtWorker::requestStop()
 {
     m_stop.store(true);
@@ -97,6 +107,115 @@ void LibvirtWorker::processCommands()
             break;
         }
     }
+
+    QQueue<WriteRequest> writes;
+    {
+        QMutexLocker locker(&m_mutex);
+        writes.swap(m_writes);
+    }
+    while (!writes.isEmpty() && !m_stop.load())
+        executeWrite(writes.dequeue());
+}
+
+void LibvirtWorker::executeWrite(const WriteRequest &request)
+{
+    QString error;
+    bool ok = false;
+    QString message;
+
+    const auto finish = [&](const QString &verb) {
+        ok = true;
+        message = QStringLiteral("%1：%2").arg(verb, request.name);
+    };
+
+    switch (request.type) {
+    case WriteRequest::Start:
+        ok = libvirtwrite::startDomain(request.name, &error);
+        if (ok) finish(QStringLiteral("已启动"));
+        break;
+    case WriteRequest::Shutdown:
+        ok = libvirtwrite::shutdownDomain(request.name, &error);
+        if (ok) finish(QStringLiteral("已发送关机"));
+        break;
+    case WriteRequest::ForceOff:
+        ok = libvirtwrite::forceOffDomain(request.name, &error);
+        if (ok) finish(QStringLiteral("已强制断电"));
+        break;
+    case WriteRequest::Pause:
+        ok = libvirtwrite::pauseDomain(request.name, &error);
+        if (ok) finish(QStringLiteral("已暂停"));
+        break;
+    case WriteRequest::Resume:
+        ok = libvirtwrite::resumeDomain(request.name, &error);
+        if (ok) finish(QStringLiteral("已恢复运行"));
+        break;
+    case WriteRequest::Reboot:
+        ok = libvirtwrite::rebootDomain(request.name, &error);
+        if (ok) finish(QStringLiteral("已发送重启"));
+        break;
+    case WriteRequest::SaveState:
+        ok = libvirtwrite::saveState(request.name, &error);
+        if (ok) finish(QStringLiteral("已保存状态"));
+        break;
+    case WriteRequest::RestoreState:
+        ok = libvirtwrite::restoreState(request.name, &error);
+        if (ok) finish(QStringLiteral("已恢复状态"));
+        break;
+    case WriteRequest::DiscardSave:
+        ok = libvirtwrite::discardSavedState(request.name, &error);
+        if (ok) finish(QStringLiteral("已放弃保存状态"));
+        break;
+    case WriteRequest::Rename:
+        ok = libvirtwrite::renameDomain(request.name, request.arg, &error);
+        if (ok)
+            message = QStringLiteral("已重命名：%1 → %2").arg(request.name, request.arg);
+        break;
+    case WriteRequest::SetNote:
+        ok = libvirtwrite::setNote(request.name, request.arg, &error);
+        if (ok) finish(QStringLiteral("已保存备注"));
+        break;
+    case WriteRequest::Remove:
+        ok = libvirtwrite::removeDomain(request.name, request.flag, &error);
+        if (ok) finish(QStringLiteral("已删除"));
+        break;
+    case WriteRequest::SendKey:
+        ok = libvirtwrite::sendKey(request.name, request.arg, &error);
+        if (ok) finish(QStringLiteral("已发送按键"));
+        break;
+    case WriteRequest::ChangeMedia:
+        ok = libvirtwrite::changeMedia(request.name, request.arg, &error);
+        if (ok) finish(QStringLiteral("已更换安装介质"));
+        break;
+    case WriteRequest::BatchStart:
+    case WriteRequest::BatchShutdown: {
+        const bool start = request.type == WriteRequest::BatchStart;
+        int succeeded = 0;
+        QStringList failures;
+        for (const QString &name : request.names) {
+            QString oneError;
+            const bool one = start ? libvirtwrite::startDomain(name, &oneError)
+                                   : libvirtwrite::shutdownDomain(name, &oneError);
+            if (one)
+                ++succeeded;
+            else
+                failures << QStringLiteral("%1：%2").arg(name, oneError);
+        }
+        ok = failures.isEmpty();
+        message = QStringLiteral("已%1 %2 台")
+                      .arg(start ? QStringLiteral("启动") : QStringLiteral("发送关机"),
+                           QString::number(succeeded));
+        if (!failures.isEmpty())
+            message += QStringLiteral("；失败 %1 台：%2")
+                           .arg(QString::number(failures.size()), failures.join(QStringLiteral("；")));
+        break;
+    }
+    }
+
+    if (!ok && message.isEmpty())
+        message = error.isEmpty() ? QStringLiteral("操作失败") : error;
+
+    emit operationFinished(ok, message);
+    refreshNow();
 }
 
 // ---- 自实现 libvirt 事件循环 ----

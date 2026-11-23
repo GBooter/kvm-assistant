@@ -74,12 +74,14 @@ int main(int argc, char *argv[])
     // 组合根：UI 不直接调用 libvirt，服务在工作线程内只读连接 qemu:///system。
     LibvirtService libvirt;
     VmListModel vmModel;
-    auto *vmPage = new VmListPage(&vmModel);
+    auto *vmPage = new VmListPage(&vmModel, &libvirt);
 
     QObject::connect(&libvirt, &LibvirtService::snapshotReady,
                      &vmModel, &VmListModel::setSnapshot);
     QObject::connect(&libvirt, &LibvirtService::connectionChanged,
                      vmPage, &VmListPage::setConnectionState);
+    QObject::connect(&libvirt, &LibvirtService::operationFinished,
+                     vmPage, &VmListPage::showOperationResult);
     QObject::connect(vmPage, &VmListPage::refreshRequested,
                      &libvirt, &LibvirtService::refresh);
 
