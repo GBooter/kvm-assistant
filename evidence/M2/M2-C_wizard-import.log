@@ -1,0 +1,37 @@
+# M2-C6~C12 创建向导与导入验证证据
+时间：2026-11-23
+
+## 交付
+- `src/base/osidentity.*`：libosinfo 识别 + 文件名启发式兜底（curated 7 项）
+- `src/base/xmlbuilder.*`：DomainSpec.extraIsoPath，第二光驱（sdb/sdc）
+- `src/base/wizardlogic.*`：ISO 对 qemu 的可读性判定（other-read + 父目录 other-execute）
+- `src/base/libvirtwriter.*`：`createDomain(CreatePlan)` 一次短连接完成建池/建卷/导入 ISO/define/start
+- `src/base/libvirtworker/service`：CreateDomain 命令、importProgress、domainCreated
+- `src/ui/wizard/createwizard.*`：4 步向导（名称/ISO 拖拽、OS、资源与存储、摘要与创建）
+- `src/ui/vmlistpage.*`：新建入口；`src/main.cpp` 组合根接线
+
+## 构建与测试
+cmake --build build -j4 → exit 0
+ctest **18/18** 全过。
+断言：上一轮 425 → **454**（xmlbuilder 70、wizardlogic 33、osidentity 12、libvirtwrite 39）；
+另加 createwizard 离屏构造/显示冒烟（进程级，无断言计数）。
+
+## 真实创建编排（仅 m2-test-*）
+- 在测试池创建 1 GiB qcow2 系统盘（卷 XML owner/group 64055、0660）。
+- `virStorageVolUpload` 导入 1 MiB 假 ISO，进度回调 20~80 区间被观测到。
+- 第二光驱挂第二个假 ISO。
+- XmlBuilder 生成 XML → `virDomainDefineXML` → `virDomainCreate` → 运行态确认。
+- 强制断电 → 删除域并删磁盘 → 测试池/目录清理。
+- 结束后 `virsh list` 仅剩 linux2022（关闭），无 m2-test-* 资产。
+
+## 关键环境处理
+- libosinfo 头文件未用 G_BEGIN_DECLS，且 Qt 的 signals 宏会破坏 glib 结构体字段；
+  解决：先包含 glib，再把 osinfo 头放进 `extern "C"`，且位于 Qt 头之前。
+- 卷权限通过 libvirt 卷 XML 的 `<permissions><owner>64055</owner>` 落地，不再用 0666。
+
+## 未覆盖与边界
+- 未做真实 deepin/Win11 系统安装；T-06/T-07 端到端仍归 D 批。
+- 向导仅离屏构造/显示冒烟，未逐个点击 4 步；拖拽事件未自动化验证。
+- T-08 自定义存储位置支持已编码（newPoolPath），但未做独立集成测试。
+- 导入进度 UI、清理入口未做视觉验证。
+- 回退点：`b9d6b3f`。

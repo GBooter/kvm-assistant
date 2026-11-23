@@ -180,3 +180,44 @@ target_link_libraries(kvm-assistant-test-libvirtwrite PRIVATE
 )
 add_test(NAME libvirtwrite COMMAND kvm-assistant-test-libvirtwrite)
 set_tests_properties(libvirtwrite PROPERTIES TIMEOUT 180)
+
+add_executable(kvm-assistant-test-osidentity
+    test_osidentity.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/osidentity.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/xmlbuilder.cpp
+)
+target_include_directories(kvm-assistant-test-osidentity PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-osidentity PRIVATE
+    Qt6::Core
+    PkgConfig::LIBOSINFO
+)
+add_test(NAME osidentity COMMAND kvm-assistant-test-osidentity)
+
+add_executable(kvm-assistant-test-createwizard
+    test_createwizard.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/wizard/createwizard.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirtservice.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirtworker.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirtreader.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirtwriter.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirttypes.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/xmlbuilder.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/osidentity.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/viewerlauncher.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/wizardlogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/vmstate.cpp
+)
+target_include_directories(kvm-assistant-test-createwizard PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-createwizard PRIVATE
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Widgets
+    Qt6::Xml
+    PkgConfig::LIBVIRT
+    PkgConfig::LIBOSINFO
+)
+add_test(NAME createwizard COMMAND kvm-assistant-test-createwizard)
+set_tests_properties(createwizard PROPERTIES
+    TIMEOUT 20
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+)

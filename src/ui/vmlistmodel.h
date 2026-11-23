@@ -6,6 +6,7 @@
 #include "base/libvirttypes.h"
 
 #include <QAbstractTableModel>
+#include <QStringList>
 
 class VmListModel : public QAbstractTableModel
 {
@@ -31,6 +32,7 @@ public:
                         int role = Qt::DisplayRole) const override;
 
     const libvirtdata::DomainInfo *domainAt(int row) const;
+    QStringList domainNames() const;
 
 public slots:
     void setSnapshot(const libvirtdata::Snapshot &snapshot);

@@ -186,6 +186,19 @@ void LibvirtWorker::executeWrite(const WriteRequest &request)
         ok = libvirtwrite::changeMedia(request.name, request.arg, &error);
         if (ok) finish(QStringLiteral("已更换安装介质"));
         break;
+    case WriteRequest::CreateDomain: {
+        const auto progress = [this](int percent, const QString &progressMessage) {
+            emit importProgress(percent, progressMessage);
+        };
+        const libvirtwrite::CreateResult created =
+            libvirtwrite::createDomain(request.plan, progress);
+        ok = created.ok;
+        message = created.ok
+            ? QStringLiteral("已创建：%1").arg(created.domainName)
+            : created.error;
+        emit domainCreated(created.ok, message, created.domainName);
+        break;
+    }
     case WriteRequest::BatchStart:
     case WriteRequest::BatchShutdown: {
         const bool start = request.type == WriteRequest::BatchStart;

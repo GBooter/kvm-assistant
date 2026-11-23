@@ -50,6 +50,7 @@ struct DomainSpec {
     qint64 diskSizeGiB = 30;           // 仅用于下限校验，不写入 XML
     DiskBus diskBus = DiskBus::Virtio;
     QString isoPath;                   // 可空；安装介质
+    QString extraIsoPath;              // 可空；第二光驱（Windows 的 virtio-win 驱动盘）
     QString network = QStringLiteral("default");
     NicModel nic = NicModel::Virtio;
     VideoModel video = VideoModel::Qxl;

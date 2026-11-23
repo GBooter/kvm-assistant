@@ -3,6 +3,7 @@
 #include "base/libvirtservice.h"
 #include "ui/vmlistmodel.h"
 #include "ui/vmlistpage.h"
+#include "ui/wizard/createwizard.h"
 
 #include <DApplication>
 
@@ -84,6 +85,12 @@ int main(int argc, char *argv[])
                      vmPage, &VmListPage::showOperationResult);
     QObject::connect(vmPage, &VmListPage::refreshRequested,
                      &libvirt, &LibvirtService::refresh);
+    QObject::connect(vmPage, &VmListPage::createRequested,
+                     [&libvirt, &vmModel, vmPage] {
+                         auto *wizard = new CreateWizard(&libvirt, vmModel.domainNames(), vmPage);
+                         wizard->setAttribute(Qt::WA_DeleteOnClose);
+                         wizard->show();
+                     });
 
     MainWindow window(vmPage);
     window.show();

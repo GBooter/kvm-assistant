@@ -5,9 +5,13 @@
 // 设计：读连接保持只读；每个写操作临时打开 qemu:///system RW 连接，执行后立即关闭。
 // 所有写操作只由 LibvirtWorker 在专属线程调用；UI 不直接触碰 libvirt。
 
+#include "base/xmlbuilder.h"
+
 #include <QString>
 #include <QStringList>
 #include <QVector>
+
+#include <functional>
 
 namespace libvirtwrite {
 
@@ -40,6 +44,31 @@ bool removeDomain(const QString &name, bool removeDisks, QString *error);
 
 bool sendKey(const QString &name, const QString &combo, QString *error);
 bool changeMedia(const QString &name, const QString &isoPath, QString *error);
+
+// ---- 创建向导编排（C6~C12）----
+struct CreatePlan {
+    xmlbuilder::DomainSpec spec;
+    QString poolName = QStringLiteral("default");
+    QString newPoolPath;        // 非空：先创建同名目录池
+    QString volumeName;         // 空 = <域名>.qcow2
+    qint64 diskSizeGiB = 30;
+    bool importIso = false;     // true：把 ISO 上传到池后再定义
+    bool start = true;
+};
+
+struct CreateResult {
+    bool ok = false;
+    QString error;
+    QString domainName;
+    QString volumePath;
+    QString importedIsoPath;
+};
+
+using ProgressCallback = std::function<void(int percent, const QString &message)>;
+
+// 一次短连接 RW 完成：建池（可选）→ 建系统盘 → 导入 ISO（可选）→ define → start。
+CreateResult createDomain(const CreatePlan &plan,
+                          const ProgressCallback &progress = ProgressCallback());
 
 } // namespace libvirtwrite
 

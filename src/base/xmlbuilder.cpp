@@ -111,6 +111,8 @@ BuildResult build(const DomainSpec &spec)
         result.errors << QStringLiteral("磁盘路径必须是绝对路径");
     if (!spec.isoPath.isEmpty() && !QDir::isAbsolutePath(spec.isoPath))
         result.errors << QStringLiteral("ISO 路径必须是绝对路径");
+    if (!spec.extraIsoPath.isEmpty() && !QDir::isAbsolutePath(spec.extraIsoPath))
+        result.errors << QStringLiteral("第二 ISO 路径必须是绝对路径");
     if (!spec.uuid.isEmpty() && !validUuid(spec.uuid))
         result.errors << QStringLiteral("UUID 格式不正确");
     if (!spec.mac.isEmpty() && !validMac(spec.mac))
@@ -265,6 +267,27 @@ BuildResult build(const DomainSpec &spec)
         w.writeStartElement(QStringLiteral("target"));
         w.writeAttribute(QStringLiteral("dev"), sataDisk ? QStringLiteral("sdb")
                                                          : QStringLiteral("sda"));
+        w.writeAttribute(QStringLiteral("bus"), QStringLiteral("sata"));
+        w.writeEndElement();
+        w.writeEmptyElement(QStringLiteral("readonly"));
+        w.writeEndElement();
+    }
+
+    // 第二光驱：Windows 可选 virtio-win 驱动盘（用户自备，不内置）
+    if (!spec.extraIsoPath.isEmpty()) {
+        w.writeStartElement(QStringLiteral("disk"));
+        w.writeAttribute(QStringLiteral("type"), QStringLiteral("file"));
+        w.writeAttribute(QStringLiteral("device"), QStringLiteral("cdrom"));
+        w.writeStartElement(QStringLiteral("driver"));
+        w.writeAttribute(QStringLiteral("name"), QStringLiteral("qemu"));
+        w.writeAttribute(QStringLiteral("type"), QStringLiteral("raw"));
+        w.writeEndElement();
+        w.writeStartElement(QStringLiteral("source"));
+        w.writeAttribute(QStringLiteral("file"), spec.extraIsoPath);
+        w.writeEndElement();
+        w.writeStartElement(QStringLiteral("target"));
+        w.writeAttribute(QStringLiteral("dev"), sataDisk ? QStringLiteral("sdc")
+                                                         : QStringLiteral("sdb"));
         w.writeAttribute(QStringLiteral("bus"), QStringLiteral("sata"));
         w.writeEndElement();
         w.writeEmptyElement(QStringLiteral("readonly"));

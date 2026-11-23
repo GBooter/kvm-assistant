@@ -224,7 +224,9 @@ bool setup(QString *error, QString *volumePath)
     if (!volume) {
         const char *volumeXml =
             "<volume><name>m2-test-root.qcow2</name><capacity unit='MiB'>256</capacity>"
-            "<target><format type='qcow2'/></target></volume>";
+            "<target><format type='qcow2'/></target>"
+            "<permissions><mode>0660</mode><owner>64055</owner><group>64055</group></permissions>"
+            "</volume>";
         volume = virStorageVolCreateXML(pool, volumeXml, 0);
     }
     if (!volume) {
@@ -236,11 +238,6 @@ bool setup(QString *error, QString *volumePath)
     char *path = virStorageVolGetPath(volume);
     *volumePath = QString::fromUtf8(path);
     free(path);
-    // 测试资产显式放宽权限：qemu 以 libvirt-qemu(64055) 运行，需要读写该卷。
-    QFile::setPermissions(*volumePath,
-                          QFileDevice::ReadOwner | QFileDevice::WriteOwner
-                              | QFileDevice::ReadGroup | QFileDevice::WriteGroup
-                              | QFileDevice::ReadOther | QFileDevice::WriteOther);
 
     const QString domainXml = QStringLiteral(
         "<domain type='kvm'>"
@@ -378,6 +375,39 @@ int main(int argc, char *argv[])
     check(lookup(conn, RENAMED) == nullptr, "domain removed");
     check(virStorageVolLookupByPath(conn, volumePath.toUtf8().constData()) == nullptr,
           "disk volume removed");
+
+    // C6~C12：创建编排（建卷 + 导入 ISO + 第二光驱 + define + 开机）
+    libvirtwrite::CreatePlan plan;
+    plan.poolName = QLatin1String(POOL);
+    plan.volumeName = QStringLiteral("m2-test-created.qcow2");
+    plan.diskSizeGiB = 1;
+    plan.spec = xmlbuilder::defaultsFor(xmlbuilder::OsFamily::Linux);
+    plan.spec.name = QStringLiteral("m2-test-created");
+    plan.spec.memoryMiB = 512;
+    plan.spec.vcpu = 1;
+    plan.spec.isoPath = mediaPath(1);
+    plan.spec.extraIsoPath = mediaPath(2);
+    plan.importIso = true;
+    plan.start = true;
+
+    bool sawProgress = false;
+    const libvirtwrite::CreateResult created = libvirtwrite::createDomain(
+        plan, [&sawProgress](int percent, const QString &) {
+            if (percent >= 20 && percent <= 80)
+                sawProgress = true;
+        });
+    check(created.ok, qPrintable(QStringLiteral("create domain: %1").arg(created.error)));
+    check(!created.volumePath.isEmpty(), "created disk volume path");
+    check(!created.importedIsoPath.isEmpty(), "imported iso volume path");
+    check(sawProgress, "import progress reported");
+    check(waitActive(conn, "m2-test-created", true, 15000), "created domain running");
+
+    QString cleanupError;
+    libvirtwrite::forceOffDomain(QStringLiteral("m2-test-created"), &cleanupError);
+    waitActive(conn, "m2-test-created", false, 10000);
+    check(libvirtwrite::removeDomain(QStringLiteral("m2-test-created"), true, &cleanupError),
+          "remove created domain");
+    check(lookup(conn, "m2-test-created") == nullptr, "created domain gone");
 
     virConnectClose(conn);
     cleanupAll();

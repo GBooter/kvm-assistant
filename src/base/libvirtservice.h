@@ -5,6 +5,7 @@
 // 列表轮询走只读长连接；写操作在 worker 内临时打开 RW 短连接，用完即关。
 
 #include "base/libvirttypes.h"
+#include "base/libvirtwriter.h"
 
 #include <QObject>
 #include <QStringList>
@@ -43,12 +44,15 @@ public slots:
     void changeMedia(const QString &name, const QString &isoPath);
     void startDomains(const QStringList &names);
     void shutdownDomains(const QStringList &names);
+    void createDomain(const libvirtwrite::CreatePlan &plan);
 
 signals:
     void snapshotReady(libvirtdata::Snapshot snapshot);
     void connectionChanged(bool connected, const QString &message);
     void domainStateChanged(const QString &name, int state);
     void operationFinished(bool ok, const QString &message);
+    void importProgress(int percent, const QString &message);
+    void domainCreated(bool ok, const QString &message, const QString &domainName);
 
 private:
     LibvirtWorker *m_worker = nullptr;

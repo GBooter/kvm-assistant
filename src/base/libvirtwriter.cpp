@@ -6,12 +6,15 @@
 #include <libvirt/libvirt.h>
 #include <libvirt/virterror.h>
 
+#include <QDir>
 #include <QDomDocument>
+#include <QFile>
 #include <QFileInfo>
 #include <QHash>
 #include <QTextStream>
 
 #include <cstdlib>
+#include <unistd.h>
 
 namespace libvirtwrite {
 
@@ -34,6 +37,34 @@ struct DomainGuard {
             virDomainFree(domain);
     }
 };
+
+struct PoolGuard {
+    virStoragePoolPtr pool = nullptr;
+    ~PoolGuard()
+    {
+        if (pool)
+            virStoragePoolFree(pool);
+    }
+};
+
+struct VolGuard {
+    virStorageVolPtr vol = nullptr;
+    ~VolGuard()
+    {
+        if (vol)
+            virStorageVolFree(vol);
+    }
+};
+
+QString escapeXml(const QString &value)
+{
+    QString escaped = value;
+    escaped.replace(QLatin1Char('&'), QStringLiteral("&amp;"));
+    escaped.replace(QLatin1Char('<'), QStringLiteral("&lt;"));
+    escaped.replace(QLatin1Char('>'), QStringLiteral("&gt;"));
+    escaped.replace(QLatin1Char('"'), QStringLiteral("&quot;"));
+    return escaped;
+}
 
 bool openRw(ConnectionGuard &guard, QString *error)
 {
@@ -88,6 +119,136 @@ QString domainXml(virDomainPtr domain, unsigned int flags)
     const QString result = QString::fromUtf8(xml);
     free(xml);
     return result;
+}
+
+virStoragePoolPtr ensurePool(virConnectPtr conn, const CreatePlan &plan, QString *error)
+{
+    const QByteArray name = plan.poolName.toUtf8();
+    virStoragePoolPtr pool = virStoragePoolLookupByName(conn, name.constData());
+    if (pool) {
+        if (virStoragePoolIsActive(pool) != 1 && virStoragePoolCreate(pool, 0) < 0) {
+            *error = libvirtdata::lastErrorText();
+            virStoragePoolFree(pool);
+            return nullptr;
+        }
+        virStoragePoolRefresh(pool, 0);
+        return pool;
+    }
+
+    if (plan.newPoolPath.isEmpty()) {
+        *error = QStringLiteral("存储池不存在：%1").arg(plan.poolName);
+        return nullptr;
+    }
+    if (!QDir::isAbsolutePath(plan.newPoolPath)) {
+        *error = QStringLiteral("存储位置必须是绝对路径");
+        return nullptr;
+    }
+
+    QDir().mkpath(plan.newPoolPath);
+    QFile::setPermissions(plan.newPoolPath,
+                          QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                              | QFileDevice::ExeOwner | QFileDevice::ReadGroup
+                              | QFileDevice::ExeGroup | QFileDevice::ReadOther
+                              | QFileDevice::ExeOther);
+
+    const QString xml = QStringLiteral(
+        "<pool type='dir'><name>%1</name><target><path>%2</path></target>"
+        "<permissions><mode>0755</mode><owner>%3</owner><group>%4</group></permissions></pool>")
+        .arg(escapeXml(plan.poolName), escapeXml(plan.newPoolPath))
+        .arg(getuid())
+        .arg(getgid());
+    pool = virStoragePoolDefineXML(conn, xml.toUtf8().constData(), 0);
+    if (!pool) {
+        *error = libvirtdata::lastErrorText();
+        return nullptr;
+    }
+    virStoragePoolBuild(pool, 0);   // 目录已存在时可能报错，继续 Create
+    if (virStoragePoolCreate(pool, 0) < 0) {
+        *error = libvirtdata::lastErrorText();
+        virStoragePoolFree(pool);
+        return nullptr;
+    }
+    virStoragePoolSetAutostart(pool, 0);
+    virStoragePoolRefresh(pool, 0);
+    return pool;
+}
+
+virStorageVolPtr createVolume(virStoragePoolPtr pool, const QString &name,
+                              qint64 capacity, const char *unit,
+                              const char *format, QString *error)
+{
+    virStorageVolPtr existing = virStorageVolLookupByName(pool, name.toUtf8().constData());
+    if (existing) {
+        virStorageVolFree(existing);
+        *error = QStringLiteral("卷已存在：%1").arg(name);
+        return nullptr;
+    }
+
+    const QString xml = QStringLiteral(
+        "<volume><name>%1</name><capacity unit='%2'>%3</capacity>"
+        "<target><format type='%4'/></target>"
+        "<permissions><mode>0660</mode><owner>64055</owner><group>64055</group></permissions>"
+        "</volume>")
+        .arg(escapeXml(name), QString::fromLatin1(unit))
+        .arg(capacity)
+        .arg(QString::fromLatin1(format));
+    virStorageVolPtr volume = virStorageVolCreateXML(pool, xml.toUtf8().constData(), 0);
+    if (!volume)
+        *error = libvirtdata::lastErrorText();
+    return volume;
+}
+
+bool uploadIso(virConnectPtr conn, virStorageVolPtr volume, const QString &path,
+               qint64 totalBytes, const ProgressCallback &progress, QString *error)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        *error = QStringLiteral("无法读取 ISO：%1").arg(path);
+        return false;
+    }
+    if (totalBytes <= 0) {
+        *error = QStringLiteral("ISO 文件为空：%1").arg(path);
+        return false;
+    }
+
+    virStreamPtr stream = virStreamNew(conn, 0);
+    if (!stream) {
+        *error = libvirtdata::lastErrorText();
+        return false;
+    }
+    if (virStorageVolUpload(volume, stream, 0, totalBytes, 0) < 0) {
+        *error = libvirtdata::lastErrorText();
+        virStreamFree(stream);
+        return false;
+    }
+
+    qint64 done = 0;
+    int lastPercent = -1;
+    while (!file.atEnd()) {
+        const QByteArray chunk = file.read(4 * 1024 * 1024);
+        if (chunk.isEmpty())
+            break;
+        if (virStreamSend(stream, chunk.constData(), size_t(chunk.size())) < 0) {
+            *error = libvirtdata::lastErrorText();
+            virStreamAbort(stream);
+            virStreamFree(stream);
+            return false;
+        }
+        done += chunk.size();
+        const int percent = 20 + int(60 * done / totalBytes);
+        if (percent != lastPercent) {
+            lastPercent = percent;
+            if (progress)
+                progress(qMin(percent, 80), QStringLiteral("正在导入安装镜像…"));
+        }
+    }
+    if (virStreamFinish(stream) < 0) {
+        *error = libvirtdata::lastErrorText();
+        virStreamFree(stream);
+        return false;
+    }
+    virStreamFree(stream);
+    return true;
 }
 
 } // namespace
@@ -437,7 +598,6 @@ bool changeMedia(const QString &name, const QString &isoPath, QString *error)
 {
     if (!QFileInfo(isoPath).isFile())
         return fail(error, QStringLiteral("ISO 文件不存在：%1").arg(isoPath));
-
     ConnectionGuard conn;
     if (!openRw(conn, error))
         return false;
@@ -486,6 +646,98 @@ bool changeMedia(const QString &name, const QString &isoPath, QString *error)
         return fail(error, QStringLiteral("换盘失败：%1").arg(libvirtdata::lastErrorText()));
     }
     return true;
+}
+
+CreateResult createDomain(const CreatePlan &plan, const ProgressCallback &progress)
+{
+    CreateResult result;
+    const auto report = [&progress](int percent, const QString &message) {
+        if (progress)
+            progress(percent, message);
+    };
+
+    ConnectionGuard conn;
+    if (!openRw(conn, &result.error))
+        return result;
+
+    report(5, QStringLiteral("正在准备存储位置…"));
+    PoolGuard pool{ensurePool(conn.conn, plan, &result.error)};
+    if (!pool.pool)
+        return result;
+
+    xmlbuilder::DomainSpec spec = plan.spec;
+    spec.diskSizeGiB = plan.diskSizeGiB;
+
+    if (spec.diskPath.isEmpty()) {
+        report(10, QStringLiteral("正在创建磁盘…"));
+        const QString volumeName = plan.volumeName.isEmpty()
+            ? spec.name + QStringLiteral(".qcow2")
+            : plan.volumeName;
+        VolGuard disk{createVolume(pool.pool, volumeName, plan.diskSizeGiB,
+                                   "GiB", "qcow2", &result.error)};
+        if (!disk.vol)
+            return result;
+        char *path = virStorageVolGetPath(disk.vol);
+        spec.diskPath = path ? QString::fromUtf8(path) : QString();
+        result.volumePath = spec.diskPath;
+        free(path);
+    } else {
+        result.volumePath = spec.diskPath;
+    }
+
+    if (plan.importIso) {
+        if (spec.isoPath.isEmpty()) {
+            result.error = QStringLiteral("需要导入 ISO，但未选择安装镜像");
+            return result;
+        }
+        const QFileInfo isoInfo(spec.isoPath);
+        if (!isoInfo.isFile() || isoInfo.size() <= 0) {
+            result.error = QStringLiteral("ISO 文件不存在或为空：%1").arg(spec.isoPath);
+            return result;
+        }
+        report(20, QStringLiteral("正在导入安装镜像…"));
+        const QString isoName = spec.name + QStringLiteral("-install.iso");
+        VolGuard iso{createVolume(pool.pool, isoName, isoInfo.size(), "bytes", "raw",
+                                  &result.error)};
+        if (!iso.vol)
+            return result;
+        if (!uploadIso(conn.conn, iso.vol, spec.isoPath, isoInfo.size(), progress,
+                       &result.error)) {
+            virStorageVolDelete(iso.vol, 0);
+            return result;
+        }
+        char *path = virStorageVolGetPath(iso.vol);
+        spec.isoPath = path ? QString::fromUtf8(path) : QString();
+        result.importedIsoPath = spec.isoPath;
+        free(path);
+    }
+
+    report(85, QStringLiteral("正在定义虚拟机…"));
+    const xmlbuilder::BuildResult built = xmlbuilder::build(spec);
+    if (!built.ok) {
+        result.error = built.errors.join(QStringLiteral("；"));
+        return result;
+    }
+
+    DomainGuard domain{virDomainDefineXML(conn.conn, built.xml.toUtf8().constData())};
+    if (!domain.domain) {
+        result.error = QStringLiteral("定义虚拟机失败：%1").arg(libvirtdata::lastErrorText());
+        return result;
+    }
+    result.domainName = spec.name;
+
+    if (plan.start) {
+        report(95, QStringLiteral("正在启动虚拟机…"));
+        if (virDomainCreate(domain.domain) < 0) {
+            result.error = QStringLiteral("虚拟机已定义但启动失败：%1")
+                               .arg(libvirtdata::lastErrorText());
+            return result;
+        }
+    }
+
+    report(100, QStringLiteral("创建完成"));
+    result.ok = true;
+    return result;
 }
 
 } // namespace libvirtwrite

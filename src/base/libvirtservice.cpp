@@ -33,6 +33,10 @@ LibvirtService::LibvirtService(QObject *parent)
             this, &LibvirtService::domainStateChanged, Qt::QueuedConnection);
     connect(m_worker, &LibvirtWorker::operationFinished,
             this, &LibvirtService::operationFinished, Qt::QueuedConnection);
+    connect(m_worker, &LibvirtWorker::importProgress,
+            this, &LibvirtService::importProgress, Qt::QueuedConnection);
+    connect(m_worker, &LibvirtWorker::domainCreated,
+            this, &LibvirtService::domainCreated, Qt::QueuedConnection);
 }
 
 LibvirtService::~LibvirtService()
@@ -146,5 +150,13 @@ void LibvirtService::shutdownDomains(const QStringList &names)
     LibvirtWorker::WriteRequest value;
     value.type = LibvirtWorker::WriteRequest::BatchShutdown;
     value.names = names;
+    m_worker->postWrite(value);
+}
+
+void LibvirtService::createDomain(const libvirtwrite::CreatePlan &plan)
+{
+    LibvirtWorker::WriteRequest value;
+    value.type = LibvirtWorker::WriteRequest::CreateDomain;
+    value.plan = plan;
     m_worker->postWrite(value);
 }

@@ -90,6 +90,14 @@ const libvirtdata::DomainInfo *VmListModel::domainAt(int row) const
     return &m_domains.at(row);
 }
 
+QStringList VmListModel::domainNames() const
+{
+    QStringList names;
+    for (const libvirtdata::DomainInfo &domain : m_domains)
+        names << domain.name;
+    return names;
+}
+
 void VmListModel::clear()
 {
     beginResetModel();

@@ -29,6 +29,7 @@ public slots:
 
 signals:
     void refreshRequested();
+    void createRequested();
 
 private slots:
     void updateActions();
@@ -46,6 +47,7 @@ private:
     QTableView *m_view = nullptr;
 
     QAction *m_startAction = nullptr;
+    QAction *m_createAction = nullptr;
     QAction *m_shutdownAction = nullptr;
     QAction *m_deleteAction = nullptr;
     QAction *m_forceOffAction = nullptr;

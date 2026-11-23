@@ -63,6 +63,7 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, QWidget *par
     };
 
     m_startAction = new QAction(tr("启动"), this);
+    m_createAction = new QAction(tr("新建"), this);
     m_shutdownAction = new QAction(tr("关机"), this);
     m_deleteAction = new QAction(tr("删除"), this);
 
@@ -99,6 +100,7 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, QWidget *par
     m_moreButton->setMenu(moreMenu);
     m_moreButton->setToolButtonStyle(Qt::ToolButtonTextOnly);
 
+    actions->addWidget(makeButton(m_createAction));
     actions->addWidget(makeButton(m_startAction));
     actions->addWidget(makeButton(m_shutdownAction));
     actions->addWidget(m_moreButton);
@@ -129,6 +131,7 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, QWidget *par
 
     // ---- 连接 ----
     connect(refresh, &QToolButton::clicked, this, &VmListPage::refreshRequested);
+    connect(m_createAction, &QAction::triggered, this, &VmListPage::createRequested);
     connect(m_startAction, &QAction::triggered, this, [this] {
         const QStringList names = selectedNames();
         if (!names.isEmpty())
@@ -322,6 +325,7 @@ void VmListPage::updateActions()
     }
 
     const bool one = info != nullptr;
+    m_createAction->setEnabled(enabled);
     m_startAction->setEnabled(enabled && anyStart);
     m_shutdownAction->setEnabled(enabled && anyShutdown);
     m_deleteAction->setEnabled(enabled && one && state == vmstate::PowerState::Shutoff);

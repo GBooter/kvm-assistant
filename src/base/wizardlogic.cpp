@@ -1,5 +1,8 @@
 #include "wizardlogic.h"
 
+#include <QDir>
+#include <QFileInfo>
+
 namespace wizardlogic {
 
 int recommendedVcpu(int hostCpus)
@@ -37,6 +40,32 @@ Limits limitsFor(xmlbuilder::OsFamily os, int hostCpus, qint64 hostMemMiB)
 bool hasEnoughSpace(qint64 diskGiB, qint64 freeGiB)
 {
     return diskGiB > 0 && freeGiB >= diskGiB;
+}
+
+bool pathAccessibleToOthers(const QString &path)
+{
+    const QFileInfo file(path);
+    if (!file.exists() || !file.isFile())
+        return false;
+    if (!(file.permissions() & QFileDevice::ReadOther))
+        return false;
+
+    QDir dir = file.absoluteDir();
+    while (true) {
+        const QFileInfo info(dir.absolutePath());
+        if (!(info.permissions() & QFileDevice::ExeOther))
+            return false;
+        if (dir.isRoot())
+            break;
+        if (!dir.cdUp())
+            break;
+    }
+    return true;
+}
+
+bool needsImportForQemu(const QString &isoPath)
+{
+    return !pathAccessibleToOthers(isoPath);
 }
 
 Validation validate(const xmlbuilder::DomainSpec &spec, int hostCpus,

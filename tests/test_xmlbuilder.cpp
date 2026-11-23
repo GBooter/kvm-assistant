@@ -252,6 +252,17 @@ static void testWindowsXml()
     const auto win10Els = elements(win10.xml);
     check(has(win10Els, QStringLiteral("loader")), "win10 UEFI loader");
     check(!has(win10Els, QStringLiteral("tpm")), "win10 has no TPM");
+
+    // C12：第二光驱（virtio-win 驱动 ISO）
+    DomainSpec extra = windowsSpec(OsFamily::Windows11);
+    extra.extraIsoPath = QStringLiteral("/tmp/virtio-win.iso");
+    const BuildResult extraResult = build(extra);
+    check(extraResult.ok, "win11 with second cdrom build ok");
+    const auto extraEls = elements(extraResult.xml);
+    check(hasAttrValue(extraEls, QStringLiteral("source"), QStringLiteral("file"),
+                       QStringLiteral("/tmp/virtio-win.iso")), "second cdrom source");
+    check(hasAttrValue(extraEls, QStringLiteral("target"), QStringLiteral("dev"), QStringLiteral("sdc")),
+          "second cdrom target sdc");
 }
 
 static void testEscapingAndOptionalIds()

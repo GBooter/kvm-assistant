@@ -28,6 +28,8 @@ set(PROJECT_SOURCES
     base/libvirtreader.h
     base/libvirtwriter.cpp
     base/libvirtwriter.h
+    base/osidentity.cpp
+    base/osidentity.h
     base/libvirtworker.cpp
     base/libvirtworker.h
     base/libvirtservice.cpp
@@ -36,6 +38,8 @@ set(PROJECT_SOURCES
     ui/vmlistmodel.h
     ui/vmlistpage.cpp
     ui/vmlistpage.h
+    ui/wizard/createwizard.cpp
+    ui/wizard/createwizard.h
     ui/mainwindow.cpp
     ui/mainwindow.h
 )

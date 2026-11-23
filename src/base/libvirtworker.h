@@ -8,6 +8,7 @@
 // 重连采用指数退避（1s → 30s 上限），命令通过管道唤醒。
 
 #include "base/libvirttypes.h"
+#include "base/libvirtwriter.h"
 
 #include <libvirt/libvirt.h>
 
@@ -46,6 +47,7 @@ public:
             ChangeMedia,
             BatchStart,
             BatchShutdown,
+            CreateDomain,
         };
 
         Type type = Start;
@@ -53,6 +55,7 @@ public:
         QString arg;        // 新名称/备注/按键/ISO 路径
         QStringList names;  // 批量操作
         bool flag = false;  // 删除时是否同时删磁盘
+        libvirtwrite::CreatePlan plan;
     };
 
     explicit LibvirtWorker(QObject *parent = nullptr);
@@ -68,6 +71,8 @@ signals:
     void connectionChanged(bool connected, QString message);
     void domainStateChanged(QString name, int state);
     void operationFinished(bool ok, QString message);
+    void importProgress(int percent, QString message);
+    void domainCreated(bool ok, QString message, QString domainName);
 
 protected:
     void run() override;

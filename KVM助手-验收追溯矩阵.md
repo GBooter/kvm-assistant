@@ -1,6 +1,6 @@
 # KVM助手 验收追溯矩阵
 
-- 版本：v1.11（v1.0 全量映射；v1.1 按 P0 基线复测更新 §4；v1.2 按用户决策调整 T-38 一期范围；v1.3 记录 M0 验证结果与证据命名口径；v1.4 记录 M1-① EnvDetector 单元层子项通过；v1.5 记录 M1-② PackageKitService 单元层子项通过；v1.6 记录 M1-③ helper 单元层+越权拒绝进程级子项通过；v1.7 记录 M1-④⑤⑥ 状态机/修复计划/F2 消费者检测单元层子项通过；v1.8 按源码与测试实测修正 §0 状态统计；v1.9 记录 M2-A 纯逻辑地基子项通过；v1.10 记录 M2-B 只读 libvirt 连接/枚举与 IP 展示层子项；v1.11 记录 M2-C1~C5 生命周期写操作真实集成子项）
+- 版本：v1.12（v1.0 全量映射；v1.1 按 P0 基线复测更新 §4；v1.2 按用户决策调整 T-38 一期范围；v1.3 记录 M0 验证结果与证据命名口径；v1.4 记录 M1-① EnvDetector 单元层子项通过；v1.5 记录 M1-② PackageKitService 单元层子项通过；v1.6 记录 M1-③ helper 单元层+越权拒绝进程级子项通过；v1.7 记录 M1-④⑤⑥ 状态机/修复计划/F2 消费者检测单元层子项通过；v1.8 按源码与测试实测修正 §0 状态统计；v1.9 记录 M2-A 纯逻辑地基子项通过；v1.10 记录 M2-B 只读 libvirt 连接/枚举与 IP 展示层子项；v1.11 记录 M2-C1~C5 生命周期写操作真实集成子项；v1.12 记录 M2-C6~C12 创建编排/导入/向导构造子项）
 - 日期：2026-11-23
 - 来源：《KVM助手-详细开发指导方案.md》v4.3 §6（T-01~T-38）、《KVM助手-开发流程.md》v1.1 §3.1（v4.3 仅 D-Bus 签名纠偏，验收项口径未变）
 - 用途：把每条验收项绑定到阶段门、任务、验证层次与证据路径；任务归档时必须填入实际证据路径
@@ -11,18 +11,18 @@
 
 **38 条验收项已全量映射到 P0~M4，无孤儿项。** 其中 T-32 按职责拆为 T-32a / T-32b 两个子项（分别归 M1 与 M4），T-36 / T-37 在 M2 主验、M3a 复验配置中心侧，T-38 单列 M3b 作为桥接风险闸门。
 
-**当前状态（2026-11-23 实测核对）**：无任何验收项端到端「通过」。39 行中 22 行有单元/进程/构建级子项证据（T-01、T-02、T-03、T-06、T-07、T-12、T-16、T-19、T-20、T-21、T-22、T-23、T-24、T-25、T-26、T-27、T-30、T-32a、T-33、T-34、T-35、T-36），其余 17 行尚无实现证据。
+**当前状态（2026-11-23 实测核对）**：无任何验收项端到端「通过」。39 行中 23 行有单元/进程/构建级子项证据（T-01、T-02、T-03、T-06、T-07、T-12、T-16、T-19、T-20、T-21、T-22、T-23、T-24、T-25、T-26、T-27、T-30、T-32a、T-33、T-34、T-35、T-36、T-37），其余 16 行尚无实现证据。
 
 | 门 | 未开始 | 有子项证据 | 合计 |
 |---|---|---|---|
 | M1 | 2（T-04、T-05） | 8 | 10 |
-| M2 | 2（T-08、T-37） | 11 | 13 |
+| M2 | 1（T-08） | 12 | 13 |
 | M3a | 9 | 1（T-30） | 10 |
 | M3b | 1 | 0 | 1 |
 | M4 | 3（T-17、T-18、T-32b） | 2（T-19、T-20） | 5 |
-| 合计 | 17 | 22 | 39 |
+| 合计 | 16 | 23 | 39 |
 
-> 统计口径：`未开始` = 该行无任何已归档证据；`有子项证据` = 仅子项（单元/进程/构建级）通过，原项端到端仍未开始，不得记为「通过」。当前 ctest 16/16、断言 425。
+> 统计口径：`未开始` = 该行无任何已归档证据；`有子项证据` = 仅子项（单元/进程/构建级）通过，原项端到端仍未开始，不得记为「通过」。当前 ctest 18/18、断言 454。
 
 ---
 
@@ -56,8 +56,8 @@ evidence/
 | T-03 | 一键修复（停服务/停网络/删组） | M1 | M1-⑤_repair | 集成 | `evidence/M1/T-03_*`；子项已验 `evidence/M1/M1-④⑤⑥_orchestrator_unit.log`、`evidence/M4/watchdog-and-statefile.log` | 子项通过（单元层：红卡→修复动作映射/绿卡跳过/顺序稳定，含 F1 不误判为加组，51 check）；真实停服务/停网络/删组未执行 |
 | T-04 | 卸载-保留磁盘 | M1 | M1-⑥_uninstall | 集成 | `evidence/M1/T-04_*` | 未开始 |
 | T-05 | 卸载-彻底删除，池目录与无关文件不受影响 | M1 | M1-⑥_uninstall | 故障 | `evidence/M1/T-05_*` | 未开始 |
-| T-06 | 向导创建 deepin 25（BIOS+virtio），含中文/空格 ISO 路径 | M2 | M2-①_libvirt、M2-④_wizard | 系统 | `evidence/M2/T-06_*`；子项已验 `evidence/M2/M2-A_pure-logic.log` | XML 生成侧子项通过（BIOS+virtio+qxl、中文/空格 ISO 路径、SPICE 全套设备；xmlbuilder 67 check）；真实创建未开始 |
-| T-07 | 向导创建 Win11（UEFI+TPM+SATA/e1000e），显卡定稿 | M2 | M2-④_wizard、M2-⑦_capability | 系统 | `evidence/M2/T-07_*`；子项已验 `evidence/M2/M2-A_pure-logic.log` | XML 生成侧子项通过（UEFI loader/nvram、TPM 2.0、SATA/e1000e、4G/2vCPU/64G 下限；默认 vga 可覆盖）；B17 显卡定稿与真实创建未开始 |
+| T-06 | 向导创建 deepin 25（BIOS+virtio），含中文/空格 ISO 路径 | M2 | M2-①_libvirt、M2-④_wizard | 系统 | `evidence/M2/T-06_*`；子项已验 `evidence/M2/M2-A_pure-logic.log`、`evidence/M2/M2-C_wizard-import.log` | XML 生成 + 创建编排子项通过（BIOS+virtio+qxl、中文/空格 ISO 路径、建卷+导入+define+start；xmlbuilder 70、集成 39 check）；向导交互与真实 deepin 安装未验 |
+| T-07 | 向导创建 Win11（UEFI+TPM+SATA/e1000e），显卡定稿 | M2 | M2-④_wizard、M2-⑦_capability | 系统 | `evidence/M2/T-07_*`；子项已验 `evidence/M2/M2-A_pure-logic.log`、`evidence/M2/M2-C_wizard-import.log` | XML 生成子项通过（UEFI loader/nvram、TPM 2.0、SATA/e1000e、第二光驱、4G/2vCPU/64G 下限）；B17 与真实 Win11 安装未验 |
 | T-08 | 自定义存储位置（home 新目录），DAC relabel | M2 | M2-④_wizard | 集成 | `evidence/M2/T-08_*` | 未开始 |
 | T-09 | 磁盘扩容在线成功 + 含快照禁用门控 | M3a | M3a-②_disk | 能力 | `evidence/M3a/T-09_*` | 未开始 |
 | T-10 | 磁盘迁移，快照随迁保留，旧卷可选删 | M3a | M3a-②_disk | 集成 | `evidence/M3a/T-10_*` | 未开始 |
@@ -87,8 +87,8 @@ evidence/
 | T-33 | RepairSystem 真实修复效果；不通过则 UI 已降级 | M1 | M1-⑤_repair | 故障 | `evidence/M1/T-33_*`；子项已验 `evidence/M1/M1-④⑤⑥_orchestrator_unit.log` | 降级分支子项通过（repairSystemText(false) → `dpkg --configure -a` 手动指引）；RepairSystem 真实修复效果未验 |
 | T-34 | /dev/kvm 节点缺失引导，不误导为「加组即可」 | M1 | M1-①_envdetector | 故障 | `evidence/M1/T-34_*`；子项已验 `evidence/M1/M1-①_envdetector_unit.log`、`evidence/M1/M1-①_F1-node-missing.log` | 判定层+真实分支通过（节点缺失→PassthroughOrNested、节点可写但未授权→AddGroups、两态可区分，36 check）；UI 展示未做 |
 | T-35 | 卸载消费者检测：有 virt-manager 时保留服务与组 | M1 | M1-⑥_uninstall | 故障 | `evidence/M1/T-35_*`；子项已验 `evidence/M1/M1-④⑤⑥_orchestrator_unit.log` | 决策逻辑子项通过（有消费者保留/无消费者禁用移除，F2）；端到端卸载未开始（测试 VM）|
-| T-36 | 一键添加磁盘全流程：只填容量→建卷挂载，空间不足拦截 | M2（M3a 复验配置中心侧） | M2-④_wizard、M3a-②_disk | 集成 | `evidence/M2/T-36_*`；子项已验 `evidence/M2/M2-A_pure-logic.log` | 容量式磁盘参数生成 + 空间预检/不足拦截判定子项通过（wizardlogic 26 check）；建卷与挂载未开始 |
-| T-37 | 拖拽 ISO + 静默导入，清理入口只删池卷不删原文件 | M2（M3a 复验 ISO 库侧） | M2-④_wizard、M3a-⑦_isolibrary | 系统 | `evidence/M2/T-37_*` | 未开始 |
+| T-36 | 一键添加磁盘全流程：只填容量→建卷挂载，空间不足拦截 | M2（M3a 复验配置中心侧） | M2-④_wizard、M3a-②_disk | 集成 | `evidence/M2/T-36_*`；子项已验 `evidence/M2/M2-A_pure-logic.log`、`evidence/M2/M2-C_wizard-import.log` | 容量式建卷并随域定义挂载子项通过（createDomain 集成；wizardlogic 33 check）；向导 UI 交互未验 |
+| T-37 | 拖拽 ISO + 静默导入，清理入口只删池卷不删原文件 | M2（M3a 复验 ISO 库侧） | M2-④_wizard、M3a-⑦_isolibrary | 系统 | `evidence/M2/T-37_*`；子项已验 `evidence/M2/M2-C_wizard-import.log` | 静默导入子项通过（virStorageVolUpload + 进度，集成 39 check）；拖拽 UI、清理入口与真实 ISO 未验 |
 | T-38 | **一期范围调整为：NAT 一键上网 + IP 直显**；桥接同网段与断网注入回滚随灰置决策移二期 | M3b | M3b-①_nat | 集成 | `evidence/M3b/T-38_*` | 未开始 |
 
 ---

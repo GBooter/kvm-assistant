@@ -1,6 +1,8 @@
 #include "base/wizardlogic.h"
 
 #include <QCoreApplication>
+#include <QFile>
+#include <QTemporaryDir>
 
 #include <cstdio>
 
@@ -112,11 +114,39 @@ static void testValidation()
           "space comparison");
 }
 
+static void testIsoAccessibility()
+{
+    QTemporaryDir dir;
+    check(dir.isValid(), "temp dir for iso accessibility");
+    const QString file = dir.filePath(QStringLiteral("install.iso"));
+    QFile iso(file);
+    check(iso.open(QIODevice::WriteOnly), "create fake iso");
+    iso.write("x");
+    iso.close();
+
+    // QTemporaryDir 默认 0700：qemu(64055) 无法穿越
+    check(needsImportForQemu(file), "0700 parent -> import needed");
+
+    check(QFile::setPermissions(dir.path(),
+                                QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                                    | QFileDevice::ExeOwner | QFileDevice::ReadGroup
+                                    | QFileDevice::ExeGroup | QFileDevice::ReadOther
+                                    | QFileDevice::ExeOther),
+          "chmod temp dir 0755");
+    check(!needsImportForQemu(file), "0755 parent + 0644 file -> no import");
+
+    QFile::setPermissions(file, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+    check(needsImportForQemu(file), "0600 file -> import needed");
+    check(needsImportForQemu(QStringLiteral("/nonexistent/xyz.iso")),
+          "missing file -> import needed");
+}
+
 int main(int argc, char *argv[])
 {
     QCoreApplication app(argc, argv);
     testRecommendations();
     testValidation();
+    testIsoAccessibility();
     std::printf("%s: wizardlogic %d checks, %d failures\n",
                 failures ? "FAIL" : "PASS", checks, failures);
     return failures ? 1 : 0;

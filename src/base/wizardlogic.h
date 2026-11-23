@@ -41,6 +41,10 @@ Validation validate(const xmlbuilder::DomainSpec &spec, int hostCpus,
 
 bool hasEnoughSpace(qint64 diskGiB, qint64 freeGiB);
 
+// qemu 以 libvirt-qemu 用户运行；文件需 other-read、各级父目录需 other-execute。
+bool pathAccessibleToOthers(const QString &path);
+bool needsImportForQemu(const QString &isoPath);
+
 } // namespace wizardlogic
 
 #endif // WIZARDLOGIC_H
