@@ -1,7 +1,7 @@
 # KVM助手 验收追溯矩阵
 
-- 版本：v1.7（v1.0 全量映射；v1.1 按 P0 基线复测更新 §4；v1.2 按用户决策调整 T-38 一期范围；v1.3 记录 M0 验证结果与证据命名口径；v1.4 记录 M1-① EnvDetector 单元层子项通过；v1.5 记录 M1-② PackageKitService 单元层子项通过；v1.6 记录 M1-③ helper 单元层+越权拒绝进程级子项通过；v1.7 记录 M1-④⑤⑥ 状态机/修复计划/F2 消费者检测单元层子项通过）
-- 日期：2026-11-22
+- 版本：v1.8（v1.0 全量映射；v1.1 按 P0 基线复测更新 §4；v1.2 按用户决策调整 T-38 一期范围；v1.3 记录 M0 验证结果与证据命名口径；v1.4 记录 M1-① EnvDetector 单元层子项通过；v1.5 记录 M1-② PackageKitService 单元层子项通过；v1.6 记录 M1-③ helper 单元层+越权拒绝进程级子项通过；v1.7 记录 M1-④⑤⑥ 状态机/修复计划/F2 消费者检测单元层子项通过；v1.8 按源码与测试实测修正 §0 状态统计，补记 T-03/T-32a/T-33/T-34 子项证据并同步 T-02 的 51 断言全量回归）
+- 日期：2026-11-23
 - 来源：《KVM助手-详细开发指导方案.md》v4.3 §6（T-01~T-38）、《KVM助手-开发流程.md》v1.1 §3.1（v4.3 仅 D-Bus 签名纠偏，验收项口径未变）
 - 用途：把每条验收项绑定到阶段门、任务、验证层次与证据路径；任务归档时必须填入实际证据路径
 
@@ -11,7 +11,18 @@
 
 **38 条验收项已全量映射到 P0~M4，无孤儿项。** 其中 T-32 按职责拆为 T-32a / T-32b 两个子项（分别归 M1 与 M4），T-36 / T-37 在 M2 主验、M3a 复验配置中心侧，T-38 单列 M3b 作为桥接风险闸门。
 
-**当前 38 项全部为「未开始」状态**——工程骨架已可编译（P0-4：CMake + DApplication 最小验证 + ctest 1/1），但尚无业务实现，任何 T-xx 都无实现证据。
+**当前状态（2026-11-23 实测核对）**：无任何验收项端到端「通过」。39 行中 11 行有单元/进程/构建级子项证据（T-01、T-02、T-03、T-16、T-19、T-20、T-30、T-32a、T-33、T-34、T-35），其余 28 行尚无实现证据。
+
+| 门 | 未开始 | 有子项证据 | 合计 |
+|---|---|---|---|
+| M1 | 2（T-04、T-05） | 8 | 10 |
+| M2 | 13 | 0 | 13 |
+| M3a | 9 | 1（T-30） | 10 |
+| M3b | 1 | 0 | 1 |
+| M4 | 3（T-17、T-18、T-32b） | 2（T-19、T-20） | 5 |
+| 合计 | 28 | 11 | 39 |
+
+> 统计口径：`未开始` = 该行无任何已归档证据；`有子项证据` = 仅子项（单元/进程/构建级）通过，原项端到端仍未开始，不得记为「通过」。当前 ctest 5/5、断言 191。
 
 ---
 
@@ -41,8 +52,8 @@ evidence/
 | ID | 验收项 | 门 | 关联任务 | 层次 | 证据路径（待填） | 状态 |
 |---|---|---|---|---|---|---|
 | T-01 | 干净环境一键安装，≤2 次授权，九卡全绿 | M1 | M1-①_envdetector、M1-④_orchestrator | 集成 | `evidence/M1/T-01_*`；单元层子项已验 `evidence/M1/M1-①_envdetector_unit.log` | 单元层通过（36 check/0 fail，含 F1 两态真实对照）；端到端九卡全绿未开始（依赖 M1-④/⑤）|
-| T-02 | 中途重启 / 注销断点续装幂等 | M1 | M1-④_orchestrator | 集成 | `evidence/M1/T-02_*`；子项已验 `evidence/M1/M1-④⑤⑥_orchestrator_unit.log` | 状态机转移+状态文件 schema 兼容子项通过（41 check）；真实重启/重登续装未开始 |
-| T-03 | 一键修复（停服务/停网络/删组） | M1 | M1-⑤_repair | 集成 | `evidence/M1/T-03_*` | 未开始 |
+| T-02 | 中途重启 / 注销断点续装幂等 | M1 | M1-④_orchestrator | 集成 | `evidence/M1/T-02_*`；子项已验 `evidence/M1/M1-④⑤⑥_orchestrator_unit.log`、`evidence/M4/watchdog-and-statefile.log` | 状态机转移+状态文件 schema 兼容/原子读写子项通过（orchestrator 51 check，含 QSaveFile 磁盘往返与截断丢弃）；真实重启/重登续装未开始 |
+| T-03 | 一键修复（停服务/停网络/删组） | M1 | M1-⑤_repair | 集成 | `evidence/M1/T-03_*`；子项已验 `evidence/M1/M1-④⑤⑥_orchestrator_unit.log`、`evidence/M4/watchdog-and-statefile.log` | 子项通过（单元层：红卡→修复动作映射/绿卡跳过/顺序稳定，含 F1 不误判为加组，51 check）；真实停服务/停网络/删组未执行 |
 | T-04 | 卸载-保留磁盘 | M1 | M1-⑥_uninstall | 集成 | `evidence/M1/T-04_*` | 未开始 |
 | T-05 | 卸载-彻底删除，池目录与无关文件不受影响 | M1 | M1-⑥_uninstall | 故障 | `evidence/M1/T-05_*` | 未开始 |
 | T-06 | 向导创建 deepin 25（BIOS+virtio），含中文/空格 ISO 路径 | M2 | M2-①_libvirt、M2-④_wizard | 系统 | `evidence/M2/T-06_*` | 未开始 |
@@ -71,10 +82,10 @@ evidence/
 | T-29 | 私有 ISO 导入池后可启动 | M3a（M2 主验） | M2-④_wizard、M3a-⑦_isolibrary | 集成 | `evidence/M3a/T-29_*` | 未开始 |
 | T-30 | VM 日志查看，helper 只读，越权路径拒绝 | M3a（M1 基础） | M1-③_helper、M3a-⑦_isolibrary | 故障 | `evidence/M3a/T-30_*`；子项已验 `evidence/M1/M1-③_helper_unit.log` | 单元层 56/0 + 越权拒绝进程级验证通过（bridge-ctl/未知操作/路径穿越均 exit=2 未 exec）；真实提权/日志展示端到端留 M4 测试 VM |
 | T-31 | 池引用删除阻止、错误中文映射、qtbase 翻译 | M3a（M4 复验翻译） | M3a-⑧_errorl10n | 单元 | `evidence/M3a/T-31_*` | 未开始 |
-| T-32a | 与 virt-manager 共存、RepairSystem 入口可用 | M1 | M1-⑤_repair、M1-⑥_uninstall | 集成 | `evidence/M1/T-32a_*` | 未开始 |
+| T-32a | 与 virt-manager 共存、RepairSystem 入口可用 | M1 | M1-⑤_repair、M1-⑥_uninstall | 集成 | `evidence/M1/T-32a_*`；子项已验 `evidence/M1/M1-④⑤⑥_orchestrator_unit.log`、`evidence/M1/M1-②_packagekitservice_unit.log` | RepairSystem 入口封装与降级文案子项通过（repairSystemText 两态断言 + RepairSystem 方法封装）；与 virt-manager 真实共存未验 |
 | T-32b | 应用升级状态文件兼容（schema 不匹配重建） | M4 | M4-③_errorstate | 故障 | `evidence/M4/T-32b_*` | 未开始 |
-| T-33 | RepairSystem 真实修复效果；不通过则 UI 已降级 | M1 | M1-⑤_repair | 故障 | `evidence/M1/T-33_*` | 未开始 |
-| T-34 | /dev/kvm 节点缺失引导，不误导为「加组即可」 | M1 | M1-①_envdetector | 故障 | `evidence/M1/T-34_*` | 未开始 |
+| T-33 | RepairSystem 真实修复效果；不通过则 UI 已降级 | M1 | M1-⑤_repair | 故障 | `evidence/M1/T-33_*`；子项已验 `evidence/M1/M1-④⑤⑥_orchestrator_unit.log` | 降级分支子项通过（repairSystemText(false) → `dpkg --configure -a` 手动指引）；RepairSystem 真实修复效果未验 |
+| T-34 | /dev/kvm 节点缺失引导，不误导为「加组即可」 | M1 | M1-①_envdetector | 故障 | `evidence/M1/T-34_*`；子项已验 `evidence/M1/M1-①_envdetector_unit.log`、`evidence/M1/M1-①_F1-node-missing.log` | 判定层+真实分支通过（节点缺失→PassthroughOrNested、节点可写但未授权→AddGroups、两态可区分，36 check）；UI 展示未做 |
 | T-35 | 卸载消费者检测：有 virt-manager 时保留服务与组 | M1 | M1-⑥_uninstall | 故障 | `evidence/M1/T-35_*`；子项已验 `evidence/M1/M1-④⑤⑥_orchestrator_unit.log` | 决策逻辑子项通过（有消费者保留/无消费者禁用移除，F2）；端到端卸载未开始（测试 VM）|
 | T-36 | 一键添加磁盘全流程：只填容量→建卷挂载，空间不足拦截 | M2（M3a 复验配置中心侧） | M2-④_wizard、M3a-②_disk | 集成 | `evidence/M2/T-36_*` | 未开始 |
 | T-37 | 拖拽 ISO + 静默导入，清理入口只删池卷不删原文件 | M2（M3a 复验 ISO 库侧） | M2-④_wizard、M3a-⑦_isolibrary | 系统 | `evidence/M2/T-37_*` | 未开始 |
