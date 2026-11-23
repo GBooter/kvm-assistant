@@ -10,7 +10,8 @@ class MainWindow : public DMainWindow
     Q_OBJECT
 
 public:
-    explicit MainWindow(QWidget *parent = nullptr);
+    // vmPage 为空时第二页保留占位，便于测试或降级运行。
+    explicit MainWindow(QWidget *vmPage = nullptr, QWidget *parent = nullptr);
 };
 
 #endif // KVM_ASSISTANT_MAINWINDOW_H

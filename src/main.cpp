@@ -1,5 +1,9 @@
 #include "ui/mainwindow.h"
 
+#include "base/libvirtservice.h"
+#include "ui/vmlistmodel.h"
+#include "ui/vmlistpage.h"
+
 #include <DApplication>
 
 #include <QCommandLineParser>
@@ -67,8 +71,23 @@ int main(int argc, char *argv[])
     if (!app.setSingleInstance(QStringLiteral(APP_ID)))
         return 0;
 
-    MainWindow window;
+    // 组合根：UI 不直接调用 libvirt，服务在工作线程内只读连接 qemu:///system。
+    LibvirtService libvirt;
+    VmListModel vmModel;
+    auto *vmPage = new VmListPage(&vmModel);
+
+    QObject::connect(&libvirt, &LibvirtService::snapshotReady,
+                     &vmModel, &VmListModel::setSnapshot);
+    QObject::connect(&libvirt, &LibvirtService::connectionChanged,
+                     vmPage, &VmListPage::setConnectionState);
+    QObject::connect(vmPage, &VmListPage::refreshRequested,
+                     &libvirt, &LibvirtService::refresh);
+
+    MainWindow window(vmPage);
     window.show();
 
-    return app.exec();
+    libvirt.start();
+    const int exitCode = app.exec();
+    libvirt.stop();
+    return exitCode;
 }

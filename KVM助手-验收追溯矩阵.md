@@ -1,6 +1,6 @@
 # KVM助手 验收追溯矩阵
 
-- 版本：v1.9（v1.0 全量映射；v1.1 按 P0 基线复测更新 §4；v1.2 按用户决策调整 T-38 一期范围；v1.3 记录 M0 验证结果与证据命名口径；v1.4 记录 M1-① EnvDetector 单元层子项通过；v1.5 记录 M1-② PackageKitService 单元层子项通过；v1.6 记录 M1-③ helper 单元层+越权拒绝进程级子项通过；v1.7 记录 M1-④⑤⑥ 状态机/修复计划/F2 消费者检测单元层子项通过；v1.8 按源码与测试实测修正 §0 状态统计；v1.9 记录 M2-A 纯逻辑地基子项通过：XmlBuilder/CapabilityTable/ViewerLauncher/向导校验/VM 状态映射）
+- 版本：v1.10（v1.0 全量映射；v1.1 按 P0 基线复测更新 §4；v1.2 按用户决策调整 T-38 一期范围；v1.3 记录 M0 验证结果与证据命名口径；v1.4 记录 M1-① EnvDetector 单元层子项通过；v1.5 记录 M1-② PackageKitService 单元层子项通过；v1.6 记录 M1-③ helper 单元层+越权拒绝进程级子项通过；v1.7 记录 M1-④⑤⑥ 状态机/修复计划/F2 消费者检测单元层子项通过；v1.8 按源码与测试实测修正 §0 状态统计；v1.9 记录 M2-A 纯逻辑地基子项通过；v1.10 记录 M2-B 只读 libvirt 连接/枚举与 IP 展示层子项）
 - 日期：2026-11-23
 - 来源：《KVM助手-详细开发指导方案.md》v4.3 §6（T-01~T-38）、《KVM助手-开发流程.md》v1.1 §3.1（v4.3 仅 D-Bus 签名纠偏，验收项口径未变）
 - 用途：把每条验收项绑定到阶段门、任务、验证层次与证据路径；任务归档时必须填入实际证据路径
@@ -11,18 +11,18 @@
 
 **38 条验收项已全量映射到 P0~M4，无孤儿项。** 其中 T-32 按职责拆为 T-32a / T-32b 两个子项（分别归 M1 与 M4），T-36 / T-37 在 M2 主验、M3a 复验配置中心侧，T-38 单列 M3b 作为桥接风险闸门。
 
-**当前状态（2026-11-23 实测核对）**：无任何验收项端到端「通过」。39 行中 16 行有单元/进程/构建级子项证据（T-01、T-02、T-03、T-06、T-07、T-12、T-16、T-19、T-20、T-27、T-30、T-32a、T-33、T-34、T-35、T-36），其余 23 行尚无实现证据。
+**当前状态（2026-11-23 实测核对）**：无任何验收项端到端「通过」。39 行中 17 行有单元/进程/构建级子项证据（T-01、T-02、T-03、T-06、T-07、T-12、T-16、T-19、T-20、T-26、T-27、T-30、T-32a、T-33、T-34、T-35、T-36），其余 22 行尚无实现证据。
 
 | 门 | 未开始 | 有子项证据 | 合计 |
 |---|---|---|---|
 | M1 | 2（T-04、T-05） | 8 | 10 |
-| M2 | 8（T-08、T-21~T-26、T-37） | 5（T-06、T-07、T-12、T-27、T-36） | 13 |
+| M2 | 7（T-08、T-21~T-25、T-37） | 6（T-06、T-07、T-12、T-26、T-27、T-36） | 13 |
 | M3a | 9 | 1（T-30） | 10 |
 | M3b | 1 | 0 | 1 |
 | M4 | 3（T-17、T-18、T-32b） | 2（T-19、T-20） | 5 |
-| 合计 | 23 | 16 | 39 |
+| 合计 | 22 | 17 | 39 |
 
-> 统计口径：`未开始` = 该行无任何已归档证据；`有子项证据` = 仅子项（单元/进程/构建级）通过，原项端到端仍未开始，不得记为「通过」。当前 ctest 10/10、断言 335。
+> 统计口径：`未开始` = 该行无任何已归档证据；`有子项证据` = 仅子项（单元/进程/构建级）通过，原项端到端仍未开始，不得记为「通过」。当前 ctest 14/14、断言 379。
 
 ---
 
@@ -69,14 +69,14 @@ evidence/
 | T-16 | apt 忙模拟，友好提示不抢锁 | M1 | M1-②_packagekit | 故障 | `evidence/M1/T-16_*`；单元层子项已验 `evidence/M1/M1-②_packagekitservice_unit.log` | 单元层通过（忙关键词识别+文案映射 29 check）；注入故障端到端未开始 |
 | T-17 | 亮×暗 × X11×Wayland 四组合无样式破损 | M4 | M4-①_i18n、M4-④_matrix | 系统 | `evidence/M4/T-17_*` | 未开始 |
 | T-18 | 高分屏/字体缩放不溢出不截断 | M4 | M4-④_matrix | 系统 | `evidence/M4/T-18_*` | 未开始 |
-| T-19 | 单实例/异常 XML/断线重连 | M4（M0 基础） | M0-②_single、M4-③_errorstate | 故障 | `evidence/M4/T-19_*`；单实例子项 M0 已验 `evidence/M0/M0_single-instance.log` | 单实例子项通过；异常 XML/断线重连未开始 |
+| T-19 | 单实例/异常 XML/断线重连 | M4（M0 基础） | M0-②_single、M4-③_errorstate | 故障 | `evidence/M4/T-19_*`；单实例子项 `evidence/M0/M0_single-instance.log`；只读连接子项 `evidence/M2/M2-B_readonly-libvirt.log` | 单实例+只读连接/域池网枚举子项通过（libvirtreader 9、libvirtservice 4）；异常 XML/断线重连未注入 |
 | T-20 | deb 干净安装，lintian 清洁，装完即用 | M4 | M4-⑤_package | 系统 | `evidence/M4/T-20_*`；构建+lintian 子项 M0 补验已验 `evidence/M0/deb/` | 构建/lintian 子项通过（0 E/0 I，2 W 留痕）；干净安装/装完即用未开始 |
 | T-21 | 重命名 BIOS/UEFI，nvram 同步性验证 | M2 | M2-③_lifecycle | 能力 | `evidence/M2/T-21_*` | 未开始 |
 | T-22 | 光驱弹出/插入运行中换盘 | M2 | M2-③_lifecycle | 集成 | `evidence/M2/T-22_*` | 未开始 |
 | T-23 | 发送按键 Ctrl+Alt+Del 送达 | M2 | M2-③_lifecycle | 集成 | `evidence/M2/T-23_*` | 未开始 |
 | T-24 | 保存状态/恢复/放弃保存 | M2 | M2-③_lifecycle | 集成 | `evidence/M2/T-24_*` | 未开始 |
 | T-25 | 强制重启、批量启停 | M2 | M2-③_lifecycle | 集成 | `evidence/M2/T-25_*` | 未开始 |
-| T-26 | IP 展示（NAT 租约 + agent 增强） | M2 | M2-②_vmlist | 集成 | `evidence/M2/T-26_*` | 未开始 |
+| T-26 | IP 展示（NAT 租约 + agent 增强） | M2 | M2-②_vmlist | 集成 | `evidence/M2/T-26_*`；子项已验 `evidence/M2/M2-B_readonly-libvirt.log` | IP 列展示与租约读取代码子项通过（vmlistmodel 13 check）；宿主当前无运行域，真实租约与 agent 增强未实测 |
 | T-27 | 声音/剪贴板/绝对指针模板设备在位 + guest vdagent | M2 | M2-⑤_xmltemplate | 集成 | `evidence/M2/T-27_*`；子项已验 `evidence/M2/M2-A_pure-logic.log` | 模板设备生成子项通过（acpi/apic、ich9+SPICE 音频、USB tablet、virtio-serial/spicevmc、qemu-ga、virtio-rng 均在位）；guest 侧 vdagent 实测未开始 |
 | T-28 | discard 空间回收，fstrim 后 qcow2 占用下降 | M3a | M3a-②_disk | 集成 | `evidence/M3a/T-28_*` | 未开始 |
 | T-29 | 私有 ISO 导入池后可启动 | M3a（M2 主验） | M2-④_wizard、M3a-⑦_isolibrary | 集成 | `evidence/M3a/T-29_*` | 未开始 |

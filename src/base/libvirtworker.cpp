@@ -1,0 +1,446 @@
+#include "libvirtworker.h"
+
+#include "base/libvirtreader.h"
+
+#include <libvirt/virterror.h>
+
+#include <QDateTime>
+#include <QVector>
+
+#include <cerrno>
+#include <climits>
+#include <fcntl.h>
+#include <poll.h>
+#include <unistd.h>
+
+namespace {
+
+constexpr char LIBVIRT_URI[] = "qemu:///system";
+constexpr int TICK_MS = 3000;
+constexpr int MAX_BACKOFF_SEC = 30;
+
+// 关闭 libvirt 默认 stderr 打印：可选调用（如无备注的元数据）会输出无害错误，
+// 错误仍可通过 virGetLastError 取到，不影响诊断。
+void quietLibvirtError(void *, virErrorPtr)
+{
+}
+
+} // namespace
+
+LibvirtWorker *LibvirtWorker::s_eventOwner = nullptr;
+
+LibvirtWorker::LibvirtWorker(QObject *parent)
+    : QThread(parent)
+{
+    if (::pipe(m_wakeFds) == 0) {
+        const int flags = ::fcntl(m_wakeFds[0], F_GETFL, 0);
+        ::fcntl(m_wakeFds[0], F_SETFL, flags | O_NONBLOCK);
+    }
+}
+
+LibvirtWorker::~LibvirtWorker()
+{
+    requestStop();
+    if (isRunning())
+        wait(5000);
+    for (int &fd : m_wakeFds) {
+        if (fd >= 0) {
+            ::close(fd);
+            fd = -1;
+        }
+    }
+}
+
+void LibvirtWorker::post(Command command)
+{
+    {
+        QMutexLocker locker(&m_mutex);
+        m_commands.enqueue(command);
+    }
+    wake();
+}
+
+void LibvirtWorker::requestStop()
+{
+    m_stop.store(true);
+    wake();
+}
+
+bool LibvirtWorker::isConnected() const
+{
+    return m_connected.load();
+}
+
+void LibvirtWorker::wake()
+{
+    if (m_wakeFds[1] >= 0) {
+        const char byte = 'w';
+        const ssize_t written = ::write(m_wakeFds[1], &byte, 1);
+        Q_UNUSED(written);
+    }
+}
+
+void LibvirtWorker::processCommands()
+{
+    QQueue<Command> commands;
+    {
+        QMutexLocker locker(&m_mutex);
+        commands.swap(m_commands);
+    }
+    while (!commands.isEmpty()) {
+        switch (commands.dequeue()) {
+        case Shutdown:
+            m_stop.store(true);
+            return;
+        case Refresh:
+            refreshNow();
+            break;
+        }
+    }
+}
+
+// ---- 自实现 libvirt 事件循环 ----
+
+void LibvirtWorker::registerEventImpl()
+{
+    s_eventOwner = this;
+    static bool registered = false;
+    if (!registered) {
+        virEventRegisterImpl(addHandleImpl, updateHandleImpl, removeHandleImpl,
+                             addTimeoutImpl, updateTimeoutImpl, removeTimeoutImpl);
+        registered = true;
+    }
+}
+
+int LibvirtWorker::addHandleImpl(int fd, int events, virEventHandleCallback cb,
+                                 void *opaque, virFreeCallback ff)
+{
+    if (!s_eventOwner)
+        return -1;
+    Handle handle;
+    handle.fd = fd;
+    handle.events = events;
+    handle.cb = cb;
+    handle.opaque = opaque;
+    handle.ff = ff;
+    const int id = s_eventOwner->m_nextHandle++;
+    s_eventOwner->m_handles.insert(id, handle);
+    s_eventOwner->wake();
+    return id;
+}
+
+void LibvirtWorker::updateHandleImpl(int watch, int events)
+{
+    if (!s_eventOwner)
+        return;
+    auto it = s_eventOwner->m_handles.find(watch);
+    if (it == s_eventOwner->m_handles.end())
+        return;
+    it->events = events;
+    s_eventOwner->wake();
+}
+
+int LibvirtWorker::removeHandleImpl(int watch)
+{
+    if (!s_eventOwner)
+        return -1;
+    auto it = s_eventOwner->m_handles.find(watch);
+    if (it == s_eventOwner->m_handles.end())
+        return -1;
+    const Handle handle = it.value();
+    s_eventOwner->m_handles.erase(it);
+    if (handle.ff)
+        handle.ff(handle.opaque);
+    s_eventOwner->wake();
+    return 0;
+}
+
+int LibvirtWorker::addTimeoutImpl(int interval, virEventTimeoutCallback cb,
+                                  void *opaque, virFreeCallback ff)
+{
+    if (!s_eventOwner)
+        return -1;
+    Timer timer;
+    timer.interval = interval;
+    timer.next = QDateTime::currentMSecsSinceEpoch() + qMax(0, interval);
+    timer.cb = cb;
+    timer.opaque = opaque;
+    timer.ff = ff;
+    const int id = s_eventOwner->m_nextTimer++;
+    s_eventOwner->m_timers.insert(id, timer);
+    s_eventOwner->wake();
+    return id;
+}
+
+void LibvirtWorker::updateTimeoutImpl(int timer, int interval)
+{
+    if (!s_eventOwner)
+        return;
+    auto it = s_eventOwner->m_timers.find(timer);
+    if (it == s_eventOwner->m_timers.end())
+        return;
+    it->interval = interval;
+    it->next = QDateTime::currentMSecsSinceEpoch() + qMax(0, interval);
+    s_eventOwner->wake();
+}
+
+int LibvirtWorker::removeTimeoutImpl(int timer)
+{
+    if (!s_eventOwner)
+        return -1;
+    auto it = s_eventOwner->m_timers.find(timer);
+    if (it == s_eventOwner->m_timers.end())
+        return -1;
+    const Timer value = it.value();
+    s_eventOwner->m_timers.erase(it);
+    if (value.ff)
+        value.ff(value.opaque);
+    s_eventOwner->wake();
+    return 0;
+}
+
+int LibvirtWorker::computeTimeoutMs() const
+{
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    qint64 nearest = -1;
+    for (const Timer &timer : m_timers) {
+        if (timer.interval < 0)
+            continue;
+        const qint64 delta = timer.next - now;
+        if (nearest < 0 || delta < nearest)
+            nearest = delta;
+    }
+    if (nearest < 0)
+        return -1;
+    return int(qBound<qint64>(qint64(0), nearest, qint64(INT_MAX)));
+}
+
+void LibvirtWorker::dispatchTimers()
+{
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    QVector<int> expired;
+    for (auto it = m_timers.cbegin(); it != m_timers.cend(); ++it) {
+        if (it->interval >= 0 && it->next <= now)
+            expired << it.key();
+    }
+
+    for (int id : expired) {
+        auto it = m_timers.find(id);
+        if (it == m_timers.end())
+            continue;
+        const Timer timer = it.value();
+        if (timer.interval > 0) {
+            it->next = now + timer.interval;
+        } else if (timer.interval == 0) {
+            it->next = now + 1;   // 避免 0 间隔忙等
+        } else {
+            m_timers.erase(it);
+        }
+        if (timer.cb)
+            timer.cb(id, timer.opaque);
+    }
+}
+
+void LibvirtWorker::runOnce()
+{
+    QVector<pollfd> fds;
+    QVector<int> watchIds;
+
+    // 0 号固定为命令唤醒管道
+    pollfd commandFd;
+    commandFd.fd = m_wakeFds[0];
+    commandFd.events = POLLIN;
+    commandFd.revents = 0;
+    fds << commandFd;
+    watchIds << -1;
+
+    for (auto it = m_handles.cbegin(); it != m_handles.cend(); ++it) {
+        pollfd pfd;
+        pfd.fd = it->fd;
+        pfd.events = 0;
+        if (it->events & VIR_EVENT_HANDLE_READABLE)
+            pfd.events |= POLLIN;
+        if (it->events & VIR_EVENT_HANDLE_WRITABLE)
+            pfd.events |= POLLOUT;
+        pfd.revents = 0;
+        fds << pfd;
+        watchIds << it.key();
+    }
+
+    const int timeout = computeTimeoutMs();
+    const int rc = ::poll(fds.data(), nfds_t(fds.size()), timeout);
+    if (rc < 0) {
+        if (errno == EINTR)
+            return;
+        QThread::msleep(20);
+        return;
+    }
+
+    if (fds.at(0).revents & POLLIN) {
+        char buffer[64];
+        while (::read(m_wakeFds[0], buffer, sizeof(buffer)) > 0) {
+            // 排空唤醒字节
+        }
+        processCommands();
+        if (m_stop.load())
+            return;
+    }
+
+    for (int i = 1; i < fds.size(); ++i) {
+        if (fds.at(i).revents == 0)
+            continue;
+        auto it = m_handles.find(watchIds.at(i));
+        if (it == m_handles.end())
+            continue;
+
+        int events = 0;
+        if (fds.at(i).revents & POLLIN)
+            events |= VIR_EVENT_HANDLE_READABLE;
+        if (fds.at(i).revents & POLLOUT)
+            events |= VIR_EVENT_HANDLE_WRITABLE;
+        if (fds.at(i).revents & POLLERR)
+            events |= VIR_EVENT_HANDLE_ERROR;
+        if (fds.at(i).revents & POLLHUP)
+            events |= VIR_EVENT_HANDLE_HANGUP;
+
+        const Handle handle = it.value();
+        if (handle.cb)
+            handle.cb(watchIds.at(i), handle.fd, events, handle.opaque);
+    }
+
+    dispatchTimers();
+}
+
+void LibvirtWorker::run()
+{
+    virSetErrorFunc(nullptr, quietLibvirtError);
+    registerEventImpl();
+    virInitialize();
+
+    const int tickHandle = addTimeoutImpl(TICK_MS, tickCallback, this, nullptr);
+    openConnection();
+
+    while (!m_stop.load())
+        runOnce();
+
+    m_stopping = true;
+    if (tickHandle >= 0)
+        removeTimeoutImpl(tickHandle);
+    closeConnection(true);
+
+    // libvirt 在 close 时已移除自己的 handle；清掉残留防御。
+    m_handles.clear();
+    m_timers.clear();
+    s_eventOwner = nullptr;
+}
+
+void LibvirtWorker::openConnection()
+{
+    if (m_stopping || m_stop.load())
+        return;
+
+    virResetLastError();
+    virConnectPtr conn = virConnectOpenReadOnly(LIBVIRT_URI);
+    if (!conn) {
+        const virErrorPtr err = virGetLastError();
+        const QString detail = (err && err->message) ? QString::fromUtf8(err->message) : QString();
+        const auto problem = libvirtdata::classifyOpenError(detail);
+        emit connectionChanged(false, libvirtdata::connectionMessage(problem, detail));
+
+        m_connected.store(false);
+        m_nextRetryMs = QDateTime::currentMSecsSinceEpoch() + qint64(m_backoffSec) * 1000;
+        m_backoffSec = qMin(m_backoffSec * 2, MAX_BACKOFF_SEC);
+        return;
+    }
+
+    m_conn = conn;
+    virConnectRegisterCloseCallback(conn, closeCallback, this, nullptr);
+    virConnectSetKeepAlive(conn, 30, 3);
+    virConnectDomainEventRegisterAny(conn, nullptr, VIR_DOMAIN_EVENT_ID_LIFECYCLE,
+                                     VIR_DOMAIN_EVENT_CALLBACK(lifecycleCallback), this, nullptr);
+    virResetLastError();
+
+    m_connected.store(true);
+    m_backoffSec = 1;
+    emit connectionChanged(true, QString());
+    refreshNow();
+}
+
+void LibvirtWorker::refreshNow()
+{
+    if (!m_conn || m_stopping)
+        return;
+
+    QString error;
+    const libvirtdata::Snapshot snapshot = libvirtdata::readSnapshot(m_conn, &error);
+    if (!error.isEmpty()) {
+        emit connectionChanged(false, error);
+        return;
+    }
+    emit snapshotReady(snapshot);
+}
+
+void LibvirtWorker::closeConnection(bool intentional)
+{
+    if (!m_conn)
+        return;
+    virConnectPtr conn = m_conn;
+    m_conn = nullptr;
+    m_connected.store(false);
+    if (intentional)
+        m_stopping = true;
+    virConnectClose(conn);
+}
+
+void LibvirtWorker::tickCallback(int, void *opaque)
+{
+    auto *self = static_cast<LibvirtWorker *>(opaque);
+    if (self->m_stopping || self->m_stop.load())
+        return;
+
+    self->processCommands();
+
+    if (!self->m_conn) {
+        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        if (now >= self->m_nextRetryMs)
+            self->openConnection();
+    } else {
+        self->refreshNow();
+    }
+}
+
+void LibvirtWorker::closeCallback(virConnectPtr, int, void *opaque)
+{
+    auto *self = static_cast<LibvirtWorker *>(opaque);
+    if (self->m_stopping)
+        return;
+
+    // 连接已由 libvirt 关闭，不能再 virConnectClose。
+    self->m_conn = nullptr;
+    self->m_connected.store(false);
+    self->m_nextRetryMs = QDateTime::currentMSecsSinceEpoch() + qint64(self->m_backoffSec) * 1000;
+    self->m_backoffSec = qMin(self->m_backoffSec * 2, MAX_BACKOFF_SEC);
+    emit self->connectionChanged(false, QStringLiteral("libvirt 连接已断开，正在重连"));
+}
+
+void LibvirtWorker::lifecycleCallback(virConnectPtr, virDomainPtr domain,
+                                      int, int, void *opaque)
+{
+    auto *self = static_cast<LibvirtWorker *>(opaque);
+    if (!domain)
+        return;
+
+    virDomainInfo info;
+    if (virDomainGetInfo(domain, &info) < 0) {
+        virResetLastError();
+        return;
+    }
+    const char *name = virDomainGetName(domain);
+    if (!name)
+        return;
+
+    emit self->domainStateChanged(QString::fromUtf8(name),
+                                  int(libvirtdata::stateFromLibvirt(info.state)));
+    // 下一轮事件循环立即刷新列表。
+    self->post(Refresh);
+}

@@ -100,3 +100,49 @@ add_executable(kvm-assistant-test-vmstate
 target_include_directories(kvm-assistant-test-vmstate PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(kvm-assistant-test-vmstate PRIVATE Qt6::Core)
 add_test(NAME vmstate COMMAND kvm-assistant-test-vmstate)
+
+add_executable(kvm-assistant-test-libvirtmapping
+    test_libvirtmapping.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirttypes.cpp
+)
+target_include_directories(kvm-assistant-test-libvirtmapping PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-libvirtmapping PRIVATE Qt6::Core)
+add_test(NAME libvirtmapping COMMAND kvm-assistant-test-libvirtmapping)
+
+add_executable(kvm-assistant-test-libvirtreader
+    test_libvirtreader.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirtreader.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirttypes.cpp
+)
+target_include_directories(kvm-assistant-test-libvirtreader PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-libvirtreader PRIVATE
+    Qt6::Core
+    PkgConfig::LIBVIRT
+)
+add_test(NAME libvirtreader COMMAND kvm-assistant-test-libvirtreader)
+set_tests_properties(libvirtreader PROPERTIES TIMEOUT 30)
+
+add_executable(kvm-assistant-test-vmlistmodel
+    test_vmlistmodel.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/vmlistmodel.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirttypes.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/vmstate.cpp
+)
+target_include_directories(kvm-assistant-test-vmlistmodel PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-vmlistmodel PRIVATE Qt6::Core)
+add_test(NAME vmlistmodel COMMAND kvm-assistant-test-vmlistmodel)
+
+add_executable(kvm-assistant-test-libvirtservice
+    test_libvirtservice.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirtservice.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirtworker.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirtreader.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirttypes.cpp
+)
+target_include_directories(kvm-assistant-test-libvirtservice PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-libvirtservice PRIVATE
+    Qt6::Core
+    PkgConfig::LIBVIRT
+)
+add_test(NAME libvirtservice COMMAND kvm-assistant-test-libvirtservice)
+set_tests_properties(libvirtservice PROPERTIES TIMEOUT 30)

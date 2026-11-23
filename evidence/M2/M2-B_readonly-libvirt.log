@@ -1,0 +1,40 @@
+# M2-B 只读 libvirt 验证证据
+时间：2026-11-23
+
+## 交付
+- `src/base/libvirttypes.*`：域状态映射 + 连接错误分类（18 checks）
+- `src/base/libvirtreader.*`：域/池/网只读枚举 + NAT 租约 IP（9 条真实集成断言）
+- `src/base/libvirtworker.*`：专属 QThread + 自实现 virEvent poll 循环 + 生命周期事件 + 指数退避重连
+- `src/base/libvirtservice.*`：主线程门面，只读连接 qemu:///system（4 条集成断言）
+- `src/ui/vmlistmodel.*`：列表模型、状态排序、IP/内存/CPU 展示（13 checks）
+- `src/ui/vmlistpage.*`：列表页替换占位，主窗口与组合根接线
+
+## 关键环境发现
+- **libvirt 默认事件循环不可用**：QCoreApplication 存在时，`virEventRegisterDefaultImpl` +
+  `virEventRunDefaultImpl` 在非主线程会卡在内部锁。
+  实测：主线程正常；无 Qt 的 std::thread 正常；QCoreApplication + std::thread 卡死。
+  处理：改用 `virEventRegisterImpl` 自实现 poll/timer/唤醒管道，QThread 保留。
+- 详细对照实验在 /tmp（qthread/libvirt_event smoke），不入库。
+
+## 构建与测试
+cmake --build build -j4 → exit 0（主程序 + helper + 14 个测试目标）
+ctest 14/14，全部通过。
+
+断言明细：
+appconfig 17 / envdetector 36 / packagekitservice 34 / helper 56 / orchestrator 51
+xmlbuilder 67 / capabilitytable 14 / viewerlauncher 15 / wizardlogic 26 / vmstate 19
+libvirtmapping 18 / libvirtreader 9 / vmlistmodel 13 / libvirtservice 4
+总计 379（上一轮 335，本轮 +44）。
+
+## 集成环境结果
+- `virConnectOpenReadOnly("qemu:///system")` 成功，域/池/网均能只读枚举。
+- 宿主 `linux2022` 当前为 **关闭** 状态：真实 NAT 租约 IP 无运行域可验；IP 列展示逻辑由模型单测覆盖。
+- 无任何 define/start/destroy/删除操作；未触碰生产域与既有池卷。
+- 离屏启动 `QT_QPA_PLATFORM=offscreen timeout 4 ./build/src/kvm-assistant`：运行 4 秒无崩溃（rc=124 为超时终止）。
+
+## 未覆盖与边界
+- 断线重连仅有代码路径，未做故障注入（T-19 重连子项不记通过）。
+- guest agent IP 增强未实测；当前只用 NAT 租约。
+- 列表页只做离屏冒烟，未做亮暗/X11/Wayland 视觉矩阵（M4）。
+- 设计偏差：§4.2 的「libvirt 默认事件循环」改为自实现事件循环，需后续设计变更微循环同步。
+- 只读连接是 B 批的授权边界；C 批写操作需另开读写连接并单独授权。

@@ -22,6 +22,18 @@ set(PROJECT_SOURCES
     base/wizardlogic.h
     base/vmstate.cpp
     base/vmstate.h
+    base/libvirttypes.cpp
+    base/libvirttypes.h
+    base/libvirtreader.cpp
+    base/libvirtreader.h
+    base/libvirtworker.cpp
+    base/libvirtworker.h
+    base/libvirtservice.cpp
+    base/libvirtservice.h
+    ui/vmlistmodel.cpp
+    ui/vmlistmodel.h
+    ui/vmlistpage.cpp
+    ui/vmlistpage.h
     ui/mainwindow.cpp
     ui/mainwindow.h
 )
