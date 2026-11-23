@@ -6,8 +6,10 @@
 
 #include "base/vmstate.h"
 
+#include <QDateTime>
 #include <QMetaType>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 
 namespace libvirtdata {
@@ -44,6 +46,63 @@ struct Snapshot {
     QVector<NetworkInfo> networks;
 };
 
+// ---- M3a 配置中心只读模型 ----
+
+struct DiskInfo {
+    QString target;       // vda / sda
+    QString bus;          // virtio / sata / scsi
+    QString device;       // disk / cdrom
+    QString format;       // qcow2 / raw
+    QString path;
+    qint64 capacityGiB = 0;
+    qint64 allocationGiB = 0;
+};
+
+struct DomainDetail {
+    QString name;
+    QString uuid;
+    vmstate::PowerState state = vmstate::PowerState::Unknown;
+    int vcpu = 0;
+    int memoryMiB = 0;
+    bool uefi = false;
+    bool hasRawDisk = false;
+    bool hasHostdev = false;
+    bool autostart = false;
+    bool hasManagedSave = false;
+    int snapshotCount = 0;
+    QString note;
+    QVector<DiskInfo> disks;
+    QStringList bootOrder;
+};
+
+struct SnapshotInfo {
+    QString name;
+    QString description;
+    QDateTime createdAt;
+    bool current = false;
+    bool includesMemory = false;
+    QString parent;
+};
+
+struct PoolVolumeInfo {
+    QString name;
+    QString path;
+    QString format;
+    qint64 capacityGiB = 0;
+    qint64 allocationGiB = 0;
+    QStringList usedBy;   // 引用该卷的域名
+};
+
+struct PoolDetail {
+    QString name;
+    QString path;
+    bool active = false;
+    bool autostart = false;
+    qint64 capacityGiB = 0;
+    qint64 availableGiB = 0;
+    QVector<PoolVolumeInfo> volumes;
+};
+
 // virDomainState：0 NOSTATE / 1 RUNNING / 2 BLOCKED / 3 PAUSED / 4 SHUTDOWN
 // / 5 SHUTOFF / 6 CRASHED / 7 PMSUSPENDED。
 vmstate::PowerState stateFromLibvirt(int state);
@@ -62,5 +121,8 @@ QString connectionMessage(ConnectionProblem problem, const QString &detail);
 } // namespace libvirtdata
 
 Q_DECLARE_METATYPE(libvirtdata::Snapshot)
+Q_DECLARE_METATYPE(libvirtdata::DomainDetail)
+Q_DECLARE_METATYPE(libvirtdata::SnapshotInfo)
+Q_DECLARE_METATYPE(libvirtdata::PoolDetail)
 
 #endif // LIBVIRTTYPES_H

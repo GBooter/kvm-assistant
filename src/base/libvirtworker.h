@@ -48,14 +48,32 @@ public:
             BatchStart,
             BatchShutdown,
             CreateDomain,
+            SnapshotCreate,
+            SnapshotRevert,
+            SnapshotDelete,
+            PoolCreate,
+            PoolDelete,
         };
 
         Type type = Start;
         QString name;
-        QString arg;        // 新名称/备注/按键/ISO 路径
+        QString arg;        // 新名称/备注/按键/ISO 路径/快照名/池路径
+        QString description;
         QStringList names;  // 批量操作
-        bool flag = false;  // 删除时是否同时删磁盘
+        bool flag = false;  // 删除时是否同时删磁盘/删卷/删子快照
+        bool includeMemory = false;
         libvirtwrite::CreatePlan plan;
+    };
+
+    // M3a 只读请求：详情/快照/池卷，均在专属线程用只读长连接执行。
+    struct ReadRequest {
+        enum Type {
+            Detail,
+            Snapshots,
+            Pools,
+        };
+        Type type = Detail;
+        QString name;
     };
 
     explicit LibvirtWorker(QObject *parent = nullptr);
@@ -63,6 +81,7 @@ public:
 
     void post(Command command);
     void postWrite(const WriteRequest &request);
+    void postRead(const ReadRequest &request);
     void requestStop();
     bool isConnected() const;
 
@@ -73,6 +92,10 @@ signals:
     void operationFinished(bool ok, QString message);
     void importProgress(int percent, QString message);
     void domainCreated(bool ok, QString message, QString domainName);
+    void domainDetailReady(QString name, libvirtdata::DomainDetail detail);
+    void snapshotsReady(QString name, QVector<libvirtdata::SnapshotInfo> snapshots);
+    void poolsReady(QVector<libvirtdata::PoolDetail> pools);
+    void readFailed(QString target, QString message);
 
 protected:
     void run() override;
@@ -100,6 +123,7 @@ private:
     void closeConnection(bool intentional);
     void processCommands();
     void executeWrite(const WriteRequest &request);
+    void executeRead(const ReadRequest &request);
     void runOnce();
     int computeTimeoutMs() const;
     void dispatchTimers();
@@ -125,6 +149,7 @@ private:
     mutable QMutex m_mutex;
     QQueue<Command> m_commands;
     QQueue<WriteRequest> m_writes;
+    QQueue<ReadRequest> m_reads;
     int m_wakeFds[2] = {-1, -1};
 
     std::atomic<bool> m_stop{false};

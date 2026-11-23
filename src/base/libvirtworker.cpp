@@ -70,6 +70,15 @@ void LibvirtWorker::postWrite(const WriteRequest &request)
     wake();
 }
 
+void LibvirtWorker::postRead(const ReadRequest &request)
+{
+    {
+        QMutexLocker locker(&m_mutex);
+        m_reads.enqueue(request);
+    }
+    wake();
+}
+
 void LibvirtWorker::requestStop()
 {
     m_stop.store(true);
@@ -115,6 +124,52 @@ void LibvirtWorker::processCommands()
     }
     while (!writes.isEmpty() && !m_stop.load())
         executeWrite(writes.dequeue());
+
+    QQueue<ReadRequest> reads;
+    {
+        QMutexLocker locker(&m_mutex);
+        reads.swap(m_reads);
+    }
+    while (!reads.isEmpty() && !m_stop.load())
+        executeRead(reads.dequeue());
+}
+
+void LibvirtWorker::executeRead(const ReadRequest &request)
+{
+    if (!m_conn || m_stopping) {
+        emit readFailed(request.name, QStringLiteral("libvirt 连接不可用"));
+        return;
+    }
+
+    QString error;
+    switch (request.type) {
+    case ReadRequest::Detail: {
+        const libvirtdata::DomainDetail detail =
+            libvirtdata::readDomainDetail(m_conn, request.name, &error);
+        if (error.isEmpty())
+            emit domainDetailReady(request.name, detail);
+        else
+            emit readFailed(request.name, error);
+        break;
+    }
+    case ReadRequest::Snapshots: {
+        const QVector<libvirtdata::SnapshotInfo> snapshots =
+            libvirtdata::readSnapshots(m_conn, request.name, &error);
+        if (error.isEmpty())
+            emit snapshotsReady(request.name, snapshots);
+        else
+            emit readFailed(request.name, error);
+        break;
+    }
+    case ReadRequest::Pools: {
+        const QVector<libvirtdata::PoolDetail> pools = libvirtdata::readPools(m_conn, &error);
+        if (error.isEmpty())
+            emit poolsReady(pools);
+        else
+            emit readFailed(QStringLiteral("存储池"), error);
+        break;
+    }
+    }
 }
 
 void LibvirtWorker::executeWrite(const WriteRequest &request)
@@ -185,6 +240,32 @@ void LibvirtWorker::executeWrite(const WriteRequest &request)
     case WriteRequest::ChangeMedia:
         ok = libvirtwrite::changeMedia(request.name, request.arg, &error);
         if (ok) finish(QStringLiteral("已更换安装介质"));
+        break;
+    case WriteRequest::SnapshotCreate:
+        ok = libvirtwrite::createSnapshot(request.name, request.arg, request.description,
+                                          request.includeMemory, &error);
+        if (ok)
+            message = QStringLiteral("已创建快照：%1").arg(request.arg);
+        break;
+    case WriteRequest::SnapshotRevert:
+        ok = libvirtwrite::revertSnapshot(request.name, request.arg, &error);
+        if (ok)
+            message = QStringLiteral("已回滚到快照：%1").arg(request.arg);
+        break;
+    case WriteRequest::SnapshotDelete:
+        ok = libvirtwrite::deleteSnapshot(request.name, request.arg, request.flag, &error);
+        if (ok)
+            message = QStringLiteral("已删除快照：%1").arg(request.arg);
+        break;
+    case WriteRequest::PoolCreate:
+        ok = libvirtwrite::defineDirectoryPool(request.name, request.arg, &error);
+        if (ok)
+            finish(QStringLiteral("已创建存储池"));
+        break;
+    case WriteRequest::PoolDelete:
+        ok = libvirtwrite::deletePool(request.name, request.flag, &error);
+        if (ok)
+            finish(QStringLiteral("已删除存储池"));
         break;
     case WriteRequest::CreateDomain: {
         const auto progress = [this](int percent, const QString &progressMessage) {

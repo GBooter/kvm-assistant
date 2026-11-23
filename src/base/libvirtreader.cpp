@@ -4,6 +4,9 @@
 
 #include <QXmlStreamReader>
 
+#include <QDateTime>
+#include <QHash>
+
 #include <cstdlib>
 
 namespace libvirtdata {
@@ -201,6 +204,158 @@ QVector<NetworkInfo> listNetworks(virConnectPtr conn, QString *error)
     return result;
 }
 
+qint64 bytesToGiB(unsigned long long bytes)
+{
+    constexpr qint64 GiB = 1024LL * 1024 * 1024;
+    if (bytes == 0)
+        return 0;
+    return qint64((bytes + GiB - 1) / GiB);
+}
+
+QString volumeFormatFromXml(const QString &xml)
+{
+    QXmlStreamReader reader(xml);
+    while (!reader.atEnd()) {
+        if (reader.readNext() != QXmlStreamReader::StartElement)
+            continue;
+        if (reader.name() == QLatin1String("format"))
+            return reader.attributes().value(QLatin1String("type")).toString();
+    }
+    return QString();
+}
+
+// 解析域 XML（inactive）中的磁盘与固件信息。
+void fillDomainDetail(virConnectPtr conn, DomainDetail &detail, const QString &xml)
+{
+    QXmlStreamReader reader(xml);
+    bool inOs = false;
+    bool inDevices = false;
+    bool inDisk = false;
+    DiskInfo disk;
+
+    while (!reader.atEnd()) {
+        const QXmlStreamReader::TokenType token = reader.readNext();
+        if (token == QXmlStreamReader::StartElement) {
+            const QString name = reader.name().toString();
+            const QXmlStreamAttributes attrs = reader.attributes();
+            if (name == QLatin1String("os")) {
+                inOs = true;
+            } else if (name == QLatin1String("devices")) {
+                inDevices = true;
+            } else if (inOs && name == QLatin1String("loader")) {
+                if (attrs.value(QLatin1String("type")) == QLatin1String("pflash"))
+                    detail.uefi = true;
+            } else if (inOs && name == QLatin1String("firmware")) {
+                if (reader.readElementText() == QLatin1String("efi"))
+                    detail.uefi = true;
+            } else if (inOs && name == QLatin1String("boot")) {
+                const QString dev = attrs.value(QLatin1String("dev")).toString();
+                if (!dev.isEmpty())
+                    detail.bootOrder << dev;
+            } else if (inDevices && name == QLatin1String("disk")) {
+                inDisk = true;
+                disk = DiskInfo{};
+                disk.device = attrs.value(QLatin1String("device")).toString();
+            } else if (inDisk && name == QLatin1String("driver")) {
+                disk.format = attrs.value(QLatin1String("type")).toString();
+            } else if (inDisk && name == QLatin1String("source")) {
+                disk.path = attrs.value(QLatin1String("file")).toString();
+            } else if (inDisk && name == QLatin1String("target")) {
+                disk.target = attrs.value(QLatin1String("dev")).toString();
+                disk.bus = attrs.value(QLatin1String("bus")).toString();
+            } else if (inDevices && name == QLatin1String("hostdev")) {
+                detail.hasHostdev = true;
+            }
+        } else if (token == QXmlStreamReader::EndElement) {
+            const QString name = reader.name().toString();
+            if (name == QLatin1String("os")) {
+                inOs = false;
+            } else if (name == QLatin1String("devices")) {
+                inDevices = false;
+            } else if (name == QLatin1String("disk") && inDisk) {
+                inDisk = false;
+                if (disk.device == QLatin1String("disk")) {
+                    if (disk.format == QLatin1String("raw"))
+                        detail.hasRawDisk = true;
+                    if (!disk.path.isEmpty()) {
+                        virStorageVolPtr volume =
+                            virStorageVolLookupByPath(conn, disk.path.toUtf8().constData());
+                        if (volume) {
+                            virStorageVolInfo info;
+                            if (virStorageVolGetInfo(volume, &info) == 0) {
+                                disk.capacityGiB = bytesToGiB(info.capacity);
+                                disk.allocationGiB = bytesToGiB(info.allocation);
+                            }
+                            virStorageVolFree(volume);
+                        } else {
+                            virResetLastError();
+                        }
+                    }
+                }
+                detail.disks << disk;
+            }
+        }
+    }
+}
+
+// 所有域的磁盘路径 → 域名，用于池卷引用反查（B16）。
+QHash<QString, QStringList> domainDiskUsage(virConnectPtr conn)
+{
+    QHash<QString, QStringList> usage;
+    virDomainPtr *domains = nullptr;
+    const int count = virConnectListAllDomains(
+        conn, &domains,
+        VIR_CONNECT_LIST_DOMAINS_ACTIVE | VIR_CONNECT_LIST_DOMAINS_INACTIVE);
+    if (count < 0) {
+        virResetLastError();
+        return usage;
+    }
+
+    for (int i = 0; i < count; ++i) {
+        virDomainPtr domain = domains[i];
+        if (!domain)
+            continue;
+        const QString domainName = QString::fromUtf8(virDomainGetName(domain));
+        char *xml = virDomainGetXMLDesc(domain, VIR_DOMAIN_XML_INACTIVE);
+        if (!xml) {
+            virResetLastError();
+            virDomainFree(domain);
+            continue;
+        }
+        QXmlStreamReader reader(QString::fromUtf8(xml));
+        free(xml);
+        while (!reader.atEnd()) {
+            if (reader.readNext() != QXmlStreamReader::StartElement)
+                continue;
+            if (reader.name() != QLatin1String("disk"))
+                continue;
+            const QXmlStreamAttributes attrs = reader.attributes();
+            if (attrs.value(QLatin1String("device")) != QLatin1String("disk"))
+                continue;
+            if (attrs.value(QLatin1String("type")) != QLatin1String("file"))
+                continue;
+            // 读取该 disk 的 source file（不进入下一层 disk）。
+            while (!reader.atEnd()) {
+                const QXmlStreamReader::TokenType token = reader.readNext();
+                if (token == QXmlStreamReader::EndElement
+                    && reader.name() == QLatin1String("disk")) {
+                    break;
+                }
+                if (token == QXmlStreamReader::StartElement
+                    && reader.name() == QLatin1String("source")) {
+                    const QString path =
+                        reader.attributes().value(QLatin1String("file")).toString();
+                    if (!path.isEmpty() && !usage.value(path).contains(domainName))
+                        usage[path] << domainName;
+                }
+            }
+        }
+        virDomainFree(domain);
+    }
+    free(domains);
+    return usage;
+}
+
 } // namespace
 
 QString lastErrorText()
@@ -252,6 +407,251 @@ Snapshot readSnapshot(virConnectPtr conn, QString *error)
     if (error)
         error->clear();
     return snapshot;
+}
+
+DomainDetail readDomainDetail(virConnectPtr conn, const QString &name, QString *error)
+{
+    DomainDetail detail;
+    if (!conn) {
+        if (error)
+            *error = QStringLiteral("libvirt 连接不可用");
+        return detail;
+    }
+
+    virResetLastError();
+    virDomainPtr domain = virDomainLookupByName(conn, name.toUtf8().constData());
+    if (!domain) {
+        if (error)
+            *error = lastErrorText();
+        return detail;
+    }
+
+    detail.name = name;
+    char uuid[VIR_UUID_STRING_BUFLEN] = {};
+    if (virDomainGetUUIDString(domain, uuid) == 0)
+        detail.uuid = QString::fromLatin1(uuid);
+
+    virDomainInfo info;
+    if (virDomainGetInfo(domain, &info) == 0) {
+        detail.state = stateFromLibvirt(info.state);
+        detail.vcpu = info.nrVirtCpu;
+        detail.memoryMiB = int(info.maxMem / 1024);
+    }
+
+    int autostart = 0;
+    if (virDomainGetAutostart(domain, &autostart) == 0)
+        detail.autostart = autostart != 0;
+
+    if (char *note = virDomainGetMetadata(
+            domain, VIR_DOMAIN_METADATA_DESCRIPTION, nullptr, 0)) {
+        detail.note = QString::fromUtf8(note);
+        free(note);
+    } else {
+        virResetLastError();
+    }
+
+    detail.snapshotCount = qMax(0, virDomainSnapshotNum(domain, 0));
+    detail.hasManagedSave = virDomainHasManagedSaveImage(domain, 0) == 1;
+
+    if (char *xml = virDomainGetXMLDesc(domain, VIR_DOMAIN_XML_INACTIVE)) {
+        fillDomainDetail(conn, detail, QString::fromUtf8(xml));
+        free(xml);
+    } else {
+        if (error)
+            *error = lastErrorText();
+        virDomainFree(domain);
+        return detail;
+    }
+
+    virDomainFree(domain);
+    if (error)
+        error->clear();
+    return detail;
+}
+
+QVector<SnapshotInfo> readSnapshots(virConnectPtr conn, const QString &name, QString *error)
+{
+    QVector<SnapshotInfo> result;
+    if (!conn) {
+        if (error)
+            *error = QStringLiteral("libvirt 连接不可用");
+        return result;
+    }
+
+    virResetLastError();
+    virDomainPtr domain = virDomainLookupByName(conn, name.toUtf8().constData());
+    if (!domain) {
+        if (error)
+            *error = lastErrorText();
+        return result;
+    }
+
+    virDomainSnapshotPtr *snapshots = nullptr;
+    const int count = virDomainListAllSnapshots(domain, &snapshots, 0);
+    if (count < 0) {
+        if (error)
+            *error = lastErrorText();
+        virDomainFree(domain);
+        return result;
+    }
+
+    result.reserve(count);
+    for (int i = 0; i < count; ++i) {
+        virDomainSnapshotPtr snapshot = snapshots[i];
+        if (!snapshot)
+            continue;
+
+        SnapshotInfo info;
+        if (const char *snapshotName = virDomainSnapshotGetName(snapshot))
+            info.name = QString::fromUtf8(snapshotName);
+        info.current = virDomainSnapshotIsCurrent(snapshot, 0) == 1;
+
+        if (virDomainSnapshotPtr parent = virDomainSnapshotGetParent(snapshot, 0)) {
+            if (const char *parentName = virDomainSnapshotGetName(parent))
+                info.parent = QString::fromUtf8(parentName);
+            virDomainSnapshotFree(parent);
+        } else {
+            virResetLastError();
+        }
+
+        if (char *xml = virDomainSnapshotGetXMLDesc(snapshot, 0)) {
+            QXmlStreamReader reader(QString::fromUtf8(xml));
+            free(xml);
+            int depth = 0;
+            while (!reader.atEnd()) {
+                const QXmlStreamReader::TokenType token = reader.readNext();
+                if (token == QXmlStreamReader::StartElement) {
+                    ++depth;
+                    if (depth != 2)
+                        continue;
+                    if (reader.name() == QLatin1String("description")) {
+                        info.description = reader.readElementText();
+                        --depth;   // readElementText 已消费结束标签
+                    } else if (reader.name() == QLatin1String("creationTime")) {
+                        const qint64 seconds = reader.readElementText().toLongLong();
+                        info.createdAt = QDateTime::fromSecsSinceEpoch(seconds);
+                        --depth;
+                    } else if (reader.name() == QLatin1String("memory")) {
+                        info.includesMemory =
+                            reader.attributes().value(QLatin1String("snapshot"))
+                            == QLatin1String("internal");
+                    }
+                } else if (token == QXmlStreamReader::EndElement) {
+                    --depth;
+                }
+            }
+        } else {
+            virResetLastError();
+        }
+
+        result.append(info);
+        virDomainSnapshotFree(snapshot);
+    }
+    free(snapshots);
+    virDomainFree(domain);
+
+    if (error)
+        error->clear();
+    return result;
+}
+
+QVector<PoolDetail> readPools(virConnectPtr conn, QString *error)
+{
+    QVector<PoolDetail> result;
+    if (!conn) {
+        if (error)
+            *error = QStringLiteral("libvirt 连接不可用");
+        return result;
+    }
+
+    const QHash<QString, QStringList> usage = domainDiskUsage(conn);
+
+    virStoragePoolPtr *pools = nullptr;
+    const int count = virConnectListAllStoragePools(
+        conn, &pools,
+        VIR_CONNECT_LIST_STORAGE_POOLS_ACTIVE | VIR_CONNECT_LIST_STORAGE_POOLS_INACTIVE);
+    if (count < 0) {
+        if (error)
+            *error = lastErrorText();
+        return result;
+    }
+
+    result.reserve(count);
+    for (int i = 0; i < count; ++i) {
+        virStoragePoolPtr pool = pools[i];
+        if (!pool)
+            continue;
+
+        PoolDetail detail;
+        if (const char *poolName = virStoragePoolGetName(pool))
+            detail.name = QString::fromUtf8(poolName);
+        detail.active = virStoragePoolIsActive(pool) == 1;
+
+        int autostart = 0;
+        if (virStoragePoolGetAutostart(pool, &autostart) == 0)
+            detail.autostart = autostart != 0;
+
+        virStoragePoolInfo poolInfo;
+        if (virStoragePoolGetInfo(pool, &poolInfo) == 0) {
+            detail.capacityGiB = bytesToGiB(poolInfo.capacity);
+            detail.availableGiB = bytesToGiB(poolInfo.available);
+        }
+
+        if (char *xml = virStoragePoolGetXMLDesc(pool, 0)) {
+            detail.path = poolTargetPath(QString::fromUtf8(xml));
+            free(xml);
+        } else {
+            virResetLastError();
+        }
+
+        virStorageVolPtr *volumes = nullptr;
+        const int volumeCount = virStoragePoolListAllVolumes(pool, &volumes, 0);
+        if (volumeCount < 0) {
+            virResetLastError();
+        } else {
+            detail.volumes.reserve(volumeCount);
+            for (int j = 0; j < volumeCount; ++j) {
+                virStorageVolPtr volume = volumes[j];
+                if (!volume)
+                    continue;
+
+                PoolVolumeInfo volumeInfo;
+                if (const char *volumeName = virStorageVolGetName(volume))
+                    volumeInfo.name = QString::fromUtf8(volumeName);
+
+                if (char *path = virStorageVolGetPath(volume)) {
+                    volumeInfo.path = QString::fromUtf8(path);
+                    free(path);
+                }
+
+                virStorageVolInfo info;
+                if (virStorageVolGetInfo(volume, &info) == 0) {
+                    volumeInfo.capacityGiB = bytesToGiB(info.capacity);
+                    volumeInfo.allocationGiB = bytesToGiB(info.allocation);
+                }
+
+                if (char *xml = virStorageVolGetXMLDesc(volume, 0)) {
+                    volumeInfo.format = volumeFormatFromXml(QString::fromUtf8(xml));
+                    free(xml);
+                } else {
+                    virResetLastError();
+                }
+
+                volumeInfo.usedBy = usage.value(volumeInfo.path);
+                detail.volumes.append(volumeInfo);
+                virStorageVolFree(volume);
+            }
+            free(volumes);
+        }
+
+        result.append(detail);
+        virStoragePoolFree(pool);
+    }
+    free(pools);
+
+    if (error)
+        error->clear();
+    return result;
 }
 
 } // namespace libvirtdata

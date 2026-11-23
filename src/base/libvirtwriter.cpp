@@ -1,6 +1,7 @@
 #include "libvirtwriter.h"
 
 #include "base/libvirtreader.h"
+#include "base/snapshotlogic.h"
 #include "base/xmlbuilder.h"
 
 #include <libvirt/libvirt.h>
@@ -85,6 +86,16 @@ virDomainPtr lookup(virConnectPtr conn, const QString &name, QString *error)
     if (!domain && error)
         *error = libvirtdata::lastErrorText();
     return domain;
+}
+
+virDomainSnapshotPtr lookupSnapshot(virDomainPtr domain, const QString &name, QString *error)
+{
+    virResetLastError();
+    virDomainSnapshotPtr snapshot =
+        virDomainSnapshotLookupByName(domain, name.toUtf8().constData(), 0);
+    if (!snapshot && error)
+        *error = QStringLiteral("快照不存在：%1").arg(name);
+    return snapshot;
 }
 
 bool fail(QString *error, const QString &message)
@@ -645,6 +656,170 @@ bool changeMedia(const QString &name, const QString &isoPath, QString *error)
     if (virDomainUpdateDeviceFlags(domain.domain, updated.constData(), flags) < 0) {
         return fail(error, QStringLiteral("换盘失败：%1").arg(libvirtdata::lastErrorText()));
     }
+    return true;
+}
+
+bool createSnapshot(const QString &domainName, const QString &snapshotName,
+                    const QString &description, bool includeMemory, QString *error)
+{
+    ConnectionGuard conn;
+    if (!openRw(conn, error))
+        return false;
+    DomainGuard domain{lookup(conn.conn, domainName, error)};
+    if (!domain.domain)
+        return false;
+
+    const QByteArray xml =
+        snapshotlogic::snapshotXml(snapshotName, description, includeMemory).toUtf8();
+    virResetLastError();
+    virDomainSnapshotPtr snapshot =
+        virDomainSnapshotCreateXML(domain.domain, xml.constData(), 0);
+    if (!snapshot) {
+        return fail(error, QStringLiteral("创建快照失败：%1").arg(libvirtdata::lastErrorText()));
+    }
+    virDomainSnapshotFree(snapshot);
+    return true;
+}
+
+bool revertSnapshot(const QString &domainName, const QString &snapshotName, QString *error)
+{
+    ConnectionGuard conn;
+    if (!openRw(conn, error))
+        return false;
+    DomainGuard domain{lookup(conn.conn, domainName, error)};
+    if (!domain.domain)
+        return false;
+
+    virDomainSnapshotPtr snapshot = lookupSnapshot(domain.domain, snapshotName, error);
+    if (!snapshot)
+        return false;
+
+    virResetLastError();
+    const int rc = virDomainRevertToSnapshot(snapshot, 0);
+    const QString detail = rc < 0 ? libvirtdata::lastErrorText() : QString();
+    virDomainSnapshotFree(snapshot);
+    if (rc < 0)
+        return fail(error, QStringLiteral("回滚失败：%1").arg(detail));
+    return true;
+}
+
+bool deleteSnapshot(const QString &domainName, const QString &snapshotName,
+                    bool deleteChildren, QString *error)
+{
+    ConnectionGuard conn;
+    if (!openRw(conn, error))
+        return false;
+    DomainGuard domain{lookup(conn.conn, domainName, error)};
+    if (!domain.domain)
+        return false;
+
+    virDomainSnapshotPtr snapshot = lookupSnapshot(domain.domain, snapshotName, error);
+    if (!snapshot)
+        return false;
+
+    virResetLastError();
+    const unsigned int flags =
+        deleteChildren ? VIR_DOMAIN_SNAPSHOT_DELETE_CHILDREN : 0u;
+    const int rc = virDomainSnapshotDelete(snapshot, flags);
+    const QString detail = rc < 0 ? libvirtdata::lastErrorText() : QString();
+    virDomainSnapshotFree(snapshot);
+    if (rc < 0)
+        return fail(error, QStringLiteral("删除快照失败：%1").arg(detail));
+    return true;
+}
+
+bool defineDirectoryPool(const QString &poolName, const QString &path, QString *error)
+{
+    if (poolName.trimmed().isEmpty())
+        return fail(error, QStringLiteral("存储池名称不能为空"));
+    if (!QDir::isAbsolutePath(path))
+        return fail(error, QStringLiteral("存储目录必须是绝对路径"));
+
+    ConnectionGuard conn;
+    if (!openRw(conn, error))
+        return false;
+
+    PoolGuard existing{virStoragePoolLookupByName(conn.conn, poolName.toUtf8().constData())};
+    if (existing.pool)
+        return fail(error, QStringLiteral("存储池已存在：%1").arg(poolName));
+    virResetLastError();
+
+    QDir().mkpath(path);
+    if (!QFile::setPermissions(path,
+                               QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                                   | QFileDevice::ExeOwner | QFileDevice::ReadGroup
+                                   | QFileDevice::ExeGroup | QFileDevice::ReadOther
+                                   | QFileDevice::ExeOther)) {
+        return fail(error, QStringLiteral("无法设置存储目录权限：%1").arg(path));
+    }
+
+    const QString xml = QStringLiteral(
+        "<pool type='dir'><name>%1</name><target><path>%2</path></target>"
+        "<permissions><mode>0755</mode><owner>%3</owner><group>%4</group></permissions></pool>")
+        .arg(escapeXml(poolName), escapeXml(path))
+        .arg(getuid())
+        .arg(getgid());
+    virStoragePoolPtr pool = virStoragePoolDefineXML(conn.conn, xml.toUtf8().constData(), 0);
+    if (!pool)
+        return fail(error, QStringLiteral("创建存储池失败：%1").arg(libvirtdata::lastErrorText()));
+
+    virStoragePoolBuild(pool, 0);   // 目录已存在时会报错，继续 Create
+    if (virStoragePoolCreate(pool, 0) < 0) {
+        const QString detail = libvirtdata::lastErrorText();
+        virStoragePoolUndefine(pool);
+        virStoragePoolFree(pool);
+        return fail(error, QStringLiteral("启动存储池失败：%1").arg(detail));
+    }
+    virStoragePoolSetAutostart(pool, 0);
+    virStoragePoolRefresh(pool, 0);
+    virStoragePoolFree(pool);
+    return true;
+}
+
+bool deletePool(const QString &poolName, bool deleteVolumes, QString *error)
+{
+    ConnectionGuard conn;
+    if (!openRw(conn, error))
+        return false;
+
+    PoolGuard pool{virStoragePoolLookupByName(conn.conn, poolName.toUtf8().constData())};
+    if (!pool.pool) {
+        virResetLastError();
+        return fail(error, QStringLiteral("存储池不存在：%1").arg(poolName));
+    }
+
+    QStringList failures;
+    if (deleteVolumes) {
+        virStorageVolPtr *volumes = nullptr;
+        const int count = virStoragePoolListAllVolumes(pool.pool, &volumes, 0);
+        if (count < 0) {
+            virResetLastError();
+        } else {
+            for (int i = 0; i < count; ++i) {
+                if (!volumes[i])
+                    continue;
+                virResetLastError();
+                if (virStorageVolDelete(volumes[i], 0) < 0)
+                    failures << libvirtdata::lastErrorText();
+                virStorageVolFree(volumes[i]);
+            }
+            free(volumes);
+        }
+    }
+
+    if (virStoragePoolIsActive(pool.pool) == 1) {
+        virResetLastError();
+        if (virStoragePoolDestroy(pool.pool) < 0)
+            failures << libvirtdata::lastErrorText();
+    }
+
+    virResetLastError();
+    if (virStoragePoolUndefine(pool.pool) < 0)
+        failures << libvirtdata::lastErrorText();
+
+    if (!failures.isEmpty())
+        return fail(error, QStringLiteral("删除存储池失败：%1")
+                               .arg(failures.join(QStringLiteral("；"))));
     return true;
 }
 

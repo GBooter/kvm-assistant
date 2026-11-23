@@ -1,0 +1,51 @@
+#ifndef STORAGEPAGE_H
+#define STORAGEPAGE_H
+
+// M3a-D1 存储池管理（方案 §2.4.3）：池列表、卷浏览、引用检查、新建目录池、删除阻止。
+// 所有写操作转交 LibvirtService，UI 不直接调用 libvirt。
+
+#include "base/libvirttypes.h"
+
+#include <QVector>
+#include <QWidget>
+
+class LibvirtService;
+class QLabel;
+class QPlainTextEdit;
+class QPushButton;
+class QTableWidget;
+
+class StoragePage : public QWidget
+{
+    Q_OBJECT
+
+public:
+    explicit StoragePage(LibvirtService *service, QWidget *parent = nullptr);
+
+public slots:
+    void setPools(const QVector<libvirtdata::PoolDetail> &pools);
+    void showResult(bool ok, const QString &message);
+    void showReadError(const QString &target, const QString &message);
+
+signals:
+    void refreshRequested();
+
+private slots:
+    void createPool();
+    void deleteSelectedPool();
+    void updateSelection();
+
+private:
+    void updateActions();
+    int selectedRow() const;
+    const libvirtdata::PoolDetail *selectedPool() const;
+
+    LibvirtService *m_service = nullptr;
+    QVector<libvirtdata::PoolDetail> m_pools;
+    QLabel *m_status = nullptr;
+    QTableWidget *m_table = nullptr;
+    QPlainTextEdit *m_volumes = nullptr;
+    QPushButton *m_deleteButton = nullptr;
+};
+
+#endif // STORAGEPAGE_H

@@ -140,6 +140,7 @@ add_executable(kvm-assistant-test-libvirtservice
     ${CMAKE_SOURCE_DIR}/src/base/libvirtwriter.cpp
     ${CMAKE_SOURCE_DIR}/src/base/libvirttypes.cpp
     ${CMAKE_SOURCE_DIR}/src/base/xmlbuilder.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/snapshotlogic.cpp
 )
 target_include_directories(kvm-assistant-test-libvirtservice PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(kvm-assistant-test-libvirtservice PRIVATE
@@ -156,6 +157,7 @@ add_executable(kvm-assistant-test-libvirtwriter
     ${CMAKE_SOURCE_DIR}/src/base/libvirtreader.cpp
     ${CMAKE_SOURCE_DIR}/src/base/libvirttypes.cpp
     ${CMAKE_SOURCE_DIR}/src/base/xmlbuilder.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/snapshotlogic.cpp
 )
 target_include_directories(kvm-assistant-test-libvirtwriter PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(kvm-assistant-test-libvirtwriter PRIVATE
@@ -171,6 +173,7 @@ add_executable(kvm-assistant-test-libvirtwrite
     ${CMAKE_SOURCE_DIR}/src/base/libvirtreader.cpp
     ${CMAKE_SOURCE_DIR}/src/base/libvirttypes.cpp
     ${CMAKE_SOURCE_DIR}/src/base/xmlbuilder.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/snapshotlogic.cpp
 )
 target_include_directories(kvm-assistant-test-libvirtwrite PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(kvm-assistant-test-libvirtwrite PRIVATE
@@ -206,6 +209,7 @@ add_executable(kvm-assistant-test-createwizard
     ${CMAKE_SOURCE_DIR}/src/base/viewerlauncher.cpp
     ${CMAKE_SOURCE_DIR}/src/base/wizardlogic.cpp
     ${CMAKE_SOURCE_DIR}/src/base/vmstate.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/snapshotlogic.cpp
 )
 target_include_directories(kvm-assistant-test-createwizard PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(kvm-assistant-test-createwizard PRIVATE
@@ -218,6 +222,83 @@ target_link_libraries(kvm-assistant-test-createwizard PRIVATE
 )
 add_test(NAME createwizard COMMAND kvm-assistant-test-createwizard)
 set_tests_properties(createwizard PROPERTIES
+    TIMEOUT 20
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+)
+
+# ---- M3a-D1/D2 新增测试 ----
+
+add_executable(kvm-assistant-test-snapshotlogic
+    test_snapshotlogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/snapshotlogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirttypes.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/vmstate.cpp
+)
+target_include_directories(kvm-assistant-test-snapshotlogic PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-snapshotlogic PRIVATE Qt6::Core)
+add_test(NAME snapshotlogic COMMAND kvm-assistant-test-snapshotlogic)
+
+add_executable(kvm-assistant-test-configtransaction
+    test_configtransaction.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/configtransaction.cpp
+)
+target_include_directories(kvm-assistant-test-configtransaction PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-configtransaction PRIVATE Qt6::Core)
+add_test(NAME configtransaction COMMAND kvm-assistant-test-configtransaction)
+
+add_executable(kvm-assistant-test-poolpolicy
+    test_poolpolicy.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/poolpolicy.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirttypes.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/vmstate.cpp
+)
+target_include_directories(kvm-assistant-test-poolpolicy PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-poolpolicy PRIVATE Qt6::Core)
+add_test(NAME poolpolicy COMMAND kvm-assistant-test-poolpolicy)
+
+add_executable(kvm-assistant-test-snapshotwrite
+    test_snapshotwrite.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirtwriter.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirtreader.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirttypes.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/xmlbuilder.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/snapshotlogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/poolpolicy.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/vmstate.cpp
+)
+target_include_directories(kvm-assistant-test-snapshotwrite PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-snapshotwrite PRIVATE
+    Qt6::Core
+    Qt6::Xml
+    PkgConfig::LIBVIRT
+)
+add_test(NAME snapshotwrite COMMAND kvm-assistant-test-snapshotwrite)
+set_tests_properties(snapshotwrite PROPERTIES TIMEOUT 180)
+
+add_executable(kvm-assistant-test-vmdetailpage
+    test_vmdetailpage.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/vmdetailpage.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/configtransaction.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirtservice.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirtworker.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirtreader.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirtwriter.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirttypes.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/xmlbuilder.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/capabilitytable.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/snapshotlogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/vmstate.cpp
+)
+target_include_directories(kvm-assistant-test-vmdetailpage PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-vmdetailpage PRIVATE
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Widgets
+    Qt6::Xml
+    PkgConfig::LIBVIRT
+)
+add_test(NAME vmdetailpage COMMAND kvm-assistant-test-vmdetailpage)
+set_tests_properties(vmdetailpage PROPERTIES
     TIMEOUT 20
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
 )

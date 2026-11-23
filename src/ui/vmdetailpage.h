@@ -1,0 +1,101 @@
+#ifndef VMDETAILPAGE_H
+#define VMDETAILPAGE_H
+
+// M3a-D1/D2：虚拟机详情页，六标签（计算·磁盘与存储·快照·网络·引导·显示）。
+// 统一事务模型：修改 → 预览 → 应用；本批快照为即时操作，其余标签只读预览。
+
+#include "base/capabilitytable.h"
+#include "base/libvirttypes.h"
+#include "base/snapshotlogic.h"
+#include "ui/configtransaction.h"
+
+#include <QVector>
+#include <QWidget>
+
+class LibvirtService;
+class QLabel;
+class QPushButton;
+class QStackedWidget;
+class QStandardItemModel;
+class QTreeView;
+
+class VmDetailPage : public QWidget
+{
+    Q_OBJECT
+
+public:
+    explicit VmDetailPage(const QString &domainName, LibvirtService *service,
+                          QWidget *parent = nullptr);
+
+    QString domainName() const;
+
+public slots:
+    void setDetail(const QString &name, const libvirtdata::DomainDetail &detail);
+    void setSnapshots(const QString &name,
+                      const QVector<libvirtdata::SnapshotInfo> &snapshots);
+    void showResult(bool ok, const QString &message);
+    void showReadError(const QString &target, const QString &message);
+
+signals:
+    void refreshRequested();
+
+private slots:
+    void createSnapshot();
+    void revertSelectedSnapshot();
+    void deleteSelectedSnapshot();
+    void updateSnapshotActions();
+
+private:
+    QWidget *buildComputeTab();
+    QWidget *buildDiskTab();
+    QWidget *buildSnapshotTab();
+    QWidget *buildNetworkTab();
+    QWidget *buildBootTab();
+    QWidget *buildDisplayTab();
+
+    void rebuildSnapshotTree();
+    void updateGating();
+    QString selectedSnapshotName() const;
+    const libvirtdata::SnapshotInfo *snapshotInfo(const QString &name) const;
+    int directChildCount(const QString &name) const;
+
+    QString m_domainName;
+    LibvirtService *m_service = nullptr;
+    libvirtdata::DomainDetail m_detail;
+    QVector<libvirtdata::SnapshotInfo> m_snapshots;
+    QVector<snapshotlogic::Node> m_tree;
+    capability::SnapshotCapability m_capability;
+    bool m_detailLoaded = false;
+
+    QLabel *m_stateLabel = nullptr;
+    QLabel *m_status = nullptr;
+    QLabel *m_gateBanner = nullptr;
+    QLabel *m_snapshotHint = nullptr;
+
+    // 计算
+    QLabel *m_vcpuValue = nullptr;
+    QLabel *m_memoryValue = nullptr;
+    QLabel *m_firmwareValue = nullptr;
+    QLabel *m_noteValue = nullptr;
+
+    // 磁盘
+    QLabel *m_diskSummary = nullptr;
+
+    // 快照
+    QStandardItemModel *m_snapshotModel = nullptr;
+    QTreeView *m_snapshotView = nullptr;
+    QPushButton *m_createSnapshot = nullptr;
+    QPushButton *m_revertSnapshot = nullptr;
+    QPushButton *m_deleteSnapshot = nullptr;
+
+    // 引导
+    QLabel *m_bootValue = nullptr;
+    QLabel *m_autostartValue = nullptr;
+
+    ConfigTransaction m_transaction;
+    QLabel *m_previewLabel = nullptr;
+    QPushButton *m_applyButton = nullptr;
+    QPushButton *m_revertButton = nullptr;
+};
+
+#endif // VMDETAILPAGE_H

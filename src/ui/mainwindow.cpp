@@ -21,7 +21,7 @@ static QWidget *createPlaceholderPage(const QString &message)
     return page;
 }
 
-MainWindow::MainWindow(QWidget *vmPage, QWidget *parent)
+MainWindow::MainWindow(QWidget *vmPage, QWidget *storagePage, QWidget *parent)
     : DMainWindow(parent)
 {
     // 初始尺寸由 DMainWindow 按屏幕给出（show 前的 resize 会被覆盖），这里只约束下限。
@@ -46,7 +46,7 @@ MainWindow::MainWindow(QWidget *vmPage, QWidget *parent)
         tr("Environment checks will be available in a later release.")));
     pages->addWidget(vmPage ? vmPage : createPlaceholderPage(
         tr("Virtual machine management will be available in a later release.")));
-    pages->addWidget(createPlaceholderPage(
+    pages->addWidget(storagePage ? storagePage : createPlaceholderPage(
         tr("ISO and storage management will be available in a later release.")));
     setCentralWidget(pages);
 

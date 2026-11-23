@@ -34,10 +34,20 @@ set(PROJECT_SOURCES
     base/libvirtworker.h
     base/libvirtservice.cpp
     base/libvirtservice.h
+    base/snapshotlogic.cpp
+    base/snapshotlogic.h
+    base/poolpolicy.cpp
+    base/poolpolicy.h
+    ui/configtransaction.cpp
+    ui/configtransaction.h
     ui/vmlistmodel.cpp
     ui/vmlistmodel.h
     ui/vmlistpage.cpp
     ui/vmlistpage.h
+    ui/vmdetailpage.cpp
+    ui/vmdetailpage.h
+    ui/storagepage.cpp
+    ui/storagepage.h
     ui/wizard/createwizard.cpp
     ui/wizard/createwizard.h
     ui/mainwindow.cpp

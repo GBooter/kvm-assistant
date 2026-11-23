@@ -23,6 +23,11 @@ LibvirtService::LibvirtService(QObject *parent)
     : QObject(parent)
 {
     qRegisterMetaType<libvirtdata::Snapshot>("libvirtdata::Snapshot");
+    qRegisterMetaType<libvirtdata::DomainDetail>("libvirtdata::DomainDetail");
+    qRegisterMetaType<libvirtdata::SnapshotInfo>("libvirtdata::SnapshotInfo");
+    qRegisterMetaType<libvirtdata::PoolDetail>("libvirtdata::PoolDetail");
+    qRegisterMetaType<QVector<libvirtdata::SnapshotInfo>>("QVector<libvirtdata::SnapshotInfo>");
+    qRegisterMetaType<QVector<libvirtdata::PoolDetail>>("QVector<libvirtdata::PoolDetail>");
 
     m_worker = new LibvirtWorker(this);
     connect(m_worker, &LibvirtWorker::snapshotReady,
@@ -37,6 +42,14 @@ LibvirtService::LibvirtService(QObject *parent)
             this, &LibvirtService::importProgress, Qt::QueuedConnection);
     connect(m_worker, &LibvirtWorker::domainCreated,
             this, &LibvirtService::domainCreated, Qt::QueuedConnection);
+    connect(m_worker, &LibvirtWorker::domainDetailReady,
+            this, &LibvirtService::domainDetailReady, Qt::QueuedConnection);
+    connect(m_worker, &LibvirtWorker::snapshotsReady,
+            this, &LibvirtService::snapshotsReady, Qt::QueuedConnection);
+    connect(m_worker, &LibvirtWorker::poolsReady,
+            this, &LibvirtService::poolsReady, Qt::QueuedConnection);
+    connect(m_worker, &LibvirtWorker::readFailed,
+            this, &LibvirtService::readFailed, Qt::QueuedConnection);
 }
 
 LibvirtService::~LibvirtService()
@@ -158,5 +171,78 @@ void LibvirtService::createDomain(const libvirtwrite::CreatePlan &plan)
     LibvirtWorker::WriteRequest value;
     value.type = LibvirtWorker::WriteRequest::CreateDomain;
     value.plan = plan;
+    m_worker->postWrite(value);
+}
+
+void LibvirtService::requestDomainDetail(const QString &name)
+{
+    LibvirtWorker::ReadRequest value;
+    value.type = LibvirtWorker::ReadRequest::Detail;
+    value.name = name;
+    m_worker->postRead(value);
+}
+
+void LibvirtService::requestSnapshots(const QString &name)
+{
+    LibvirtWorker::ReadRequest value;
+    value.type = LibvirtWorker::ReadRequest::Snapshots;
+    value.name = name;
+    m_worker->postRead(value);
+}
+
+void LibvirtService::requestPools()
+{
+    LibvirtWorker::ReadRequest value;
+    value.type = LibvirtWorker::ReadRequest::Pools;
+    m_worker->postRead(value);
+}
+
+void LibvirtService::createSnapshot(const QString &domainName, const QString &snapshotName,
+                                    const QString &description, bool includeMemory)
+{
+    LibvirtWorker::WriteRequest value;
+    value.type = LibvirtWorker::WriteRequest::SnapshotCreate;
+    value.name = domainName;
+    value.arg = snapshotName;
+    value.description = description;
+    value.includeMemory = includeMemory;
+    m_worker->postWrite(value);
+}
+
+void LibvirtService::revertSnapshot(const QString &domainName, const QString &snapshotName)
+{
+    LibvirtWorker::WriteRequest value;
+    value.type = LibvirtWorker::WriteRequest::SnapshotRevert;
+    value.name = domainName;
+    value.arg = snapshotName;
+    m_worker->postWrite(value);
+}
+
+void LibvirtService::deleteSnapshot(const QString &domainName, const QString &snapshotName,
+                                    bool deleteChildren)
+{
+    LibvirtWorker::WriteRequest value;
+    value.type = LibvirtWorker::WriteRequest::SnapshotDelete;
+    value.name = domainName;
+    value.arg = snapshotName;
+    value.flag = deleteChildren;
+    m_worker->postWrite(value);
+}
+
+void LibvirtService::createPool(const QString &poolName, const QString &path)
+{
+    LibvirtWorker::WriteRequest value;
+    value.type = LibvirtWorker::WriteRequest::PoolCreate;
+    value.name = poolName;
+    value.arg = path;
+    m_worker->postWrite(value);
+}
+
+void LibvirtService::deletePool(const QString &poolName, bool deleteVolumes)
+{
+    LibvirtWorker::WriteRequest value;
+    value.type = LibvirtWorker::WriteRequest::PoolDelete;
+    value.name = poolName;
+    value.flag = deleteVolumes;
     m_worker->postWrite(value);
 }

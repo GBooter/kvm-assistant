@@ -45,6 +45,19 @@ bool removeDomain(const QString &name, bool removeDisks, QString *error);
 bool sendKey(const QString &name, const QString &combo, QString *error);
 bool changeMedia(const QString &name, const QString &isoPath, QString *error);
 
+// ---- M3a 配置中心写操作 ----
+// 快照：创建（includeMemory 用于运行中的 BIOS 域）、回滚、删除。
+// 删除默认保留子快照（不传 CHILDREN），由 libvirt 处理挂接。
+bool createSnapshot(const QString &domainName, const QString &snapshotName,
+                    const QString &description, bool includeMemory, QString *error);
+bool revertSnapshot(const QString &domainName, const QString &snapshotName, QString *error);
+bool deleteSnapshot(const QString &domainName, const QString &snapshotName,
+                    bool deleteChildren, QString *error);
+
+// 存储池：新建目录池、删除池（可选连带删卷；引用检查由调用方先做）。
+bool defineDirectoryPool(const QString &poolName, const QString &path, QString *error);
+bool deletePool(const QString &poolName, bool deleteVolumes, QString *error);
+
 // ---- 创建向导编排（C6~C12）----
 struct CreatePlan {
     xmlbuilder::DomainSpec spec;

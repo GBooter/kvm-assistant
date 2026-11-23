@@ -30,6 +30,7 @@ public slots:
 signals:
     void refreshRequested();
     void createRequested();
+    void configureRequested(const QString &name);
 
 private slots:
     void updateActions();
@@ -61,6 +62,7 @@ private:
     QAction *m_noteAction = nullptr;
     QAction *m_mediaAction = nullptr;
     QAction *m_sendKeyAction = nullptr;
+    QAction *m_configureAction = nullptr;
     QToolButton *m_moreButton = nullptr;
 
     bool m_connected = false;

@@ -46,6 +46,18 @@ public slots:
     void shutdownDomains(const QStringList &names);
     void createDomain(const libvirtwrite::CreatePlan &plan);
 
+    // M3a-D1/D2：只读详情/快照/池卷与快照、池写操作。
+    void requestDomainDetail(const QString &name);
+    void requestSnapshots(const QString &name);
+    void requestPools();
+    void createSnapshot(const QString &domainName, const QString &snapshotName,
+                        const QString &description, bool includeMemory);
+    void revertSnapshot(const QString &domainName, const QString &snapshotName);
+    void deleteSnapshot(const QString &domainName, const QString &snapshotName,
+                        bool deleteChildren);
+    void createPool(const QString &poolName, const QString &path);
+    void deletePool(const QString &poolName, bool deleteVolumes);
+
 signals:
     void snapshotReady(libvirtdata::Snapshot snapshot);
     void connectionChanged(bool connected, const QString &message);
@@ -53,6 +65,10 @@ signals:
     void operationFinished(bool ok, const QString &message);
     void importProgress(int percent, const QString &message);
     void domainCreated(bool ok, const QString &message, const QString &domainName);
+    void domainDetailReady(const QString &name, libvirtdata::DomainDetail detail);
+    void snapshotsReady(const QString &name, QVector<libvirtdata::SnapshotInfo> snapshots);
+    void poolsReady(QVector<libvirtdata::PoolDetail> pools);
+    void readFailed(const QString &target, const QString &message);
 
 private:
     LibvirtWorker *m_worker = nullptr;

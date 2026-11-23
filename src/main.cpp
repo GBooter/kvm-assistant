@@ -1,6 +1,8 @@
 #include "ui/mainwindow.h"
 
 #include "base/libvirtservice.h"
+#include "ui/storagepage.h"
+#include "ui/vmdetailpage.h"
 #include "ui/vmlistmodel.h"
 #include "ui/vmlistpage.h"
 #include "ui/wizard/createwizard.h"
@@ -8,10 +10,13 @@
 #include <DApplication>
 
 #include <QCommandLineParser>
+#include <QDialog>
 #include <QIcon>
 #include <QLibraryInfo>
 #include <QLocale>
+#include <QPointer>
 #include <QTranslator>
+#include <QVBoxLayout>
 
 DWIDGET_USE_NAMESPACE
 
@@ -76,6 +81,7 @@ int main(int argc, char *argv[])
     LibvirtService libvirt;
     VmListModel vmModel;
     auto *vmPage = new VmListPage(&vmModel, &libvirt);
+    auto *storagePage = new StoragePage(&libvirt);
 
     QObject::connect(&libvirt, &LibvirtService::snapshotReady,
                      &vmModel, &VmListModel::setSnapshot);
@@ -92,7 +98,65 @@ int main(int argc, char *argv[])
                          wizard->show();
                      });
 
-    MainWindow window(vmPage);
+    // ---- 存储池页 ----
+    QObject::connect(&libvirt, &LibvirtService::poolsReady,
+                     storagePage, &StoragePage::setPools);
+    QObject::connect(&libvirt, &LibvirtService::operationFinished,
+                     storagePage, &StoragePage::showResult);
+    QObject::connect(storagePage, &StoragePage::refreshRequested,
+                     &libvirt, &LibvirtService::requestPools);
+    QObject::connect(&libvirt, &LibvirtService::readFailed,
+                     storagePage, [storagePage](const QString &target, const QString &message) {
+                         if (target == QObject::tr("存储池"))
+                             storagePage->showReadError(target, message);
+                     });
+    QObject::connect(&libvirt, &LibvirtService::connectionChanged,
+                     storagePage, [&libvirt](bool connected, const QString &) {
+                         if (connected)
+                             libvirt.requestPools();
+                     });
+
+    // ---- 详情页（按需打开，同一时间只保留一个） ----
+    static QPointer<QDialog> detailDialog;
+    QObject::connect(vmPage, &VmListPage::configureRequested,
+                     [&libvirt](const QString &name) {
+                         if (detailDialog)
+                             detailDialog->close();
+
+                         auto *dialog = new QDialog;
+                         dialog->setAttribute(Qt::WA_DeleteOnClose);
+                         dialog->setWindowTitle(QObject::tr("配置 - %1").arg(name));
+                         dialog->resize(900, 620);
+
+                         auto *layout = new QVBoxLayout(dialog);
+                         auto *page = new VmDetailPage(name, &libvirt, dialog);
+                         layout->addWidget(page);
+                         detailDialog = dialog;
+
+                         QObject::connect(&libvirt, &LibvirtService::domainDetailReady,
+                                          page, &VmDetailPage::setDetail);
+                         QObject::connect(&libvirt, &LibvirtService::snapshotsReady,
+                                          page, &VmDetailPage::setSnapshots);
+                         QObject::connect(&libvirt, &LibvirtService::operationFinished,
+                                          page, &VmDetailPage::showResult);
+                         QObject::connect(&libvirt, &LibvirtService::readFailed,
+                                          page, [page, name](const QString &target,
+                                                             const QString &message) {
+                                              if (target == name)
+                                                  page->showReadError(QObject::tr("虚拟机"), message);
+                                          });
+                         QObject::connect(page, &VmDetailPage::refreshRequested,
+                                          [&libvirt, name] {
+                                              libvirt.requestDomainDetail(name);
+                                              libvirt.requestSnapshots(name);
+                                          });
+
+                         dialog->show();
+                         libvirt.requestDomainDetail(name);
+                         libvirt.requestSnapshots(name);
+                     });
+
+    MainWindow window(vmPage, storagePage);
     window.show();
 
     libvirt.start();

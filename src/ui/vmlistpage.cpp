@@ -78,8 +78,11 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, QWidget *par
     m_noteAction = new QAction(tr("备注"), this);
     m_mediaAction = new QAction(tr("更换 ISO"), this);
     m_sendKeyAction = new QAction(tr("发送 Ctrl+Alt+Del"), this);
+    m_configureAction = new QAction(tr("配置…"), this);
 
     auto *moreMenu = new QMenu(this);
+    moreMenu->addAction(m_configureAction);
+    moreMenu->addSeparator();
     moreMenu->addAction(m_forceOffAction);
     moreMenu->addAction(m_pauseAction);
     moreMenu->addAction(m_resumeAction);
@@ -226,6 +229,16 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, QWidget *par
         if (!name.isEmpty())
             m_service->sendKey(name, QStringLiteral("Ctrl+Alt+Del"));
     });
+    connect(m_configureAction, &QAction::triggered, this, [this] {
+        const QString name = singleSelectedName();
+        if (!name.isEmpty())
+            emit configureRequested(name);
+    });
+    connect(m_view, &QTableView::doubleClicked, this, [this](const QModelIndex &index) {
+        const auto *info = m_model->domainAt(index.row());
+        if (info)
+            emit configureRequested(info->name);
+    });
     connect(m_deleteAction, &QAction::triggered, this, [this] {
         const QString name = singleSelectedName();
         if (name.isEmpty())
@@ -341,6 +354,7 @@ void VmListPage::updateActions()
     m_noteAction->setEnabled(enabled && one);
     m_mediaAction->setEnabled(enabled && one);
     m_sendKeyAction->setEnabled(enabled && one && state == vmstate::PowerState::Running);
+    m_configureAction->setEnabled(enabled && one);
     m_moreButton->setEnabled(enabled && one);
 }
 
