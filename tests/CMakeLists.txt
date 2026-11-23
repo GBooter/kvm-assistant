@@ -59,3 +59,44 @@ target_link_libraries(kvm-assistant-test-orchestrator PRIVATE
     PkgConfig::LIBVIRT
 )
 add_test(NAME orchestrator COMMAND kvm-assistant-test-orchestrator)
+
+add_executable(kvm-assistant-test-xmlbuilder
+    test_xmlbuilder.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/xmlbuilder.cpp
+)
+target_include_directories(kvm-assistant-test-xmlbuilder PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-xmlbuilder PRIVATE Qt6::Core)
+add_test(NAME xmlbuilder COMMAND kvm-assistant-test-xmlbuilder)
+
+add_executable(kvm-assistant-test-capabilitytable
+    test_capabilitytable.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/capabilitytable.cpp
+)
+target_include_directories(kvm-assistant-test-capabilitytable PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-capabilitytable PRIVATE Qt6::Core)
+add_test(NAME capabilitytable COMMAND kvm-assistant-test-capabilitytable)
+
+add_executable(kvm-assistant-test-viewerlauncher
+    test_viewerlauncher.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/viewerlauncher.cpp
+)
+target_include_directories(kvm-assistant-test-viewerlauncher PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-viewerlauncher PRIVATE Qt6::Core)
+add_test(NAME viewerlauncher COMMAND kvm-assistant-test-viewerlauncher)
+
+add_executable(kvm-assistant-test-wizardlogic
+    test_wizardlogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/wizardlogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/xmlbuilder.cpp
+)
+target_include_directories(kvm-assistant-test-wizardlogic PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-wizardlogic PRIVATE Qt6::Core)
+add_test(NAME wizardlogic COMMAND kvm-assistant-test-wizardlogic)
+
+add_executable(kvm-assistant-test-vmstate
+    test_vmstate.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/vmstate.cpp
+)
+target_include_directories(kvm-assistant-test-vmstate PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-vmstate PRIVATE Qt6::Core)
+add_test(NAME vmstate COMMAND kvm-assistant-test-vmstate)

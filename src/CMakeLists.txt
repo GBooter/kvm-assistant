@@ -12,6 +12,16 @@ set(PROJECT_SOURCES
     base/setupstate.h
     base/repairplan.cpp
     base/repairplan.h
+    base/xmlbuilder.cpp
+    base/xmlbuilder.h
+    base/capabilitytable.cpp
+    base/capabilitytable.h
+    base/viewerlauncher.cpp
+    base/viewerlauncher.h
+    base/wizardlogic.cpp
+    base/wizardlogic.h
+    base/vmstate.cpp
+    base/vmstate.h
     ui/mainwindow.cpp
     ui/mainwindow.h
 )

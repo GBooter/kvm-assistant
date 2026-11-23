@@ -1,0 +1,44 @@
+# M2-A 纯逻辑地基验证证据
+时间：2026-11-23
+
+## 交付
+- `src/base/xmlbuilder.*`：Linux/Windows10/11 域 XML 模板 + 校验 + 转义（67 checks）
+- `src/base/capabilitytable.*`：固件支持 + UEFI 快照门控判定（14 checks）
+- `src/base/viewerlauncher.*`：virt-viewer 参数构造 + detached 启动 + 失败处理（15 checks）
+- `src/base/wizardlogic.*`：资源推荐 + Win11 下限 + 空间预检（26 checks）
+- `src/base/vmstate.*`：状态文案/排序/可用动作/批量目标（19 checks）
+
+## 构建
+cmake --build build -j4 → exit 0（主程序 + helper + 10 个测试目标）
+
+## ctest 10/10
+1/10 appconfig ............ Passed
+2/10 envdetector .......... Passed
+3/10 packagekitservice .... Passed
+4/10 helper ............... Passed
+5/10 orchestrator ......... Passed
+6/10 xmlbuilder ........... Passed
+7/10 capabilitytable ...... Passed
+8/10 viewerlauncher ....... Passed
+9/10 wizardlogic .......... Passed
+10/10 vmstate ............. Passed
+100% tests passed, 0 tests failed out of 10
+
+## 断言明细
+appconfig         17
+envdetector       36
+packagekitservice 34
+helper            56
+orchestrator      51
+xmlbuilder        67
+capabilitytable   14
+viewerlauncher    15
+wizardlogic       26
+vmstate           19
+总计 335（上一轮 194，本轮 +141）
+
+## 覆盖边界
+- 只验证生成/判定/映射层，不调用 libvirt、不建卷、不写系统。
+- 真实 virDomainDefineXML、创建/开机、UEFI 快照回归、Win11 与 B17 显卡定稿留 M2-B/C/D。
+- Windows 默认显卡 vga（B17 未定稿），DomainSpec.video 可由调用方覆盖。
+- T-06/T-07/T-12/T-27/T-36 仅记「生成侧/判定层子项」，不记端到端通过。

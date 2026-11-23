@@ -1,0 +1,123 @@
+#include "base/wizardlogic.h"
+
+#include <QCoreApplication>
+
+#include <cstdio>
+
+using namespace wizardlogic;
+using xmlbuilder::DomainSpec;
+using xmlbuilder::OsFamily;
+
+static int failures = 0;
+static int checks = 0;
+
+static void check(bool ok, const char *what)
+{
+    ++checks;
+    if (!ok) {
+        ++failures;
+        std::printf("FAIL: %s\n", what);
+    }
+}
+
+static bool errorsContain(const Validation &v, const QString &needle)
+{
+    return v.errors.join(QLatin1Char('|')).contains(needle);
+}
+
+static DomainSpec specFor(OsFamily os)
+{
+    DomainSpec s = xmlbuilder::defaultsFor(os);
+    s.name = QStringLiteral("m2-test-vm");
+    s.diskPath = QStringLiteral("/tmp/m2-test-vm.qcow2");
+    return s;
+}
+
+static void testRecommendations()
+{
+    check(recommendedVcpu(8) == 4, "8 host cpus -> 4");
+    check(recommendedVcpu(4) == 2, "4 host cpus -> 2");
+    check(recommendedVcpu(2) == 2, "2 host cpus -> 2");
+    check(recommendedVcpu(1) == 1, "1 host cpu -> 1");
+    check(recommendedVcpu(0) == 1, "0 host cpus fallback -> 1");
+    check(recommendedMemoryMiB(OsFamily::Linux) == 2048, "linux recommended 2 GiB");
+    check(recommendedMemoryMiB(OsFamily::Windows11) == 4096, "win11 recommended 4 GiB");
+
+    const Limits linux = limitsFor(OsFamily::Linux, 8, 8192);
+    check(linux.vcpuMax == 8 && linux.vcpuDefault == 4, "linux vcpu limits");
+    check(linux.memoryDefaultMiB == 2048 && linux.diskDefaultGiB == 30, "linux memory/disk defaults");
+
+    const Limits win11 = limitsFor(OsFamily::Windows11, 8, 8192);
+    check(win11.memoryMinMiB == 4096 && win11.memoryDefaultMiB == 4096, "win11 memory minimum");
+    check(win11.diskMinGiB == 64 && win11.diskDefaultGiB == 64, "win11 disk minimum");
+
+    const Limits tiny = limitsFor(OsFamily::Windows11, 1, 2048);
+    check(tiny.vcpuMax == 1 && tiny.vcpuDefault == 1, "tiny host clamps vcpu");
+    check(tiny.memoryMinMiB <= tiny.memoryMaxMiB, "memory min never exceeds max");
+}
+
+static void testValidation()
+{
+    const DomainSpec linux = specFor(OsFamily::Linux);
+    check(validate(linux, 8, 8192, 50, {}).ok(), "valid linux spec");
+
+    DomainSpec s = linux;
+    s.name = QStringLiteral("taken");
+    check(errorsContain(validate(s, 8, 8192, 50, {QStringLiteral("taken")}), QStringLiteral("已存在")),
+          "duplicate name rejected");
+
+    s = linux;
+    s.name = QStringLiteral("bad name");
+    check(errorsContain(validate(s, 8, 8192, 50, {}), QStringLiteral("名称")), "invalid name rejected");
+
+    s = linux;
+    s.memoryMiB = 16384;
+    check(errorsContain(validate(s, 8, 8192, 50, {}), QStringLiteral("超过宿主物理内存")),
+          "memory above host rejected");
+
+    s = linux;
+    s.memoryMiB = 7000;   // 8192 的 85%
+    const Validation warn = validate(s, 8, 8192, 50, {});
+    check(warn.ok() && !warn.warnings.isEmpty(), "memory above 80% warns but passes");
+
+    s = linux;
+    s.vcpu = 16;
+    check(errorsContain(validate(s, 8, 8192, 50, {}), QStringLiteral("超过宿主可用核数")),
+          "vcpu above host rejected");
+
+    s = linux;
+    s.diskSizeGiB = 60;
+    check(errorsContain(validate(s, 8, 8192, 50, {}), QStringLiteral("空间不足")),
+          "disk above pool free rejected");
+    check(validate(s, 8, 8192, 60, {}).ok(), "disk equal to pool free accepted");
+
+    DomainSpec win11 = specFor(OsFamily::Windows11);
+    check(validate(win11, 8, 8192, 128, {}).ok(), "valid win11 spec");
+
+    win11.memoryMiB = 2048;
+    check(errorsContain(validate(win11, 8, 8192, 128, {}), QStringLiteral("4 GiB")),
+          "win11 2 GiB rejected");
+
+    win11 = specFor(OsFamily::Windows11);
+    win11.vcpu = 1;
+    check(errorsContain(validate(win11, 8, 8192, 128, {}), QStringLiteral("2 核")),
+          "win11 1 vcpu rejected");
+
+    win11 = specFor(OsFamily::Windows11);
+    win11.diskSizeGiB = 32;
+    check(errorsContain(validate(win11, 8, 8192, 128, {}), QStringLiteral("64 GiB")),
+          "win11 32 GiB rejected");
+
+    check(hasEnoughSpace(64, 64) && !hasEnoughSpace(65, 64) && !hasEnoughSpace(0, 64),
+          "space comparison");
+}
+
+int main(int argc, char *argv[])
+{
+    QCoreApplication app(argc, argv);
+    testRecommendations();
+    testValidation();
+    std::printf("%s: wizardlogic %d checks, %d failures\n",
+                failures ? "FAIL" : "PASS", checks, failures);
+    return failures ? 1 : 0;
+}
