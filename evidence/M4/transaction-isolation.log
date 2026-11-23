@@ -1,0 +1,25 @@
+# M4/M1-② 事务信号串扰修复证据
+时间：2026-11-23
+
+## 缺陷
+看门狗超时只释放 busy，没有隔离事务信号：
+1) 超时后守护进程补发 Finished → 二次 finished；
+2) 每次事务按对象路径新建 5 个信号连接且从不 disconnect → 旧事务信号可串入下一次事务；
+3) 超时后晚到的 CreateTransaction / 方法调用回复可复活事务或误报错误。
+
+## 修复
+- Private 增加 txPath；onTxSignal 入口用 isSignalForTransaction 过滤，仅当前路径生效。
+- cleanupTransaction：断开旧路径 5 个信号 + delete tx + 清空 txPath；Finished/超时/方法失败均调用。
+- onCreateFinished：busy=false（已超时/已结束）时直接丢弃晚到回复。
+- 方法调用 watcher 捕获发起时 txPath，路径不匹配则忽略。
+
+## 验证
+cmake --build build -j4 → exit 0
+ctest 5/5
+packagekitservice 34 checks / 0 failures（新增 3 条归属判定断言）
+appconfig 17 / envdetector 36 / helper 56 / orchestrator 51
+总计 194 断言（上一轮 191，本轮 +3）。
+
+## 未覆盖
+真实 PackageKit 守护进程崩溃 / 600s 真实超时仍留 M4 联调；
+本次验证归属判定与代码路径，不触发真实 D-Bus 事务。

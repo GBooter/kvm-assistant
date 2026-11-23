@@ -57,6 +57,7 @@ class PackageKitService::Private
 {
 public:
     QDBusInterface *tx = nullptr;   // 当前事务对象；成功后由调用方持有直到 finished
+    QString txPath;                 // 当前事务对象路径；空 = 无有效事务（已结束/已超时）
     bool busy = false;
     bool sawRequireRestart = false;
     QTimer *watchdog = nullptr;      // 事务看门狗：守护进程崩溃不发 Finished 时兜底释放 busy
@@ -66,6 +67,27 @@ int PackageKitService::transactionTimeoutMs()
 {
     // 装包可能耗时较久；10 分钟无 Finished 视为守护进程异常，兜底释放 busy。
     return 600000;
+}
+
+bool PackageKitService::isSignalForTransaction(const QString &currentTxPath, const QString &signalPath)
+{
+    return !currentTxPath.isEmpty() && signalPath == currentTxPath;
+}
+
+void PackageKitService::cleanupTransaction()
+{
+    // 断开旧路径上的全部事务信号：即使守护进程稍后补发 Finished，也不会再进入 onTxSignal。
+    if (!d->txPath.isEmpty()) {
+        QDBusConnection bus = QDBusConnection::systemBus();
+        const char *signalNames[] = {"ItemProgress", "Package", "ErrorCode", "Finished", "RequireRestart"};
+        for (const char *sig : signalNames) {
+            bus.disconnect(QLatin1String(PK_SERVICE), d->txPath, QLatin1String(PK_TX_IFACE),
+                           QLatin1String(sig), this, SLOT(onTxSignal(QDBusMessage)));
+        }
+    }
+    d->txPath.clear();
+    delete d->tx;
+    d->tx = nullptr;
 }
 
 PackageKitService::PackageKitService(QObject *parent)
@@ -166,6 +188,7 @@ bool PackageKitService::beginTransaction(Method method, const QStringList &packa
     if (d->busy)
         return false;   // 忙时不抢锁，直接拒绝并由 UI 提示稍后重试（T-16）
 
+    cleanupTransaction();   // 清掉上一事务残留（正常路径应为空）
     d->busy = true;
     d->sawRequireRestart = false;
     d->watchdog->start(transactionTimeoutMs());   // 整周期兜底：超时未见 Finished 则释放 busy
@@ -196,6 +219,12 @@ bool PackageKitService::beginTransaction(Method method, const QStringList &packa
 
 void PackageKitService::onCreateFinished(QDBusPendingCallWatcher *watcher)
 {
+    // 超时已收尾（busy=false）后晚到的 CreateTransaction 回复：不得复活事务。
+    if (!d->busy) {
+        watcher->deleteLater();
+        return;
+    }
+
     QDBusPendingReply<QDBusObjectPath> reply(*watcher);
     watcher->deleteLater();
 
@@ -213,8 +242,9 @@ void PackageKitService::onCreateFinished(QDBusPendingCallWatcher *watcher)
     const bool force = watcher->property("pk.force").toBool();
     const QString path = reply.value().path();
 
-    delete d->tx;
+    cleanupTransaction();   // 防御旧事务残留；正常路径此时为空
     d->tx = new QDBusInterface(PK_SERVICE, path, PK_TX_IFACE, QDBusConnection::systemBus(), this);
+    d->txPath = path;
 
     // 关键（M4 审阅修复）：QDBusInterface 的 SIGNAL() 字符串连接依赖接口内省生成 metaObject；
     // 服务未激活/内省失败时静默返回 false，所有信号都收不到。改用 QDBusConnection 按名连接，
@@ -259,17 +289,18 @@ void PackageKitService::onCreateFinished(QDBusPendingCallWatcher *watcher)
 
     // 方法调用本身失败（非事务 ErrorCode 信号）也要能闭环，避免 busy 卡死。
     if (mw) {
-        connect(mw, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
+        // 绑定发起时的事务路径：超时/结束后晚到的回复，或新事务期间的旧回复，一律忽略。
+        const QString txPath = d->txPath;
+        connect(mw, &QDBusPendingCallWatcher::finished, this, [this, txPath](QDBusPendingCallWatcher *w) {
             QDBusPendingReply<> r(*w);
-            if (r.isError()) {
+            if (r.isError() && d->busy && d->txPath == txPath) {
                 const QString detail = r.error().message();
                 emit errorOccurred(0, errorMessage(0, detail));
                 // finished 信号可能不会到来，主动收尾。
-                if (d->busy) {
-                    d->busy = false;
-                    d->watchdog->stop();
-                    emit finished(exitFromFinished(PK_EXIT_FAILED), detail);
-                }
+                d->busy = false;
+                d->watchdog->stop();
+                cleanupTransaction();   // 旧路径此后即使有信号也一律丢弃
+                emit finished(exitFromFinished(PK_EXIT_FAILED), detail);
             }
             w->deleteLater();
         });
@@ -278,6 +309,11 @@ void PackageKitService::onCreateFinished(QDBusPendingCallWatcher *watcher)
 
 void PackageKitService::onTxSignal(const QDBusMessage &message)
 {
+    // 只处理当前事务的信号：事务结束/超时后晚到的旧信号一律丢弃，
+    // 否则会二次发 finished，或把旧事务的终态串到新事务上。
+    if (!isSignalForTransaction(d->txPath, message.path()))
+        return;
+
     // 按信号名分派；参数从 QDBusMessage::arguments() 按位置取（D-Bus 基础类型已转 QVariant）。
     const QString member = message.member();
     const QList<QVariant> a = message.arguments();
@@ -298,13 +334,15 @@ void PackageKitService::onTxSignal(const QDBusMessage &message)
         emit errorOccurred(code, errorMessage(code, argStr(1)));
     } else if (member == QLatin1String("Finished")) {
         // Finished(u exit, u runtime)
+        const Exit ex = exitFromFinished(argUInt(0));
+        const bool restartNeeded = d->sawRequireRestart;
         d->busy = false;
         d->watchdog->stop();   // 事务正常结束，取消看门狗
-        const Exit ex = exitFromFinished(argUInt(0));
+        cleanupTransaction();  // 断开并清空旧路径：重复/晚到的 Finished 不再二次发信号
         // 只有成功的事务才允许升级为 NeedRestart：/var/run/reboot-required 是系统级标记，
         // 可能由更早的更新遗留；若失败/取消也被它覆盖，会误导用户以为成功。
         if (ex == Exit::Success
-            && needsRestart(d->sawRequireRestart, QFileInfo::exists(QLatin1String(REBOOT_MARKER))))
+            && needsRestart(restartNeeded, QFileInfo::exists(QLatin1String(REBOOT_MARKER))))
             emit finished(Exit::NeedRestart, QString());
         else
             emit finished(ex, QString());
@@ -321,6 +359,7 @@ void PackageKitService::onWatchdogTimeout()
     if (!d->busy)
         return;
     d->busy = false;
+    cleanupTransaction();   // 清空路径：守护进程稍后补发的 Finished 会被归属判定丢弃
     emit errorOccurred(0, QStringLiteral("包管理服务无响应，操作已中止，可重试"));
     emit finished(Exit::Failed, QStringLiteral("transaction timeout"));
 }

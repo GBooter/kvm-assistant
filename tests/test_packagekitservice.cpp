@@ -41,6 +41,19 @@ static void testProgress()
     check(PackageKitService::transactionTimeoutMs() > 0, "watchdog timeout positive");
 }
 
+static void testSignalOwnership()
+{
+    // 事务结束/超时后路径被清空 → 晚到信号必须丢弃，否则会二次发 finished。
+    check(!PackageKitService::isSignalForTransaction(QString(), QStringLiteral("/tx/1")),
+          "no current transaction -> late signal dropped");
+    // 旧事务路径与新事务不同 → 丢弃，避免把旧终态串到新事务。
+    check(!PackageKitService::isSignalForTransaction(QStringLiteral("/tx/2"), QStringLiteral("/tx/1")),
+          "stale transaction path dropped");
+    // 当前事务路径匹配 → 正常处理。
+    check(PackageKitService::isSignalForTransaction(QStringLiteral("/tx/1"), QStringLiteral("/tx/1")),
+          "current transaction path accepted");
+}
+
 static void testBusyError()
 {
     check(PackageKitService::isBusyError(0, QStringLiteral("packagekit is locked by another process")), "busy by lock keyword");
@@ -91,6 +104,7 @@ int main(int argc, char *argv[])
     QCoreApplication app(argc, argv);
     testMethodNames();
     testProgress();
+    testSignalOwnership();
     testBusyError();
     testErrorMapping();
     testExitMapping();
