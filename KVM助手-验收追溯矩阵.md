@@ -1,7 +1,7 @@
 # KVM助手 验收追溯矩阵
 
-- 版本：v1.25（v1.0 全量映射；v1.1 按 P0 基线复测更新 §4；v1.2 按用户决策调整 T-38 一期范围；v1.3 记录 M0 验证结果与证据命名口径；v1.4 记录 M1-① EnvDetector 单元层子项通过；v1.5 记录 M1-② PackageKitService 单元层子项通过；v1.6 记录 M1-③ helper 单元层+越权拒绝进程级子项通过；v1.7 记录 M1-④⑤⑥ 状态机/修复计划/F2 消费者检测单元层子项通过；v1.8 按源码与测试实测修正 §0 状态统计；v1.9 记录 M2-A 纯逻辑地基子项通过；v1.10 记录 M2-B 只读 libvirt 连接/枚举与 IP 展示层子项；v1.11 记录 M2-C1~C5 生命周期写操作真实集成子项；v1.12 记录 M2-C6~C12 创建编排/导入/向导构造子项；v1.13 记录 T-08 自定义目录池与 DAC 所有权子项；v1.14 记录 D 批能力回归：T-12/T-21 实测、T-06 安装器进入、T-07 无 Win11 介质；v1.15 记录 M3a-D1/D2 配置中心壳、快照全流程与 F3 门控子项；v1.16 记录 M3a-D3 扩容门控与 discard 在位子项；v1.17 记录 M3a-D4 迁移/克隆与快照元数据重建子项；v1.18 记录 M3a-D5 计算持久化与网卡/引导/自启子项；v1.19 记录 M3a-D6 ISO 库导入/清理与日志展示侧子项；v1.20 记录 M3a-D7 错误本地化与原文折叠子项；v1.21 记录 G4a 内部子门评审为“有条件通过”；v1.22 记录 D8 关闭 3 项 P1，G4a 复评通过；v1.23 记录 M3b NAT 一键接入与 IP 直显子项；v1.24 记录 M4-A 打包/状态兼容/异常 XML/离屏矩阵/i18n 子项；v1.25 记录 G0~G5 阶段门汇总评审）
-- 日期：2026-11-23
+- 版本：v1.26（v1.0 全量映射；v1.1 按 P0 基线复测更新 §4；v1.2 按用户决策调整 T-38 一期范围；v1.3 记录 M0 验证结果与证据命名口径；v1.4 记录 M1-① EnvDetector 单元层子项通过；v1.5 记录 M1-② PackageKitService 单元层子项通过；v1.6 记录 M1-③ helper 单元层+越权拒绝进程级子项通过；v1.7 记录 M1-④⑤⑥ 状态机/修复计划/F2 消费者检测单元层子项通过；v1.8 按源码与测试实测修正 §0 状态统计；v1.9 记录 M2-A 纯逻辑地基子项通过；v1.10 记录 M2-B 只读 libvirt 连接/枚举与 IP 展示层子项；v1.11 记录 M2-C1~C5 生命周期写操作真实集成子项；v1.12 记录 M2-C6~C12 创建编排/导入/向导构造子项；v1.13 记录 T-08 自定义目录池与 DAC 所有权子项；v1.14 记录 D 批能力回归：T-12/T-21 实测、T-06 安装器进入、T-07 无 Win11 介质；v1.15 记录 M3a-D1/D2 配置中心壳、快照全流程与 F3 门控子项；v1.16 记录 M3a-D3 扩容门控与 discard 在位子项；v1.17 记录 M3a-D4 迁移/克隆与快照元数据重建子项；v1.18 记录 M3a-D5 计算持久化与网卡/引导/自启子项；v1.19 记录 M3a-D6 ISO 库导入/清理与日志展示侧子项；v1.20 记录 M3a-D7 错误本地化与原文折叠子项；v1.21 记录 G4a 内部子门评审为“有条件通过”；v1.22 记录 D8 关闭 3 项 P1，G4a 复评通过；v1.23 记录 M3b NAT 一键接入与 IP 直显子项；v1.24 记录 M4-A 打包/状态兼容/异常 XML/离屏矩阵/i18n 子项；v1.25 记录 G0~G5 阶段门汇总评审；v1.26 记录 V1 测试 VM 内 deb 安装/启动/卸载，T-20 端到端通过，T-04/T-05 仅到包级子项）
+- 日期：2026-11-24
 - 来源：《KVM助手-详细开发指导方案.md》v4.3 §6（T-01~T-38）、《KVM助手-开发流程.md》v1.1 §3.1（v4.3 仅 D-Bus 签名纠偏，验收项口径未变）
 - 用途：把每条验收项绑定到阶段门、任务、验证层次与证据路径；任务归档时必须填入实际证据路径
 
@@ -11,16 +11,16 @@
 
 **38 条验收项已全量映射到 P0~M4，无孤儿项。** 其中 T-32 按职责拆为 T-32a / T-32b 两个子项（分别归 M1 与 M4），T-36 / T-37 在 M2 主验、M3a 复验配置中心侧，T-38 单列 M3b 作为桥接风险闸门。
 
-**当前状态（2026-11-24 实测核对）**：无任何验收项端到端「通过」。39 行中 37 行有单元/进程/构建级子项证据，其余 2 行（T-04、T-05）尚无实现证据。
+**当前状态（2026-11-24 实测核对）**：**1 项端到端「通过」（T-20：测试 VM 内干净安装 → 启动即用 → 卸载无残留）**。其余 38 项有单元/进程/构建级或包级子项证据；T-04、T-05 因「环境管家 → 一键卸载」UI 未交付，仍无法端到端。
 
-| 门 | 未开始 | 有子项证据 | 合计 |
-|---|---|---|---|
-| M1 | 2（T-04、T-05） | 8 | 10 |
-| M2 | 0 | 13 | 13 |
-| M3a | 0 | 10 | 10 |
-| M3b | 0 | 1（T-38） | 1 |
-| M4 | 0 | 5（T-17、T-18、T-19、T-20、T-32b） | 5 |
-| 合计 | 2 | 37 | 39 |
+| 门 | 未开始 | 有子项证据 | 端到端通过 | 合计 |
+|---|---|---|---|---|
+| M1 | 0 | 10（T-04、T-05 新增包级子项） | 0 | 10 |
+| M2 | 0 | 13 | 0 | 13 |
+| M3a | 0 | 10 | 0 | 10 |
+| M3b | 0 | 1（T-38） | 0 | 1 |
+| M4 | 0 | 4（T-17、T-18、T-19、T-32b） | 1（T-20） | 5 |
+| 合计 | 0 | 38 | 1 | 39 |
 
 > 统计口径：`未开始` = 该行无任何已归档证据；`有子项证据` = 仅子项（单元/进程/构建级）通过，原项端到端仍未开始，不得记为「通过」。当前 ctest 34/34、断言 915。
 
@@ -58,8 +58,8 @@ evidence/
 | T-01 | 干净环境一键安装，≤2 次授权，九卡全绿 | M1 | M1-①_envdetector、M1-④_orchestrator | 集成 | `evidence/M1/T-01_*`；单元层子项已验 `evidence/M1/M1-①_envdetector_unit.log` | 单元层通过（36 check/0 fail，含 F1 两态真实对照）；端到端九卡全绿未开始（依赖 M1-④/⑤）|
 | T-02 | 中途重启 / 注销断点续装幂等 | M1 | M1-④_orchestrator | 集成 | `evidence/M1/T-02_*`；子项已验 `evidence/M1/M1-④⑤⑥_orchestrator_unit.log`、`evidence/M4/watchdog-and-statefile.log` | 状态机转移+状态文件 schema 兼容/原子读写子项通过（orchestrator 51 check，含 QSaveFile 磁盘往返与截断丢弃）；真实重启/重登续装未开始 |
 | T-03 | 一键修复（停服务/停网络/删组） | M1 | M1-⑤_repair | 集成 | `evidence/M1/T-03_*`；子项已验 `evidence/M1/M1-④⑤⑥_orchestrator_unit.log`、`evidence/M4/watchdog-and-statefile.log` | 子项通过（单元层：红卡→修复动作映射/绿卡跳过/顺序稳定，含 F1 不误判为加组，51 check）；真实停服务/停网络/删组未执行 |
-| T-04 | 卸载-保留磁盘 | M1 | M1-⑥_uninstall | 集成 | `evidence/M1/T-04_*` | 未开始 |
-| T-05 | 卸载-彻底删除，池目录与无关文件不受影响 | M1 | M1-⑥_uninstall | 故障 | `evidence/M1/T-05_*` | 未开始 |
+| T-04 | 卸载-保留磁盘 | M1 | M1-⑥_uninstall | 集成 | `evidence/M4/v1/V1_验证记录.md` §4；`evidence/M4/v1/v1-39~v1-41*.png` | 包级子项通过：测试 VM 内 `apt purge` 后 `~/vms/a.qcow2` 保留、无二进制/desktop/polkit/DConfig 残留；**环境一键卸载 UI 未交付（环境管家页占位），端到端不可达** |
+| T-05 | 卸载-彻底删除，池目录与无关文件不受影响 | M1 | M1-⑥_uninstall | 故障 | `evidence/M4/v1/V1_验证记录.md` §4；`evidence/M4/v1/v1-39~v1-43*.png` | 包级子项通过：卸载不删池目录、无关文件 `~/keep.txt` 时间戳不变；**池目录彻底删除路径随环境卸载入口缺失，端到端不可达** |
 | T-06 | 向导创建 deepin 25（BIOS+virtio），含中文/空格 ISO 路径 | M2 | M2-①_libvirt、M2-④_wizard | 系统 | `evidence/M2/T-06_*`；子项已验 `evidence/M2/M2-A_pure-logic.log`、`evidence/M2/M2-C_wizard-import.log`、`evidence/M2/M2-D_capability-regression.log` | 环境/镜像层通过（deepin 25.3 真 ISO 经中文/空格路径进入图形安装器，截图证据）；应用向导创建未复跑 |
 | T-07 | 向导创建 Win11（UEFI+TPM+SATA/e1000e），显卡定稿 | M2 | M2-④_wizard、M2-⑦_capability | 系统 | `evidence/M2/T-07_*`；子项已验 `evidence/M2/M2-A_pure-logic.log`、`evidence/M2/M2-C_wizard-import.log` | 无 Win11 ISO（仅 Win7/XP 与 tiny11builder 工具 zip），端到端阻塞；UEFI/TPM/第二光驱仅 XML 生成子项 |
 | T-08 | 自定义存储位置（home 新目录），DAC relabel | M2 | M2-④_wizard | 集成 | `evidence/M2/T-08_*`；子项已验 `evidence/M2/M2-C_custom-storage.log` | 自定义目录池与 qemu 访问子项通过（/tmp 可穿越目录、卷 owner 64055、域可启动）；home 0750 被 UI 拒绝，home 场景未验 |
@@ -74,7 +74,7 @@ evidence/
 | T-17 | 亮×暗 × X11×Wayland 四组合无样式破损 | M4 | M4-①_i18n、M4-④_matrix | 系统 | `evidence/M4/T-17_*`；子项已验 `evidence/M4/M4-A_ctest.log`、`evidence/M4/ui/`、`evidence/M4/M4-A_验证记录.md` | 离屏亮/暗调用与 1x 截图冒烟通过（不重绘主题）；X11/Wayland 四组合真机视觉未验，Wayland 无合成器 |
 | T-18 | 高分屏/字体缩放不溢出不截断 | M4 | M4-④_matrix | 系统 | `evidence/M4/T-18_*`；子项已验 `evidence/M4/M4-A_ctest.log`、`evidence/M4/ui/` | 1.75x 缩放构造通过（1680×1120 / 1575×1085，DPR=1.75，截图留存）；真实高分屏溢出/截断人眼验收未做 |
 | T-19 | 单实例/异常 XML/断线重连 | M4（M0 基础） | M0-②_single、M4-③_errorstate | 故障 | `evidence/M4/T-19_*`；单实例子项 `evidence/M0/M0_single-instance.log`；只读连接子项 `evidence/M2/M2-B_readonly-libvirt.log`；异常 XML `evidence/M4/M4-A_ctest.log` | 单实例+只读枚举子项通过；非法 XML 重写拒绝子项通过（6 check）；真实 libvirtd 断线重连未注入（宿主禁止重启服务） |
-| T-20 | deb 干净安装，lintian 清洁，装完即用 | M4 | M4-⑤_package | 系统 | `evidence/M4/T-20_*`；子项已验 `evidence/M4/deb/` | 打包子项通过（0.4.0-1，lintian 0E/0I/1W 仅 man page，BIND_NOW+PIE，依赖修正 polkitd+pkexec）；干净安装/装完即用/卸载需测试 VM，未执行 |
+| T-20 | deb 干净安装，lintian 清洁，装完即用 | M4 | M4-⑤_package | 系统 | `evidence/M4/v1/V1_验证记录.md`；子项已验 `evidence/M4/deb/` | **端到端通过（2026-11-24，测试 VM）**：deepin 25.3 干净系统 apt 安装 0.4.0-1（依赖 libvirt0/libosinfo 由官方源补齐）→ 启动即用、中文完整、关于 0.4.0、单实例成立 → `apt purge` 后二进制/desktop/polkit/DConfig/helper 全无残留；lintian 0E/0I/1W（仅 man page） |
 | T-21 | 重命名 BIOS/UEFI，nvram 同步性验证 | M2 | M2-③_lifecycle | 能力 | `evidence/M2/T-21_*`；子项已验 `evidence/M2/M2-C_lifecycle-write.log`、`evidence/M2/M2-D_capability-regression.log` | BIOS 关机态重命名通过；UEFI 实测重命名后 nvram 路径仍指旧名（不同步），应用侧禁用策略正确；UI 未预先置灰 |
 | T-22 | 光驱弹出/插入运行中换盘 | M2 | M2-③_lifecycle | 集成 | `evidence/M2/T-22_*`；子项已验 `evidence/M2/M2-C_lifecycle-write.log` | 运行中 SATA 光驱换盘子项通过（真实测试域，XML source 已更新）；guest 识别未验 |
 | T-23 | 发送按键 Ctrl+Alt+Del 送达 | M2 | M2-③_lifecycle | 集成 | `evidence/M2/T-23_*`；子项已验 `evidence/M2/M2-C_lifecycle-write.log` | virDomainSendKey Ctrl+Alt+Del 调用子项通过；guest 送达未验 |
