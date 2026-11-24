@@ -442,6 +442,47 @@ target_link_libraries(kvm-assistant-test-nat PRIVATE
 add_test(NAME nat COMMAND kvm-assistant-test-nat)
 set_tests_properties(nat PROPERTIES TIMEOUT 180)
 
+add_executable(kvm-assistant-test-ui-matrix
+    test_ui_matrix.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/mainwindow.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/vmdetailpage.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/configtransaction.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirtservice.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirtworker.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirtreader.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirtwriter.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirttypes.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/xmlbuilder.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/capabilitytable.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/snapshotlogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/domaincopy.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/vmconfiglogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/isolibrary.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/errorl10n.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/vmstate.cpp
+)
+target_include_directories(kvm-assistant-test-ui-matrix PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-ui-matrix PRIVATE
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Widgets
+    Qt6::Xml
+    Dtk6::Core
+    Dtk6::Gui
+    Dtk6::Widget
+    PkgConfig::LIBVIRT
+)
+add_test(NAME ui-matrix COMMAND kvm-assistant-test-ui-matrix)
+set_tests_properties(ui-matrix PROPERTIES
+    TIMEOUT 30
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;M4_SCREENSHOT_DIR=${CMAKE_SOURCE_DIR}/evidence/M4/ui"
+)
+add_test(NAME ui-matrix-hidpi COMMAND kvm-assistant-test-ui-matrix)
+set_tests_properties(ui-matrix-hidpi PROPERTIES
+    TIMEOUT 30
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_SCALE_FACTOR=1.75;M4_SCREENSHOT_DIR=${CMAKE_SOURCE_DIR}/evidence/M4/ui"
+)
+
 add_executable(kvm-assistant-test-vmdetailpage
     test_vmdetailpage.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/vmdetailpage.cpp

@@ -1,0 +1,33 @@
+Format: 1.8
+Date: Tue, 24 Nov 2026 12:00:00 +0800
+Source: kvm-assistant
+Binary: kvm-assistant kvm-assistant-dbgsym
+Architecture: amd64
+Version: 0.4.0-1
+Distribution: unstable
+Urgency: medium
+Maintainer: KVM Assistant Dev <kvmassistant@users.noreply.github.com>
+Changed-By: KVM Assistant Dev <kvmassistant@users.noreply.github.com>
+Description:
+ kvm-assistant - KVM virtual machine assistant for deepin
+Changes:
+ kvm-assistant (0.4.0-1) unstable; urgency=medium
+ .
+   * M3a configuration center: six tabs, disk resize with snapshot gate,
+     snapshots with three-layer capability gate, migration/clone with
+     snapshot metadata re-registration, ISO library, error localization.
+   * M3b NAT onboarding: one-click default network, IP display, bridge
+     entry disabled with reason for phase 2.
+   * M4 polish: state file schema upgrade handling, packaging refresh.
+Checksums-Sha1:
+ 54375d6e3143bba36177f882112e5c4ccab9b66c 7352628 kvm-assistant-dbgsym_0.4.0-1_amd64.deb
+ cd9490bfe896aca354e073beffba934a16af8c7f 16367 kvm-assistant_0.4.0-1_amd64.buildinfo
+ 80bb662853874675e9556f8037ee4263b91abc6c 314512 kvm-assistant_0.4.0-1_amd64.deb
+Checksums-Sha256:
+ c297c7a5530c9d6e5b4549f7db8d63792e625e0cc61a64f3a526fa5ab00e24c8 7352628 kvm-assistant-dbgsym_0.4.0-1_amd64.deb
+ 6a99c6a8f5e25158f1b6cd21320c29e4ad082aaf0c170223cbd30220e2077c04 16367 kvm-assistant_0.4.0-1_amd64.buildinfo
+ 44f4c2329c6bf099e01536e2b5c362c1afa3fd2d3009a789c308a9b427dacaaf 314512 kvm-assistant_0.4.0-1_amd64.deb
+Files:
+ 0f100e654cf5799f928614347af1681c 7352628 debug optional kvm-assistant-dbgsym_0.4.0-1_amd64.deb
+ 0644923699f0bec6f7e214ebc144da29 16367 utils optional kvm-assistant_0.4.0-1_amd64.buildinfo
+ 6c0906ddc767496363e6afb0e24f26f7 314512 utils optional kvm-assistant_0.4.0-1_amd64.deb

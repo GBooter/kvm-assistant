@@ -153,6 +153,29 @@ static void testRewriteSnapshot()
     check(xml.contains(QStringLiteral("/tmp/b/c1-disk1.qcow2")), "snapshot new path present");
 }
 
+static void testInvalidXml()
+{
+    QString error;
+    QHash<QString, QString> map;
+    check(rewriteForClone(QStringLiteral("<not-xml"), QStringLiteral("c"),
+                          QStringLiteral("u"), map, 1, &error)
+              .isEmpty(),
+          "invalid clone xml rejected");
+    check(!error.isEmpty(), "invalid clone xml error set");
+
+    error.clear();
+    check(rewriteDiskPaths(QStringLiteral("<disk"), map, &error).isEmpty(),
+          "invalid migrate xml rejected");
+    check(!error.isEmpty(), "invalid migrate xml error set");
+
+    error.clear();
+    check(rewriteSnapshotForClone(QStringLiteral("<domainsnapshot"), QStringLiteral("c"),
+                                  QStringLiteral("u"), map, &error)
+              .isEmpty(),
+          "invalid snapshot xml rejected");
+    check(!error.isEmpty(), "invalid snapshot xml error set");
+}
+
 int main(int argc, char *argv[])
 {
     QCoreApplication app(argc, argv);
@@ -160,6 +183,7 @@ int main(int argc, char *argv[])
     testRewriteClone();
     testRewriteDiskPaths();
     testRewriteSnapshot();
+    testInvalidXml();
     testSpace();
     std::printf("%s: domaincopy %d checks, %d failures\n",
                 failures ? "FAIL" : "PASS", checks, failures);

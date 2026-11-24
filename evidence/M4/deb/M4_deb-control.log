@@ -1,0 +1,19 @@
+ 新格式的 Debian 软件包，格式版本 2.0。
+ 大小 314512 字节：主控包=1016 字节。
+     836 bytes,    15 lines      control
+     675 bytes,     8 lines      md5sums
+ Package: kvm-assistant
+ Version: 0.4.0-1
+ Architecture: amd64
+ Maintainer: KVM Assistant Dev <kvmassistant@users.noreply.github.com>
+ Installed-Size: 1061
+ Depends: libc6 (>= 2.38), libdtk6core (>= 6.7.52), libdtk6widget (>= 6.7.52), libgcc-s1 (>= 3.0), libglib2.0-0 (>= 2.12.0), libosinfo-1.0-0 (>= 0.2.6), libqt6core6 (>= 6.8.0), libqt6dbus6 (>= 6.8.0), libqt6gui6 (>= 6.8), libqt6widgets6 (>= 6.8), libqt6xml6 (>= 6.8), libstdc++6 (>= 5), libvirt0 (>= 1.2.19~rc1), polkitd, pkexec
+ Section: utils
+ Priority: optional
+ Homepage: https://github.com/kvmassistant/kvm-assistant
+ Description: KVM virtual machine assistant for deepin
+  A friendly KVM virtual machine assistant for deepin, covering environment
+  checks, virtual machine lifecycle, a guided install wizard, storage and ISO
+  management.
+  .
+  This is not an official deepin application.

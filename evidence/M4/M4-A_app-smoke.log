@@ -1,0 +1,8 @@
+DGuiApplicationHelper: Plase check 'QGuiApplication::setPalette', Don't use it on DTK application.
+Use default DPlatformWindowInterface for the window 1
+Use default DPlatformWindowInterface for the window 1
+Use default DPlatformWindowInterface for the window 1
+Use default DPlatformWindowInterface for the window 2
+Use default DPlatformWindowInterface for the window 2
+Use default DPlatformWindowInterface for the window 3
+Use default DPlatformWindowInterface for the window 3

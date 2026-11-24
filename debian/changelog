@@ -1,3 +1,14 @@
+kvm-assistant (0.4.0-1) unstable; urgency=medium
+
+  * M3a configuration center: six tabs, disk resize with snapshot gate,
+    snapshots with three-layer capability gate, migration/clone with
+    snapshot metadata re-registration, ISO library, error localization.
+  * M3b NAT onboarding: one-click default network, IP display, bridge
+    entry disabled with reason for phase 2.
+  * M4 polish: state file schema upgrade handling, packaging refresh.
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Tue, 24 Nov 2026 12:00:00 +0800
+
 kvm-assistant (0.1.0-1) unstable; urgency=medium
 
   * M0 skeleton: CMake build system, DApplication single instance,
