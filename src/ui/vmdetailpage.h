@@ -13,9 +13,12 @@
 #include <QWidget>
 
 class LibvirtService;
+class QCheckBox;
 class QLabel;
+class QListWidget;
 class QProgressDialog;
 class QPushButton;
+class QSpinBox;
 class QStackedWidget;
 class QStandardItemModel;
 class QTableWidget;
@@ -52,6 +55,13 @@ private slots:
     void updateDiskActions();
     void cloneDomain();
     void migrateDisks();
+    void applyPending();
+    void revertPending();
+    void applyBootOrder();
+    void toggleAutostart(bool enabled);
+    void addNic();
+    void removeNic();
+    void updateNicActions();
 
 private:
     QWidget *buildComputeTab();
@@ -64,10 +74,13 @@ private:
     void rebuildSnapshotTree();
     void updateGating();
     void beginCopy(const QString &label);
+    void updateTransactionUi();
+    void refreshComputeInputs();
     QString selectedSnapshotName() const;
     const libvirtdata::SnapshotInfo *snapshotInfo(const QString &name) const;
     int directChildCount(const QString &name) const;
     const libvirtdata::DiskInfo *selectedDisk() const;
+    const libvirtdata::NicInfo *selectedNic() const;
 
     QString m_domainName;
     LibvirtService *m_service = nullptr;
@@ -86,10 +99,16 @@ private:
     QProgressDialog *m_progress = nullptr;
 
     // 计算
-    QLabel *m_vcpuValue = nullptr;
-    QLabel *m_memoryValue = nullptr;
     QLabel *m_firmwareValue = nullptr;
     QLabel *m_noteValue = nullptr;
+    QSpinBox *m_vcpuSpin = nullptr;
+    QSpinBox *m_memorySpin = nullptr;
+    QLabel *m_computeHint = nullptr;
+
+    // 网络
+    QTableWidget *m_nicTable = nullptr;
+    QPushButton *m_addNicButton = nullptr;
+    QPushButton *m_removeNicButton = nullptr;
 
     // 磁盘
     QTableWidget *m_diskTable = nullptr;
@@ -105,13 +124,15 @@ private:
     QPushButton *m_deleteSnapshot = nullptr;
 
     // 引导
-    QLabel *m_bootValue = nullptr;
-    QLabel *m_autostartValue = nullptr;
+    QListWidget *m_bootList = nullptr;
+    QCheckBox *m_autostartCheck = nullptr;
+    QPushButton *m_applyBootButton = nullptr;
 
     ConfigTransaction m_transaction;
     QLabel *m_previewLabel = nullptr;
     QPushButton *m_applyButton = nullptr;
     QPushButton *m_revertButton = nullptr;
+    bool m_pendingApply = false;
 };
 
 #endif // VMDETAILPAGE_H

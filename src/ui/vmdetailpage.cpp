@@ -2,6 +2,7 @@
 
 #include "base/libvirtservice.h"
 #include "base/domaincopy.h"
+#include "base/vmconfiglogic.h"
 #include "base/vmstate.h"
 
 #include <QAbstractItemView>
@@ -10,6 +11,7 @@
 #include <QDateTime>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QFile>
 #include <QFont>
 #include <QFormLayout>
 #include <QHBoxLayout>
@@ -17,16 +19,22 @@
 #include <QItemSelectionModel>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
+#include <QListWidgetItem>
 #include <QMessageBox>
 #include <QProgressDialog>
 #include <QPushButton>
+#include <QRegularExpression>
+#include <QSignalBlocker>
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QStandardItem>
 #include <QStandardItemModel>
+#include <QSysInfo>
 #include <QTabBar>
 #include <QTableWidget>
 #include <QTableWidgetItem>
+#include <QThread>
 #include <QTreeView>
 #include <QVBoxLayout>
 
@@ -50,6 +58,34 @@ capability::PowerState gateState(vmstate::PowerState state)
 QString firmwareText(bool uefi)
 {
     return uefi ? QStringLiteral("UEFI（pflash）") : QStringLiteral("BIOS");
+}
+
+QString bootDeviceText(const QString &device)
+{
+    if (device == QLatin1String("hd"))
+        return QStringLiteral("硬盘");
+    if (device == QLatin1String("cdrom"))
+        return QStringLiteral("光驱");
+    if (device == QLatin1String("network"))
+        return QStringLiteral("网络");
+    if (device == QLatin1String("fd"))
+        return QStringLiteral("软盘");
+    return device;
+}
+
+int hostMemoryMiB()
+{
+    QFile file(QStringLiteral("/proc/meminfo"));
+    if (!file.open(QIODevice::ReadOnly))
+        return 4096;
+    const QString line = QString::fromLatin1(file.readLine());
+    const QStringList parts =
+        line.split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
+    if (parts.size() < 2)
+        return 4096;
+    bool ok = false;
+    const qint64 kib = parts.at(1).toLongLong(&ok);
+    return ok ? int(kib / 1024) : 4096;
 }
 
 } // namespace
@@ -111,22 +147,22 @@ VmDetailPage::VmDetailPage(const QString &domainName, LibvirtService *service, Q
     layout->addWidget(tabs);
     layout->addWidget(pages, 1);
 
-    // ---- 统一事务栏（本批只读预览） ----
+    // ---- 统一事务栏 ----
     auto *bar = new QHBoxLayout;
     m_previewLabel = new QLabel(this);
     m_previewLabel->setWordWrap(true);
     m_applyButton = new QPushButton(tr("应用"), this);
+    m_applyButton->setObjectName(QStringLiteral("applyConfig"));
     m_revertButton = new QPushButton(tr("恢复"), this);
-    m_applyButton->setEnabled(false);
-    m_revertButton->setEnabled(false);
-    m_previewLabel->setText(tr("无未应用修改（本版本为只读预览，修改功能随后续批次开放）"));
+    m_revertButton->setObjectName(QStringLiteral("revertConfig"));
     bar->addWidget(m_previewLabel, 1);
     bar->addWidget(m_revertButton);
     bar->addWidget(m_applyButton);
     layout->addLayout(bar);
 
-    m_transaction.setApplied(QStringLiteral("vcpu"), tr("CPU 核心数"), QStringLiteral("-"));
-    m_transaction.setApplied(QStringLiteral("memory"), tr("内存"), QStringLiteral("-"));
+    connect(m_applyButton, &QPushButton::clicked, this, &VmDetailPage::applyPending);
+    connect(m_revertButton, &QPushButton::clicked, this, &VmDetailPage::revertPending);
+    updateTransactionUi();
 }
 
 QString VmDetailPage::domainName() const
@@ -137,16 +173,44 @@ QString VmDetailPage::domainName() const
 QWidget *VmDetailPage::buildComputeTab()
 {
     auto *page = new QWidget(this);
-    auto *form = new QFormLayout(page);
-    m_vcpuValue = new QLabel(QStringLiteral("-"), page);
-    m_memoryValue = new QLabel(QStringLiteral("-"), page);
+    auto *layout = new QVBoxLayout(page);
+    auto *form = new QFormLayout;
+
+    const int hostCores = qMax(1, QThread::idealThreadCount());
+    const qint64 hostMiB = qMax<qint64>(512, hostMemoryMiB());
+
+    m_vcpuSpin = new QSpinBox(page);
+    m_vcpuSpin->setObjectName(QStringLiteral("vcpuSpin"));
+    m_vcpuSpin->setRange(1, hostCores);
+    m_vcpuSpin->setSuffix(tr(" 核"));
+    m_memorySpin = new QSpinBox(page);
+    m_memorySpin->setObjectName(QStringLiteral("memorySpin"));
+    m_memorySpin->setRange(256, int(hostMiB));
+    m_memorySpin->setSingleStep(256);
+    m_memorySpin->setSuffix(tr(" MiB"));
     m_firmwareValue = new QLabel(QStringLiteral("-"), page);
     m_noteValue = new QLabel(QStringLiteral("-"), page);
     m_noteValue->setWordWrap(true);
-    form->addRow(tr("CPU 核心数"), m_vcpuValue);
-    form->addRow(tr("内存"), m_memoryValue);
+
+    form->addRow(tr("CPU 核心数"), m_vcpuSpin);
+    form->addRow(tr("内存"), m_memorySpin);
     form->addRow(tr("固件"), m_firmwareValue);
     form->addRow(tr("备注"), m_noteValue);
+    layout->addLayout(form);
+
+    m_computeHint = new QLabel(page);
+    m_computeHint->setWordWrap(true);
+    layout->addWidget(m_computeHint);
+    layout->addStretch();
+
+    connect(m_vcpuSpin, &QSpinBox::valueChanged, this, [this](int value) {
+        m_transaction.setPending(QStringLiteral("vcpu"), QString::number(value));
+        updateTransactionUi();
+    });
+    connect(m_memorySpin, &QSpinBox::valueChanged, this, [this](int value) {
+        m_transaction.setPending(QStringLiteral("memory"), QString::number(value));
+        updateTransactionUi();
+    });
     return page;
 }
 
@@ -252,27 +316,85 @@ QWidget *VmDetailPage::buildNetworkTab()
 {
     auto *page = new QWidget(this);
     auto *layout = new QVBoxLayout(page);
-    auto *label = new QLabel(
-        tr("网络配置将在场景化网络批次提供：NAT 一键上网与 IP 直显归 M3b；"
-           "本页暂不提供网卡修改。"),
+
+    auto *note = new QLabel(
+        tr("「能上网 / 局域网可见」的场景化切换归 M3b；此处提供网卡增删（高级）。"),
         page);
-    label->setWordWrap(true);
-    layout->addWidget(label);
-    layout->addStretch();
+    note->setWordWrap(true);
+    layout->addWidget(note);
+
+    m_nicTable = new QTableWidget(page);
+    m_nicTable->setObjectName(QStringLiteral("nicTable"));
+    m_nicTable->setColumnCount(4);
+    m_nicTable->setHorizontalHeaderLabels({tr("MAC"), tr("型号"), tr("类型"), tr("来源")});
+    m_nicTable->setSelectionBehavior(QAbstractItemView::SelectRows);
+    m_nicTable->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_nicTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_nicTable->verticalHeader()->setVisible(false);
+    m_nicTable->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    m_nicTable->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);
+    layout->addWidget(m_nicTable, 1);
+
+    auto *buttons = new QHBoxLayout;
+    m_addNicButton = new QPushButton(tr("添加网卡…"), page);
+    m_removeNicButton = new QPushButton(tr("移除网卡"), page);
+    buttons->addWidget(m_addNicButton);
+    buttons->addWidget(m_removeNicButton);
+    buttons->addStretch();
+    layout->addLayout(buttons);
+
+    connect(m_addNicButton, &QPushButton::clicked, this, &VmDetailPage::addNic);
+    connect(m_removeNicButton, &QPushButton::clicked, this, &VmDetailPage::removeNic);
+    connect(m_nicTable, &QTableWidget::itemSelectionChanged,
+            this, &VmDetailPage::updateNicActions);
     return page;
 }
 
 QWidget *VmDetailPage::buildBootTab()
 {
     auto *page = new QWidget(this);
-    auto *form = new QFormLayout(page);
-    m_bootValue = new QLabel(QStringLiteral("-"), page);
-    m_autostartValue = new QLabel(QStringLiteral("-"), page);
-    form->addRow(tr("引导顺序"), m_bootValue);
-    form->addRow(tr("开机自启"), m_autostartValue);
-    auto *note = new QLabel(tr("修改引导顺序与自启将在后续批次开放。"), page);
+    auto *layout = new QVBoxLayout(page);
+
+    m_bootList = new QListWidget(page);
+    m_bootList->setObjectName(QStringLiteral("bootList"));
+    layout->addWidget(m_bootList, 1);
+
+    auto *orderButtons = new QHBoxLayout;
+    auto *up = new QPushButton(tr("上移"), page);
+    auto *down = new QPushButton(tr("下移"), page);
+    m_applyBootButton = new QPushButton(tr("保存引导顺序（重启后生效）"), page);
+    orderButtons->addWidget(up);
+    orderButtons->addWidget(down);
+    orderButtons->addWidget(m_applyBootButton);
+    orderButtons->addStretch();
+    layout->addLayout(orderButtons);
+
+    m_autostartCheck = new QCheckBox(tr("开机自启（立即生效）"), page);
+    m_autostartCheck->setObjectName(QStringLiteral("autostart"));
+    layout->addWidget(m_autostartCheck);
+
+    auto *note = new QLabel(
+        tr("引导顺序为冷修改，保存后需重启虚拟机生效；自启开关立即写入。"), page);
     note->setWordWrap(true);
-    form->addRow(QString(), note);
+    layout->addWidget(note);
+    layout->addStretch();
+
+    connect(up, &QPushButton::clicked, this, [this] {
+        const int row = m_bootList->currentRow();
+        if (row <= 0)
+            return;
+        m_bootList->insertItem(row - 1, m_bootList->takeItem(row));
+        m_bootList->setCurrentRow(row - 1);
+    });
+    connect(down, &QPushButton::clicked, this, [this] {
+        const int row = m_bootList->currentRow();
+        if (row < 0 || row >= m_bootList->count() - 1)
+            return;
+        m_bootList->insertItem(row + 1, m_bootList->takeItem(row));
+        m_bootList->setCurrentRow(row + 1);
+    });
+    connect(m_applyBootButton, &QPushButton::clicked, this, &VmDetailPage::applyBootOrder);
+    connect(m_autostartCheck, &QCheckBox::toggled, this, &VmDetailPage::toggleAutostart);
     return page;
 }
 
@@ -298,14 +420,8 @@ void VmDetailPage::setDetail(const QString &name, const libvirtdata::DomainDetai
     m_detail = detail;
     m_detailLoaded = true;
     m_stateLabel->setText(vmstate::text(detail.state));
-    m_vcpuValue->setText(vmstate::vcpuText(detail.vcpu));
-    m_memoryValue->setText(vmstate::memoryText(detail.memoryMiB));
     m_firmwareValue->setText(firmwareText(detail.uefi));
     m_noteValue->setText(detail.note.isEmpty() ? tr("（无）") : detail.note);
-    m_bootValue->setText(detail.bootOrder.isEmpty()
-                             ? tr("默认")
-                             : detail.bootOrder.join(QStringLiteral(" → ")));
-    m_autostartValue->setText(detail.autostart ? tr("已开启") : tr("已关闭"));
 
     m_diskTable->setRowCount(detail.disks.size());
     bool anyDiscard = false;
@@ -353,14 +469,35 @@ void VmDetailPage::setDetail(const QString &name, const libvirtdata::DomainDetai
     }
     updateDiskActions();
 
-    m_transaction.setApplied(QStringLiteral("vcpu"), tr("CPU 核心数"),
-                             QString::number(detail.vcpu));
-    m_transaction.setApplied(QStringLiteral("memory"), tr("内存"),
-                             QStringLiteral("%1 MiB").arg(detail.memoryMiB));
-    m_previewLabel->setText(m_transaction.isDirty()
-                                ? m_transaction.previewText()
-                                : tr("无未应用修改（本版本为只读预览，修改功能随后续批次开放）"));
+    // 网络网卡列表
+    m_nicTable->setRowCount(detail.nics.size());
+    for (int row = 0; row < detail.nics.size(); ++row) {
+        const libvirtdata::NicInfo &nic = detail.nics.at(row);
+        const QStringList cells{nic.mac, nic.model, nic.type, nic.source};
+        for (int column = 0; column < cells.size(); ++column) {
+            auto *item = new QTableWidgetItem(cells.at(column));
+            item->setData(Qt::UserRole, nic.mac);
+            m_nicTable->setItem(row, column, item);
+        }
+    }
+    updateNicActions();
 
+    // 引导顺序与自启
+    m_bootList->clear();
+    QStringList order = detail.bootOrder;
+    if (order.isEmpty())
+        order << QStringLiteral("hd");
+    for (const QString &device : order) {
+        auto *item = new QListWidgetItem(bootDeviceText(device));
+        item->setData(Qt::UserRole, device);
+        m_bootList->addItem(item);
+    }
+    {
+        const QSignalBlocker blocker(m_autostartCheck);
+        m_autostartCheck->setChecked(detail.autostart);
+    }
+
+    refreshComputeInputs();
     updateGating();
     updateSnapshotActions();
 }
@@ -385,6 +522,13 @@ void VmDetailPage::showResult(bool ok, const QString &message)
     m_status->setText(message);
     m_status->setStyleSheet(ok ? QStringLiteral("color: #2e7d32;")
                                : QStringLiteral("color: #d9534f;"));
+    if (ok && m_pendingApply) {
+        m_transaction.markApplied();
+        m_pendingApply = false;
+    } else if (!ok) {
+        m_pendingApply = false;
+    }
+    updateTransactionUi();
     if (ok)
         emit refreshRequested();
 }
@@ -776,6 +920,184 @@ void VmDetailPage::migrateDisks()
     beginCopy(tr("正在迁移存储…"));
     m_service->migrateDisks(m_domainName, poolCombo->currentData().toString(),
                             deleteOld->isChecked());
+}
+
+void VmDetailPage::updateTransactionUi()
+{
+    if (!m_applyButton || !m_revertButton || !m_previewLabel)
+        return;
+    const bool dirty = m_transaction.isDirty();
+    const bool running = m_detail.state == vmstate::PowerState::Running;
+    m_applyButton->setEnabled(dirty);
+    m_revertButton->setEnabled(dirty);
+    m_applyButton->setText(running ? tr("保存并重启") : tr("保存"));
+    m_previewLabel->setText(dirty ? m_transaction.previewText() : tr("无未应用修改"));
+}
+
+void VmDetailPage::refreshComputeInputs()
+{
+    if (!m_vcpuSpin || !m_memorySpin)
+        return;
+
+    const QSignalBlocker vcpuBlocker(m_vcpuSpin);
+    const QSignalBlocker memoryBlocker(m_memorySpin);
+    const int vcpu = qMax(1, m_detail.vcpu);
+    const int memory = qMax(256, m_detail.memoryMiB);
+    m_vcpuSpin->setValue(vcpu);
+    m_memorySpin->setValue(memory);
+
+    m_transaction.setApplied(QStringLiteral("vcpu"), tr("CPU 核心数"),
+                             QString::number(vcpu));
+    m_transaction.setApplied(QStringLiteral("memory"), tr("内存"), QString::number(memory));
+
+    if (m_computeHint) {
+        m_computeHint->setText(
+            m_detail.state == vmstate::PowerState::Running
+                ? tr("冷修改：保存后需重启生效；多项修改会合并为一次保存。")
+                : tr("虚拟机未运行：保存后下次开机生效。"));
+    }
+    updateTransactionUi();
+}
+
+void VmDetailPage::applyPending()
+{
+    if (!m_transaction.isDirty())
+        return;
+
+    const int vcpu = m_transaction.pendingValue(QStringLiteral("vcpu")).toInt();
+    const int memory = m_transaction.pendingValue(QStringLiteral("memory")).toInt();
+    const QString problem =
+        vmconfiglogic::computeError(vcpu, memory, QThread::idealThreadCount(),
+                                    hostMemoryMiB());
+    if (!problem.isEmpty()) {
+        QMessageBox::warning(this, tr("计算配置"), problem);
+        return;
+    }
+
+    const bool reboot = m_detail.state == vmstate::PowerState::Running;
+    if (reboot) {
+        if (QMessageBox::question(
+                this, tr("保存并重启"),
+                tr("运行中的修改需要重启虚拟机才能生效，现在保存并重启？"),
+                QMessageBox::Yes | QMessageBox::No)
+            != QMessageBox::Yes) {
+            return;
+        }
+    }
+
+    m_pendingApply = true;
+    m_service->applyComputeConfig(m_domainName, vcpu, memory, reboot);
+}
+
+void VmDetailPage::revertPending()
+{
+    m_transaction.revert();
+    refreshComputeInputs();
+    updateTransactionUi();
+}
+
+void VmDetailPage::applyBootOrder()
+{
+    if (!m_detailLoaded)
+        return;
+    QStringList devices;
+    for (int i = 0; i < m_bootList->count(); ++i)
+        devices << m_bootList->item(i)->data(Qt::UserRole).toString();
+
+    const QString problem = vmconfiglogic::bootOrderError(devices);
+    if (!problem.isEmpty()) {
+        QMessageBox::warning(this, tr("引导顺序"), problem);
+        return;
+    }
+    m_service->setBootOrder(m_domainName, devices);
+}
+
+void VmDetailPage::toggleAutostart(bool enabled)
+{
+    if (!m_detailLoaded)
+        return;
+    m_service->setAutostart(m_domainName, enabled);
+}
+
+const libvirtdata::NicInfo *VmDetailPage::selectedNic() const
+{
+    if (!m_nicTable)
+        return nullptr;
+    const int row = m_nicTable->currentRow();
+    if (row < 0 || row >= m_detail.nics.size())
+        return nullptr;
+    return &m_detail.nics.at(row);
+}
+
+void VmDetailPage::updateNicActions()
+{
+    if (m_addNicButton)
+        m_addNicButton->setEnabled(m_detailLoaded);
+    if (m_removeNicButton)
+        m_removeNicButton->setEnabled(selectedNic() != nullptr);
+}
+
+void VmDetailPage::addNic()
+{
+    if (!m_detailLoaded)
+        return;
+
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("添加网卡"));
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *form = new QFormLayout;
+    auto *modelCombo = new QComboBox(&dialog);
+    for (const QString &model : vmconfiglogic::nicModels())
+        modelCombo->addItem(model);
+    auto *macEdit = new QLineEdit(&dialog);
+    macEdit->setPlaceholderText(tr("留空自动生成"));
+    auto *networkEdit = new QLineEdit(QStringLiteral("default"), &dialog);
+    form->addRow(tr("型号"), modelCombo);
+    form->addRow(tr("MAC"), macEdit);
+    form->addRow(tr("网络"), networkEdit);
+    layout->addLayout(form);
+    auto *note = new QLabel(
+        tr("网络默认 default 为 NAT；「能上网 / 局域网可见」的一键切换在 M3b 提供。"),
+        &dialog);
+    note->setWordWrap(true);
+    layout->addWidget(note);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel,
+                                         &dialog);
+    layout->addWidget(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+
+    const QString model = modelCombo->currentText();
+    const QString mac = macEdit->text().trimmed();
+    const QString network = networkEdit->text().trimmed();
+    const QString problem = vmconfiglogic::nicError(m_detail.nics.size(), model, mac);
+    if (!problem.isEmpty()) {
+        QMessageBox::warning(this, tr("添加网卡"), problem);
+        return;
+    }
+    if (network.isEmpty()) {
+        QMessageBox::warning(this, tr("添加网卡"), tr("网络不能为空"));
+        return;
+    }
+
+    m_service->addNic(m_domainName, model, mac, network);
+}
+
+void VmDetailPage::removeNic()
+{
+    const libvirtdata::NicInfo *nic = selectedNic();
+    if (!nic)
+        return;
+    if (QMessageBox::question(
+            this, tr("移除网卡"),
+            tr("确定移除网卡 %1？运行中的虚拟机会立即断开该网卡。").arg(nic->mac),
+            QMessageBox::Yes | QMessageBox::No)
+        == QMessageBox::Yes) {
+        m_service->removeNic(m_domainName, nic->mac);
+    }
 }
 
 void VmDetailPage::resizeSelectedDisk()

@@ -2,8 +2,11 @@
 #include "ui/vmdetailpage.h"
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QLabel>
+#include <QListWidget>
 #include <QPushButton>
+#include <QSpinBox>
 #include <QStackedWidget>
 #include <QStandardItemModel>
 #include <QTableWidget>
@@ -146,6 +149,51 @@ int main(int argc, char *argv[])
     page.setDetail(running.name, running);
     check(cloneButton && !cloneButton->isEnabled(), "clone disabled when running");
     check(migrateButton && !migrateButton->isEnabled(), "migrate disabled when running");
+
+    // ---- 计算/网络/引导控件 ----
+    auto *vcpuSpin = page.findChild<QSpinBox *>(QStringLiteral("vcpuSpin"));
+    auto *memorySpin = page.findChild<QSpinBox *>(QStringLiteral("memorySpin"));
+    auto *nicTable = page.findChild<QTableWidget *>(QStringLiteral("nicTable"));
+    auto *bootList = page.findChild<QListWidget *>(QStringLiteral("bootList"));
+    auto *autostart = page.findChild<QCheckBox *>(QStringLiteral("autostart"));
+    auto *applyConfig = page.findChild<QPushButton *>(QStringLiteral("applyConfig"));
+    auto *revertConfig = page.findChild<QPushButton *>(QStringLiteral("revertConfig"));
+    check(vcpuSpin && memorySpin && nicTable && bootList && autostart
+              && applyConfig && revertConfig,
+          "compute/network/boot widgets constructed");
+
+    libvirtdata::NicInfo nic;
+    nic.mac = QStringLiteral("52:54:00:aa:bb:cc");
+    nic.model = QStringLiteral("virtio");
+    nic.type = QStringLiteral("network");
+    nic.source = QStringLiteral("default");
+
+    libvirtdata::DomainDetail configured = shutoff;
+    configured.vcpu = 2;
+    configured.memoryMiB = 1024;
+    configured.nics = {nic};
+    configured.bootOrder = {QStringLiteral("network"), QStringLiteral("hd")};
+    configured.autostart = true;
+    page.setDetail(configured.name, configured);
+    check(vcpuSpin && vcpuSpin->value() == 2, "vcpu spin reflects detail");
+    check(memorySpin && memorySpin->value() == 1024, "memory spin reflects detail");
+    check(nicTable && nicTable->rowCount() == 1, "nic table populated");
+    check(bootList && bootList->count() == 2, "boot list populated");
+    check(bootList && bootList->item(0)->data(Qt::UserRole).toString()
+                         == QLatin1String("network"),
+          "boot list order preserved");
+    check(autostart && autostart->isChecked(), "autostart checkbox reflects detail");
+    check(applyConfig && !applyConfig->isEnabled(), "apply disabled without changes");
+
+    if (vcpuSpin) {
+        vcpuSpin->setValue(4);
+        check(applyConfig && applyConfig->isEnabled(), "apply enabled after change");
+        check(revertConfig && revertConfig->isEnabled(), "revert enabled after change");
+        if (revertConfig)
+            revertConfig->click();
+        check(vcpuSpin->value() == 2, "revert restores applied value");
+        check(applyConfig && !applyConfig->isEnabled(), "apply disabled after revert");
+    }
 
     std::printf("%s: vmdetailpage %d checks, %d failures\n",
                 failures ? "FAIL" : "PASS", checks, failures);

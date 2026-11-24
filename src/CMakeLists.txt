@@ -38,6 +38,8 @@ set(PROJECT_SOURCES
     base/snapshotlogic.h
     base/domaincopy.cpp
     base/domaincopy.h
+    base/vmconfiglogic.cpp
+    base/vmconfiglogic.h
     base/poolpolicy.cpp
     base/poolpolicy.h
     ui/configtransaction.cpp

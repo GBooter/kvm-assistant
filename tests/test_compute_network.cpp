@@ -1,0 +1,311 @@
+#include "base/libvirtreader.h"
+#include "base/libvirtwriter.h"
+
+#include <libvirt/libvirt.h>
+#include <libvirt/virterror.h>
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <thread>
+
+namespace {
+
+constexpr char DOMAIN[] = "m3-test-config";
+constexpr char POOL[] = "m3-test-config-pool";
+constexpr char VOLUME[] = "m3-test-config.qcow2";
+constexpr char NIC_MAC[] = "52:54:00:aa:bb:cc";
+constexpr char NEW_MAC[] = "52:54:00:11:22:33";
+constexpr char HOTPLUG_MAC[] = "52:54:00:44:55:66";
+
+int failures = 0;
+int checks = 0;
+
+void check(bool ok, const char *what)
+{
+    ++checks;
+    if (!ok) {
+        ++failures;
+        std::printf("FAIL: %s\n", what);
+    }
+}
+
+void quietError(void *, virErrorPtr)
+{
+}
+
+QString baseDir()
+{
+    return QStringLiteral("/tmp/kvm-assistant-m3-config");
+}
+
+QString xmlEscape(const QString &value)
+{
+    QString escaped = value;
+    escaped.replace(QLatin1Char('&'), QStringLiteral("&amp;"));
+    escaped.replace(QLatin1Char('<'), QStringLiteral("&lt;"));
+    escaped.replace(QLatin1Char('>'), QStringLiteral("&gt;"));
+    escaped.replace(QLatin1Char('"'), QStringLiteral("&quot;"));
+    return escaped;
+}
+
+void sleepMs(int ms)
+{
+    std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+}
+
+bool waitActive(const char *name, bool active, int timeoutMs)
+{
+    virConnectPtr conn = virConnectOpenReadOnly("qemu:///system");
+    if (!conn)
+        return false;
+    bool matched = false;
+    for (int waited = 0; waited <= timeoutMs; waited += 200) {
+        virDomainPtr domain = virDomainLookupByName(conn, name);
+        if (domain) {
+            const int isActive = virDomainIsActive(domain);
+            virDomainFree(domain);
+            if ((isActive == 1) == active) {
+                matched = true;
+                break;
+            }
+        }
+        sleepMs(200);
+    }
+    virConnectClose(conn);
+    return matched;
+}
+
+void cleanupAll()
+{
+    virConnectPtr conn = virConnectOpen("qemu:///system");
+    if (conn) {
+        virDomainPtr domain = virDomainLookupByName(conn, DOMAIN);
+        if (domain) {
+            if (virDomainIsActive(domain) == 1)
+                virDomainDestroy(domain);
+            virDomainUndefineFlags(domain, VIR_DOMAIN_UNDEFINE_MANAGED_SAVE);
+            virDomainFree(domain);
+        }
+
+        virStoragePoolPtr pool = virStoragePoolLookupByName(conn, POOL);
+        if (pool) {
+            if (virStoragePoolIsActive(pool) == 1) {
+                virStoragePoolRefresh(pool, 0);
+                virStorageVolPtr *volumes = nullptr;
+                const int count = virStoragePoolListAllVolumes(pool, &volumes, 0);
+                for (int i = 0; i < count; ++i) {
+                    if (!volumes[i])
+                        continue;
+                    virStorageVolDelete(volumes[i], 0);
+                    virStorageVolFree(volumes[i]);
+                }
+                if (count > 0)
+                    free(volumes);
+                virStoragePoolDestroy(pool);
+            }
+            virStoragePoolUndefine(pool);
+            virStoragePoolFree(pool);
+        }
+        virConnectClose(conn);
+    }
+    QDir(baseDir()).removeRecursively();
+}
+
+bool setup(QString *error)
+{
+    cleanupAll();
+
+    if (!QDir().mkpath(baseDir())) {
+        *error = QStringLiteral("无法创建测试目录");
+        return false;
+    }
+    QFile::setPermissions(baseDir(),
+                          QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                              | QFileDevice::ExeOwner | QFileDevice::ReadGroup
+                              | QFileDevice::WriteGroup | QFileDevice::ExeGroup
+                              | QFileDevice::ReadOther | QFileDevice::WriteOther
+                              | QFileDevice::ExeOther);
+
+    if (!libvirtwrite::defineDirectoryPool(POOL, baseDir(), error))
+        return false;
+
+    virConnectPtr conn = virConnectOpen("qemu:///system");
+    if (!conn) {
+        *error = libvirtdata::lastErrorText();
+        return false;
+    }
+    virStoragePoolPtr pool = virStoragePoolLookupByName(conn, POOL);
+    if (!pool) {
+        *error = libvirtdata::lastErrorText();
+        virConnectClose(conn);
+        return false;
+    }
+
+    const QString volumeXml = QStringLiteral(
+        "<volume><name>%1</name><capacity unit='MiB'>256</capacity>"
+        "<target><format type='qcow2'/></target>"
+        "<permissions><mode>0660</mode><owner>64055</owner><group>64055</group></permissions>"
+        "</volume>")
+        .arg(QLatin1String(VOLUME));
+    virStorageVolPtr volume = virStorageVolCreateXML(pool, volumeXml.toUtf8().constData(), 0);
+    if (!volume) {
+        *error = libvirtdata::lastErrorText();
+        virStoragePoolFree(pool);
+        virConnectClose(conn);
+        return false;
+    }
+    char *path = virStorageVolGetPath(volume);
+    const QString volumePath = QString::fromUtf8(path);
+    free(path);
+    virStorageVolFree(volume);
+    virStoragePoolFree(pool);
+
+    const QString domainXml = QStringLiteral(
+        "<domain type='kvm'>"
+        "<name>%1</name><memory unit='MiB'>512</memory><vcpu>1</vcpu>"
+        "<os><type arch='x86_64' machine='q35'>hvm</type><boot dev='hd'/></os>"
+        "<features><acpi/><apic/></features>"
+        "<devices>"
+        "<disk type='file' device='disk'><driver name='qemu' type='qcow2' discard='unmap'/>"
+        "<source file='%2'/><target dev='vda' bus='virtio'/></disk>"
+        "<interface type='network'><mac address='%3'/><source network='default'/>"
+        "<model type='virtio'/></interface>"
+        "<memballoon model='virtio'/>"
+        "</devices></domain>")
+        .arg(QLatin1String(DOMAIN), xmlEscape(volumePath), QLatin1String(NIC_MAC));
+    virDomainPtr domain = virDomainDefineXML(conn, domainXml.toUtf8().constData());
+    virConnectClose(conn);
+    if (!domain) {
+        *error = libvirtdata::lastErrorText();
+        return false;
+    }
+    virDomainFree(domain);
+    return true;
+}
+
+libvirtdata::DomainDetail readDetail(QString *error)
+{
+    virConnectPtr conn = virConnectOpenReadOnly("qemu:///system");
+    const libvirtdata::DomainDetail detail =
+        libvirtdata::readDomainDetail(conn, QLatin1String(DOMAIN), error);
+    virConnectClose(conn);
+    return detail;
+}
+
+bool hasNic(const libvirtdata::DomainDetail &detail, const QString &mac,
+            const QString &model)
+{
+    for (const libvirtdata::NicInfo &nic : detail.nics) {
+        if (nic.mac.compare(mac, Qt::CaseInsensitive) == 0)
+            return model.isEmpty() || nic.model == model;
+    }
+    return false;
+}
+
+} // namespace
+
+int main(int argc, char *argv[])
+{
+    QCoreApplication app(argc, argv);
+    virSetErrorFunc(nullptr, quietError);
+    virInitialize();
+
+    QString error;
+    if (!setup(&error)) {
+        std::printf("FAIL: setup: %s\n", qPrintable(error));
+        cleanupAll();
+        return 1;
+    }
+
+    libvirtdata::DomainDetail detail = readDetail(&error);
+    check(error.isEmpty(), "detail read");
+    check(detail.vcpu == 1, "initial vcpu 1");
+    check(detail.memoryMiB == 512, "initial memory 512");
+    check(detail.nics.size() == 1, "initial one nic");
+    check(hasNic(detail, QLatin1String(NIC_MAC), QStringLiteral("virtio")), "initial nic parsed");
+    check(detail.bootOrder == QStringList{QStringLiteral("hd")}, "initial boot order hd");
+
+    // 计算配置持久化
+    check(libvirtwrite::applyComputeConfig(QLatin1String(DOMAIN), 2, 1024, false, &error),
+          "apply compute 2 vcpu / 1024 MiB");
+    detail = readDetail(&error);
+    check(detail.vcpu == 2, "vcpu persisted");
+    check(detail.memoryMiB == 1024, "memory persisted");
+
+    // 自启
+    check(libvirtwrite::setAutostart(QLatin1String(DOMAIN), true, &error), "enable autostart");
+    detail = readDetail(&error);
+    check(detail.autostart, "autostart persisted on");
+    check(libvirtwrite::setAutostart(QLatin1String(DOMAIN), false, &error), "disable autostart");
+    detail = readDetail(&error);
+    check(!detail.autostart, "autostart persisted off");
+
+    // 引导顺序
+    check(libvirtwrite::setBootOrder(QLatin1String(DOMAIN),
+                                     {QStringLiteral("network"), QStringLiteral("hd")}, &error),
+          "set boot order network,hd");
+    detail = readDetail(&error);
+    check(detail.bootOrder == (QStringList{QStringLiteral("network"), QStringLiteral("hd")}),
+          "boot order persisted");
+
+    // 网卡增删（关机态）
+    check(libvirtwrite::addNic(QLatin1String(DOMAIN), QStringLiteral("e1000e"),
+                               QLatin1String(NEW_MAC), QStringLiteral("default"), &error),
+          "add e1000e nic");
+    detail = readDetail(&error);
+    check(detail.nics.size() == 2, "two nics after add");
+    check(hasNic(detail, QLatin1String(NEW_MAC), QStringLiteral("e1000e")), "new nic parsed");
+
+    check(libvirtwrite::removeNic(QLatin1String(DOMAIN), QLatin1String(NEW_MAC), &error),
+          "remove added nic");
+    detail = readDetail(&error);
+    check(detail.nics.size() == 1, "one nic after remove");
+    check(!hasNic(detail, QLatin1String(NEW_MAC), QString()), "removed nic absent");
+
+    // 运行态：冷修改写入 config，热插拔网卡
+    if (libvirtwrite::startDomain(QLatin1String(DOMAIN), &error)
+        && waitActive(DOMAIN, true, 8000)) {
+        check(libvirtwrite::applyComputeConfig(QLatin1String(DOMAIN), 3, 1536, false, &error),
+              "apply compute while running");
+        detail = readDetail(&error);
+        check(detail.vcpu == 3 && detail.memoryMiB == 1536,
+              "running cold config persisted");
+
+        check(libvirtwrite::addNic(QLatin1String(DOMAIN), QStringLiteral("virtio"),
+                                   QLatin1String(HOTPLUG_MAC), QStringLiteral("default"), &error),
+              "hotplug nic while running");
+        detail = readDetail(&error);
+        check(hasNic(detail, QLatin1String(HOTPLUG_MAC), QStringLiteral("virtio")),
+              "hotplug nic present");
+        check(libvirtwrite::removeNic(QLatin1String(DOMAIN), QLatin1String(HOTPLUG_MAC), &error),
+              "hot-unplug nic");
+        detail = readDetail(&error);
+        check(!hasNic(detail, QLatin1String(HOTPLUG_MAC), QString()), "hot-unplug nic absent");
+
+        libvirtwrite::forceOffDomain(QLatin1String(DOMAIN), &error);
+        waitActive(DOMAIN, false, 5000);
+    } else {
+        std::printf("SKIP: domain did not stay running; live config not verified\n");
+    }
+
+    cleanupAll();
+    {
+        virConnectPtr checkConn = virConnectOpenReadOnly("qemu:///system");
+        if (checkConn) {
+            check(virDomainLookupByName(checkConn, DOMAIN) == nullptr, "domain cleaned");
+            check(virStoragePoolLookupByName(checkConn, POOL) == nullptr, "pool cleaned");
+            virConnectClose(checkConn);
+        }
+        check(!QDir(baseDir()).exists(), "test directory removed");
+    }
+
+    std::printf("%s: compute-network %d checks, %d failures\n",
+                failures ? "FAIL" : "PASS", checks, failures);
+    return failures ? 1 : 0;
+}

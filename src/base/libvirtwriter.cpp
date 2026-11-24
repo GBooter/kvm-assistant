@@ -3,6 +3,7 @@
 #include "base/libvirtreader.h"
 #include "base/domaincopy.h"
 #include "base/snapshotlogic.h"
+#include "base/vmconfiglogic.h"
 #include "base/xmlbuilder.h"
 
 #include <libvirt/libvirt.h>
@@ -1422,6 +1423,198 @@ bool cloneDomain(const QString &sourceName, const QString &newName,
 
     if (progress)
         progress(100, QStringLiteral("克隆完成"));
+    return true;
+}
+
+bool applyComputeConfig(const QString &domainName, int vcpu, int memoryMiB, bool rebootNow,
+                        QString *error)
+{
+    ConnectionGuard conn;
+    if (!openRw(conn, error))
+        return false;
+    DomainGuard domain{lookup(conn.conn, domainName, error)};
+    if (!domain.domain)
+        return false;
+
+    // 冷配置直接改持久 XML：对本机 libvirt 而言，AFFECT_CONFIG 在关机态/运行态
+    // 的 vcpu/内存语义不一致，读-改-写更可控。
+    const QString xml = domainXml(domain.domain, VIR_DOMAIN_XML_INACTIVE);
+    QDomDocument doc;
+    if (!doc.setContent(xml))
+        return fail(error, QStringLiteral("读取虚拟机 XML 失败"));
+
+    QDomElement root = doc.documentElement();
+    QDomElement vcpuElement = root.firstChildElement(QStringLiteral("vcpu"));
+    if (vcpuElement.isNull()) {
+        vcpuElement = doc.createElement(QStringLiteral("vcpu"));
+        root.insertAfter(vcpuElement, root.firstChildElement(QStringLiteral("name")));
+    }
+    while (!vcpuElement.firstChild().isNull())
+        vcpuElement.removeChild(vcpuElement.firstChild());
+    vcpuElement.appendChild(doc.createTextNode(QString::number(vcpu)));
+    if (vcpuElement.hasAttribute(QStringLiteral("current")))
+        vcpuElement.setAttribute(QStringLiteral("current"), vcpu);
+
+    const auto setMemory = [&](const QString &tag) {
+        QDomElement element = root.firstChildElement(tag);
+        if (element.isNull())
+            return;
+        element.setAttribute(QStringLiteral("unit"), QStringLiteral("MiB"));
+        while (!element.firstChild().isNull())
+            element.removeChild(element.firstChild());
+        element.appendChild(doc.createTextNode(QString::number(memoryMiB)));
+    };
+    setMemory(QStringLiteral("memory"));
+    setMemory(QStringLiteral("currentMemory"));
+
+    virResetLastError();
+    virDomainPtr redefined = virDomainDefineXML(conn.conn, doc.toString(4).toUtf8().constData());
+    if (!redefined)
+        return fail(error, QStringLiteral("保存计算配置失败：%1")
+                               .arg(libvirtdata::lastErrorText()));
+    virDomainFree(redefined);
+
+    if (rebootNow && virDomainIsActive(domain.domain) == 1) {
+        virResetLastError();
+        if (virDomainReboot(domain.domain, 0) < 0) {
+            return fail(error, QStringLiteral("配置已保存，但重启失败：%1")
+                                   .arg(libvirtdata::lastErrorText()));
+        }
+    }
+    return true;
+}
+
+bool setAutostart(const QString &domainName, bool enabled, QString *error)
+{
+    ConnectionGuard conn;
+    if (!openRw(conn, error))
+        return false;
+    DomainGuard domain{lookup(conn.conn, domainName, error)};
+    if (!domain.domain)
+        return false;
+
+    virResetLastError();
+    if (virDomainSetAutostart(domain.domain, enabled ? 1 : 0) < 0)
+        return fail(error, QStringLiteral("设置开机自启失败：%1")
+                               .arg(libvirtdata::lastErrorText()));
+    return true;
+}
+
+bool setBootOrder(const QString &domainName, const QStringList &devices, QString *error)
+{
+    const QString problem = vmconfiglogic::bootOrderError(devices);
+    if (!problem.isEmpty())
+        return fail(error, problem);
+
+    ConnectionGuard conn;
+    if (!openRw(conn, error))
+        return false;
+    DomainGuard domain{lookup(conn.conn, domainName, error)};
+    if (!domain.domain)
+        return false;
+
+    const QString xml = domainXml(domain.domain, VIR_DOMAIN_XML_INACTIVE);
+    QDomDocument doc;
+    if (!doc.setContent(xml))
+        return fail(error, QStringLiteral("读取虚拟机 XML 失败"));
+
+    QDomElement os = doc.documentElement().firstChildElement(QStringLiteral("os"));
+    if (os.isNull())
+        return fail(error, QStringLiteral("虚拟机 XML 缺少 os 配置"));
+
+    QDomNodeList children = os.childNodes();
+    for (int i = children.size() - 1; i >= 0; --i) {
+        if (children.at(i).toElement().tagName() == QLatin1String("boot"))
+            os.removeChild(children.at(i));
+    }
+    for (const QString &device : devices) {
+        QDomElement boot = doc.createElement(QStringLiteral("boot"));
+        boot.setAttribute(QStringLiteral("dev"), device);
+        os.appendChild(boot);
+    }
+
+    virResetLastError();
+    virDomainPtr redefined = virDomainDefineXML(conn.conn, doc.toString(4).toUtf8().constData());
+    if (!redefined)
+        return fail(error, QStringLiteral("保存引导顺序失败：%1")
+                               .arg(libvirtdata::lastErrorText()));
+    virDomainFree(redefined);
+    return true;
+}
+
+bool addNic(const QString &domainName, const QString &model, const QString &mac,
+            const QString &network, QString *error)
+{
+    ConnectionGuard conn;
+    if (!openRw(conn, error))
+        return false;
+    DomainGuard domain{lookup(conn.conn, domainName, error)};
+    if (!domain.domain)
+        return false;
+
+    const QString xml = domainXml(domain.domain, VIR_DOMAIN_XML_INACTIVE);
+    QDomDocument doc;
+    if (!doc.setContent(xml))
+        return fail(error, QStringLiteral("读取虚拟机 XML 失败"));
+    const int existing = doc.elementsByTagName(QStringLiteral("interface")).size();
+    const QString problem = vmconfiglogic::nicError(existing, model, mac);
+    if (!problem.isEmpty())
+        return fail(error, problem);
+
+    QString buildError;
+    const QString deviceXml = vmconfiglogic::nicXml(model, mac, network, &buildError);
+    if (deviceXml.isEmpty())
+        return fail(error, buildError);
+
+    const bool active = virDomainIsActive(domain.domain) == 1;
+    const unsigned int flags = active
+        ? (VIR_DOMAIN_DEVICE_MODIFY_LIVE | VIR_DOMAIN_DEVICE_MODIFY_CONFIG)
+        : VIR_DOMAIN_DEVICE_MODIFY_CONFIG;
+    virResetLastError();
+    if (virDomainAttachDeviceFlags(domain.domain, deviceXml.toUtf8().constData(), flags) < 0)
+        return fail(error, QStringLiteral("添加网卡失败：%1").arg(libvirtdata::lastErrorText()));
+    return true;
+}
+
+bool removeNic(const QString &domainName, const QString &mac, QString *error)
+{
+    ConnectionGuard conn;
+    if (!openRw(conn, error))
+        return false;
+    DomainGuard domain{lookup(conn.conn, domainName, error)};
+    if (!domain.domain)
+        return false;
+
+    const bool active = virDomainIsActive(domain.domain) == 1;
+    const QString xml = domainXml(domain.domain, active ? 0 : VIR_DOMAIN_XML_INACTIVE);
+    QDomDocument doc;
+    if (!doc.setContent(xml))
+        return fail(error, QStringLiteral("读取虚拟机 XML 失败"));
+
+    QDomElement target;
+    const QDomNodeList interfaces = doc.elementsByTagName(QStringLiteral("interface"));
+    for (int i = 0; i < interfaces.size(); ++i) {
+        const QDomElement interface = interfaces.at(i).toElement();
+        const QDomElement macElement = interface.firstChildElement(QStringLiteral("mac"));
+        if (macElement.attribute(QStringLiteral("address"))
+            .compare(mac, Qt::CaseInsensitive) == 0) {
+            target = interface;
+            break;
+        }
+    }
+    if (target.isNull())
+        return fail(error, QStringLiteral("未找到网卡：%1").arg(mac));
+
+    QString deviceXml;
+    QTextStream stream(&deviceXml);
+    target.save(stream, 4);
+
+    const unsigned int flags = active
+        ? (VIR_DOMAIN_DEVICE_MODIFY_LIVE | VIR_DOMAIN_DEVICE_MODIFY_CONFIG)
+        : VIR_DOMAIN_DEVICE_MODIFY_CONFIG;
+    virResetLastError();
+    if (virDomainDetachDeviceFlags(domain.domain, deviceXml.toUtf8().constData(), flags) < 0)
+        return fail(error, QStringLiteral("移除网卡失败：%1").arg(libvirtdata::lastErrorText()));
     return true;
 }
 

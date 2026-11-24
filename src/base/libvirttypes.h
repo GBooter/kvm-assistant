@@ -59,6 +59,13 @@ struct DiskInfo {
     bool discard = false; // driver discard='unmap'
 };
 
+struct NicInfo {
+    QString mac;
+    QString model;
+    QString type;     // network / bridge
+    QString source;   // 网络名或桥名
+};
+
 struct DomainDetail {
     QString name;
     QString uuid;
@@ -73,6 +80,7 @@ struct DomainDetail {
     int snapshotCount = 0;
     QString note;
     QVector<DiskInfo> disks;
+    QVector<NicInfo> nics;
     QStringList bootOrder;
 };
 

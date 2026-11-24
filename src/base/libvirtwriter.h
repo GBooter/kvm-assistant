@@ -79,6 +79,15 @@ bool cloneDomain(const QString &sourceName, const QString &newName,
                  const QString &targetPoolName, const ProgressCallback &progress,
                  const CancelCheck &cancelled, QString *error);
 
+// ---- 计算 / 网络 / 引导（M3a-D5 / T-14、T-15）----
+bool applyComputeConfig(const QString &domainName, int vcpu, int memoryMiB, bool rebootNow,
+                        QString *error);
+bool setAutostart(const QString &domainName, bool enabled, QString *error);
+bool setBootOrder(const QString &domainName, const QStringList &devices, QString *error);
+bool addNic(const QString &domainName, const QString &model, const QString &mac,
+            const QString &network, QString *error);
+bool removeNic(const QString &domainName, const QString &mac, QString *error);
+
 // ---- 创建向导编排（C6~C12）----
 struct CreatePlan {
     xmlbuilder::DomainSpec spec;

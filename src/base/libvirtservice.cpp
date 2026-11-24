@@ -284,3 +284,54 @@ void LibvirtService::cancelCopy()
 {
     m_worker->requestCancelCopy();
 }
+
+void LibvirtService::applyComputeConfig(const QString &domainName, int vcpu, int memoryMiB,
+                                        bool reboot)
+{
+    LibvirtWorker::WriteRequest value;
+    value.type = LibvirtWorker::WriteRequest::SetCompute;
+    value.name = domainName;
+    value.vcpu = vcpu;
+    value.memoryMiB = memoryMiB;
+    value.reboot = reboot;
+    m_worker->postWrite(value);
+}
+
+void LibvirtService::setAutostart(const QString &domainName, bool enabled)
+{
+    LibvirtWorker::WriteRequest value;
+    value.type = LibvirtWorker::WriteRequest::SetAutostart;
+    value.name = domainName;
+    value.flag = enabled;
+    m_worker->postWrite(value);
+}
+
+void LibvirtService::setBootOrder(const QString &domainName, const QStringList &devices)
+{
+    LibvirtWorker::WriteRequest value;
+    value.type = LibvirtWorker::WriteRequest::SetBootOrder;
+    value.name = domainName;
+    value.bootOrder = devices;
+    m_worker->postWrite(value);
+}
+
+void LibvirtService::addNic(const QString &domainName, const QString &model,
+                            const QString &mac, const QString &network)
+{
+    LibvirtWorker::WriteRequest value;
+    value.type = LibvirtWorker::WriteRequest::AddNic;
+    value.name = domainName;
+    value.arg = model;
+    value.mac = mac;
+    value.description = network;
+    m_worker->postWrite(value);
+}
+
+void LibvirtService::removeNic(const QString &domainName, const QString &mac)
+{
+    LibvirtWorker::WriteRequest value;
+    value.type = LibvirtWorker::WriteRequest::RemoveNic;
+    value.name = domainName;
+    value.arg = mac;
+    m_worker->postWrite(value);
+}

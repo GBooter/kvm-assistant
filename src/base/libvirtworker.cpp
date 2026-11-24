@@ -304,6 +304,36 @@ void LibvirtWorker::executeWrite(const WriteRequest &request)
             message = QStringLiteral("已克隆：%1").arg(request.arg);
         break;
     }
+    case WriteRequest::SetCompute:
+        ok = libvirtwrite::applyComputeConfig(request.name, request.vcpu, request.memoryMiB,
+                                              request.reboot, &error);
+        if (ok)
+            message = request.reboot
+                ? QStringLiteral("已保存计算配置并重启")
+                : QStringLiteral("已保存计算配置（重启后生效）");
+        break;
+    case WriteRequest::SetAutostart:
+        ok = libvirtwrite::setAutostart(request.name, request.flag, &error);
+        if (ok)
+            message = request.flag ? QStringLiteral("已开启开机自启")
+                                   : QStringLiteral("已关闭开机自启");
+        break;
+    case WriteRequest::SetBootOrder:
+        ok = libvirtwrite::setBootOrder(request.name, request.bootOrder, &error);
+        if (ok)
+            message = QStringLiteral("已保存引导顺序（重启后生效）");
+        break;
+    case WriteRequest::AddNic:
+        ok = libvirtwrite::addNic(request.name, request.arg, request.mac,
+                                  request.description, &error);
+        if (ok)
+            message = QStringLiteral("已添加网卡");
+        break;
+    case WriteRequest::RemoveNic:
+        ok = libvirtwrite::removeNic(request.name, request.arg, &error);
+        if (ok)
+            message = QStringLiteral("已移除网卡");
+        break;
     case WriteRequest::CreateDomain: {
         const auto progress = [this](int percent, const QString &progressMessage) {
             emit importProgress(percent, progressMessage);

@@ -231,7 +231,23 @@ void fillDomainDetail(virConnectPtr conn, DomainDetail &detail, const QString &x
     bool inOs = false;
     bool inDevices = false;
     bool inDisk = false;
+    bool inInterface = false;
     DiskInfo disk;
+    NicInfo nic;
+
+    const auto memoryToMiB = [](const QString &text, const QString &unit) {
+        bool ok = false;
+        const qint64 value = text.toLongLong(&ok);
+        if (!ok)
+            return 0;
+        if (unit == QLatin1String("KiB"))
+            return int(value / 1024);
+        if (unit == QLatin1String("GiB"))
+            return int(value * 1024);
+        if (unit == QLatin1String("bytes"))
+            return int(value / (1024 * 1024));
+        return int(value);   // 默认 MiB
+    };
 
     while (!reader.atEnd()) {
         const QXmlStreamReader::TokenType token = reader.readNext();
@@ -242,6 +258,13 @@ void fillDomainDetail(virConnectPtr conn, DomainDetail &detail, const QString &x
                 inOs = true;
             } else if (name == QLatin1String("devices")) {
                 inDevices = true;
+            } else if (name == QLatin1String("vcpu")) {
+                detail.vcpu = reader.readElementText().toInt();
+            } else if (name == QLatin1String("memory")) {
+                const QString unit = attrs.value(QLatin1String("unit")).toString();
+                const int mib = memoryToMiB(reader.readElementText(), unit);
+                if (mib > 0)
+                    detail.memoryMiB = mib;
             } else if (inOs && name == QLatin1String("loader")) {
                 if (attrs.value(QLatin1String("type")) == QLatin1String("pflash"))
                     detail.uefi = true;
@@ -267,6 +290,20 @@ void fillDomainDetail(virConnectPtr conn, DomainDetail &detail, const QString &x
                 disk.bus = attrs.value(QLatin1String("bus")).toString();
             } else if (inDevices && name == QLatin1String("hostdev")) {
                 detail.hasHostdev = true;
+            } else if (inDevices && name == QLatin1String("interface")) {
+                inInterface = true;
+                nic = NicInfo{};
+                nic.type = attrs.value(QLatin1String("type")).toString();
+            } else if (inInterface && name == QLatin1String("mac")) {
+                nic.mac = attrs.value(QLatin1String("address")).toString();
+            } else if (inInterface && name == QLatin1String("model")) {
+                nic.model = attrs.value(QLatin1String("type")).toString();
+            } else if (inInterface && name == QLatin1String("source")) {
+                nic.source = attrs.value(QLatin1String("network")).toString();
+                if (nic.source.isEmpty())
+                    nic.source = attrs.value(QLatin1String("bridge")).toString();
+                if (nic.source.isEmpty())
+                    nic.source = attrs.value(QLatin1String("dev")).toString();
             }
         } else if (token == QXmlStreamReader::EndElement) {
             const QString name = reader.name().toString();
@@ -274,6 +311,9 @@ void fillDomainDetail(virConnectPtr conn, DomainDetail &detail, const QString &x
                 inOs = false;
             } else if (name == QLatin1String("devices")) {
                 inDevices = false;
+            } else if (name == QLatin1String("interface") && inInterface) {
+                inInterface = false;
+                detail.nics << nic;
             } else if (name == QLatin1String("disk") && inDisk) {
                 inDisk = false;
                 if (disk.device == QLatin1String("disk")) {

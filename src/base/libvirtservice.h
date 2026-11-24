@@ -64,6 +64,12 @@ public slots:
     void cloneDomain(const QString &sourceName, const QString &newName,
                      const QString &targetPoolName);
     void cancelCopy();
+    void applyComputeConfig(const QString &domainName, int vcpu, int memoryMiB, bool reboot);
+    void setAutostart(const QString &domainName, bool enabled);
+    void setBootOrder(const QString &domainName, const QStringList &devices);
+    void addNic(const QString &domainName, const QString &model, const QString &mac,
+                const QString &network);
+    void removeNic(const QString &domainName, const QString &mac);
 
 signals:
     void snapshotReady(libvirtdata::Snapshot snapshot);

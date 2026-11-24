@@ -1,0 +1,62 @@
+Internal ctest changing into directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build
+Test project /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build
+      Start  1: appconfig
+ 1/28 Test  #1: appconfig ........................   Passed    0.01 sec
+      Start  2: envdetector
+ 2/28 Test  #2: envdetector ......................   Passed    0.04 sec
+      Start  3: packagekitservice
+ 3/28 Test  #3: packagekitservice ................   Passed    0.02 sec
+      Start  4: helper
+ 4/28 Test  #4: helper ...........................   Passed    0.01 sec
+      Start  5: orchestrator
+ 5/28 Test  #5: orchestrator .....................   Passed    0.02 sec
+      Start  6: xmlbuilder
+ 6/28 Test  #6: xmlbuilder .......................   Passed    0.00 sec
+      Start  7: capabilitytable
+ 7/28 Test  #7: capabilitytable ..................   Passed    0.01 sec
+      Start  8: viewerlauncher
+ 8/28 Test  #8: viewerlauncher ...................   Passed    0.00 sec
+      Start  9: wizardlogic
+ 9/28 Test  #9: wizardlogic ......................   Passed    0.01 sec
+      Start 10: vmstate
+10/28 Test #10: vmstate ..........................   Passed    0.00 sec
+      Start 11: libvirtmapping
+11/28 Test #11: libvirtmapping ...................   Passed    0.01 sec
+      Start 12: libvirtreader
+12/28 Test #12: libvirtreader ....................   Passed    0.02 sec
+      Start 13: vmlistmodel
+13/28 Test #13: vmlistmodel ......................   Passed    0.01 sec
+      Start 14: libvirtservice
+14/28 Test #14: libvirtservice ...................   Passed    0.02 sec
+      Start 15: libvirtwriter
+15/28 Test #15: libvirtwriter ....................   Passed    0.01 sec
+      Start 16: libvirtwrite
+16/28 Test #16: libvirtwrite .....................   Passed    3.42 sec
+      Start 17: osidentity
+17/28 Test #17: osidentity .......................   Passed    0.01 sec
+      Start 18: createwizard
+18/28 Test #18: createwizard .....................   Passed    0.21 sec
+      Start 19: snapshotlogic
+19/28 Test #19: snapshotlogic ....................   Passed    0.01 sec
+      Start 20: configtransaction
+20/28 Test #20: configtransaction ................   Passed    0.00 sec
+      Start 21: poolpolicy
+21/28 Test #21: poolpolicy .......................   Passed    0.01 sec
+      Start 22: snapshotwrite
+22/28 Test #22: snapshotwrite ....................   Passed    0.22 sec
+      Start 23: resize
+23/28 Test #23: resize ...........................   Passed    0.74 sec
+      Start 24: domaincopy
+24/28 Test #24: domaincopy .......................   Passed    0.00 sec
+      Start 25: clone-migrate
+25/28 Test #25: clone-migrate ....................   Passed    1.00 sec
+      Start 26: vmconfiglogic
+26/28 Test #26: vmconfiglogic ....................   Passed    0.01 sec
+      Start 27: compute-network
+27/28 Test #27: compute-network ..................   Passed    5.85 sec
+      Start 28: vmdetailpage
+28/28 Test #28: vmdetailpage .....................   Passed    0.07 sec
+
+100% tests passed, 0 tests failed out of 28
+
+Total Test time (real) =  11.74 sec
