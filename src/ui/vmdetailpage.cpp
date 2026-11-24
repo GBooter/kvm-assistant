@@ -13,6 +13,7 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFile>
+#include <QFileDialog>
 #include <QFont>
 #include <QFormLayout>
 #include <QHBoxLayout>
@@ -241,9 +242,21 @@ QWidget *VmDetailPage::buildDiskTab()
     m_resizeDiskButton->setObjectName(QStringLiteral("resizeDisk"));
     m_migrateButton = new QPushButton(tr("迁移存储…"), page);
     m_migrateButton->setObjectName(QStringLiteral("migrateStorage"));
+    m_addDiskButton = new QPushButton(tr("添加磁盘…"), page);
+    m_addDiskButton->setObjectName(QStringLiteral("addDisk"));
+    m_removeDiskButton = new QPushButton(tr("移除磁盘"), page);
+    m_removeDiskButton->setObjectName(QStringLiteral("removeDisk"));
+    m_ejectButton = new QPushButton(tr("弹出光驱"), page);
+    m_ejectButton->setObjectName(QStringLiteral("ejectMedia"));
+    m_insertButton = new QPushButton(tr("插入 ISO…"), page);
+    m_insertButton->setObjectName(QStringLiteral("insertMedia"));
     buttons->addWidget(refresh);
     buttons->addWidget(m_resizeDiskButton);
     buttons->addWidget(m_migrateButton);
+    buttons->addWidget(m_addDiskButton);
+    buttons->addWidget(m_removeDiskButton);
+    buttons->addWidget(m_ejectButton);
+    buttons->addWidget(m_insertButton);
     buttons->addStretch();
     layout->addLayout(buttons);
 
@@ -261,6 +274,10 @@ QWidget *VmDetailPage::buildDiskTab()
     connect(refresh, &QPushButton::clicked, this, &VmDetailPage::refreshRequested);
     connect(m_resizeDiskButton, &QPushButton::clicked, this, &VmDetailPage::resizeSelectedDisk);
     connect(m_migrateButton, &QPushButton::clicked, this, &VmDetailPage::migrateDisks);
+    connect(m_addDiskButton, &QPushButton::clicked, this, &VmDetailPage::addDisk);
+    connect(m_removeDiskButton, &QPushButton::clicked, this, &VmDetailPage::removeDisk);
+    connect(m_ejectButton, &QPushButton::clicked, this, &VmDetailPage::ejectMedia);
+    connect(m_insertButton, &QPushButton::clicked, this, &VmDetailPage::insertMedia);
     connect(m_diskTable, &QTableWidget::itemSelectionChanged,
             this, &VmDetailPage::updateDiskActions);
     return page;
@@ -294,9 +311,12 @@ QWidget *VmDetailPage::buildSnapshotTab()
     m_createSnapshot->setObjectName(QStringLiteral("createSnapshot"));
     m_revertSnapshot = new QPushButton(tr("回滚"), page);
     m_deleteSnapshot = new QPushButton(tr("删除"), page);
+    m_probeButton = new QPushButton(tr("检测快照能力"), page);
+    m_probeButton->setObjectName(QStringLiteral("probeSnapshot"));
     buttons->addWidget(m_createSnapshot);
     buttons->addWidget(m_revertSnapshot);
     buttons->addWidget(m_deleteSnapshot);
+    buttons->addWidget(m_probeButton);
     buttons->addStretch();
     layout->addLayout(buttons);
 
@@ -308,6 +328,7 @@ QWidget *VmDetailPage::buildSnapshotTab()
     connect(m_createSnapshot, &QPushButton::clicked, this, &VmDetailPage::createSnapshot);
     connect(m_revertSnapshot, &QPushButton::clicked, this, &VmDetailPage::revertSelectedSnapshot);
     connect(m_deleteSnapshot, &QPushButton::clicked, this, &VmDetailPage::deleteSelectedSnapshot);
+    connect(m_probeButton, &QPushButton::clicked, this, &VmDetailPage::probeSnapshot);
     connect(m_snapshotView->selectionModel(), &QItemSelectionModel::selectionChanged,
             this, &VmDetailPage::updateSnapshotActions);
 
@@ -404,13 +425,30 @@ QWidget *VmDetailPage::buildDisplayTab()
 {
     auto *page = new QWidget(this);
     auto *layout = new QVBoxLayout(page);
-    auto *label = new QLabel(
-        tr("显示配置将在后续批次提供。剪贴板、自动分辨率与声音需要 guest 内安装 "
-           "vdagent（Linux）或 virtio-win 工具（Windows）。"),
+    auto *form = new QFormLayout;
+
+    m_videoCombo = new QComboBox(page);
+    m_videoCombo->setObjectName(QStringLiteral("videoCombo"));
+    for (const QString &model : vmconfiglogic::videoModels())
+        m_videoCombo->addItem(model);
+    m_spiceInfo = new QLabel(QStringLiteral("-"), page);
+    m_spiceInfo->setWordWrap(true);
+    form->addRow(tr("显卡型号"), m_videoCombo);
+    form->addRow(tr("SPICE"), m_spiceInfo);
+    layout->addLayout(form);
+
+    m_applyVideoButton = new QPushButton(tr("保存显卡（重启后生效）"), page);
+    layout->addWidget(m_applyVideoButton);
+
+    auto *guidance = new QLabel(
+        tr("剪贴板、自动分辨率与声音需要 guest 内安装 vdagent（Linux）或 virtio-win 工具"
+           "（Windows）；宿主侧通道已在模板中内置。"),
         page);
-    label->setWordWrap(true);
-    layout->addWidget(label);
+    guidance->setWordWrap(true);
+    layout->addWidget(guidance);
     layout->addStretch();
+
+    connect(m_applyVideoButton, &QPushButton::clicked, this, &VmDetailPage::applyVideo);
     return page;
 }
 
@@ -499,6 +537,23 @@ void VmDetailPage::setDetail(const QString &name, const libvirtdata::DomainDetai
         m_autostartCheck->setChecked(detail.autostart);
     }
 
+    // 显示
+    if (!detail.videoModel.isEmpty()) {
+        int index = m_videoCombo->findText(detail.videoModel);
+        if (index < 0) {
+            m_videoCombo->addItem(detail.videoModel);
+            index = m_videoCombo->count() - 1;
+        }
+        m_videoCombo->setCurrentIndex(index);
+    }
+    m_spiceInfo->setText(
+        detail.spice
+            ? tr("已启用 SPICE：监听 %1，端口 %2")
+                  .arg(detail.spiceListen.isEmpty() ? QStringLiteral("127.0.0.1")
+                                                    : detail.spiceListen)
+                  .arg(detail.spicePort)
+            : tr("未配置 SPICE"));
+
     refreshComputeInputs();
     updateGating();
     updateSnapshotActions();
@@ -520,6 +575,14 @@ void VmDetailPage::showResult(bool ok, const QString &message)
         m_progress->close();
         m_progress->deleteLater();
         m_progress = nullptr;
+    }
+    if (m_probePending) {
+        m_probePending = false;
+        m_probeAllowed = ok;
+        m_probeDenied = !ok;
+        m_probeReason = message;
+        updateGating();
+        updateSnapshotActions();
     }
     m_status->setText(message);
     m_status->setStyleSheet(ok ? QStringLiteral("color: #2e7d32;")
@@ -595,9 +658,24 @@ void VmDetailPage::updateGating()
     facts.hasHostdev = m_detail.hasHostdev;
     m_capability = capability::snapshotCapability(facts);
 
+    if (m_probeDenied) {
+        m_capability.allowed = false;
+        m_capability.needShutdown = false;
+        m_capability.reason =
+            tr("运行时探测未通过：%1").arg(m_probeReason);
+        m_capability.source = capability::GateSource::RuntimeProbe;
+    } else if (m_probeAllowed) {
+        m_capability.allowed = true;
+        m_capability.needShutdown = false;
+        m_capability.reason.clear();
+        m_capability.source = capability::GateSource::RuntimeProbe;
+    }
+
     if (m_capability.allowed) {
         m_gateBanner->setText(
-            tr("快照可用（判定来源：静态能力表，未做实例探测）。"));
+            m_capability.source == capability::GateSource::RuntimeProbe
+                ? tr("快照可用（运行时探测通过）。")
+                : tr("快照可用（判定来源：静态能力表，未做实例探测）。"));
         m_gateBanner->setStyleSheet(QString());
     } else {
         m_gateBanner->setText(tr("快照不可用：%1").arg(m_capability.reason));
@@ -678,6 +756,11 @@ void VmDetailPage::updateSnapshotActions()
     const bool hasSelection = !selectedSnapshotName().isEmpty();
     m_revertSnapshot->setEnabled(createAllowed && hasSelection);
     m_deleteSnapshot->setEnabled(m_detailLoaded && hasSelection);
+    if (m_probeButton) {
+        const bool shutoff = m_detail.state == vmstate::PowerState::Shutoff;
+        m_probeButton->setEnabled(m_detailLoaded && shutoff && !m_probePending);
+        m_probeButton->setToolTip(shutoff ? QString() : tr("请先关机再检测快照能力"));
+    }
 }
 
 void VmDetailPage::createSnapshot()
@@ -797,6 +880,18 @@ void VmDetailPage::updateDiskActions()
     const bool usable = m_detailLoaded && disk
                         && disk->device == QLatin1String("disk")
                         && !disk->path.isEmpty();
+    const bool cdrom = m_detailLoaded && disk
+                       && disk->device == QLatin1String("cdrom");
+    if (m_addDiskButton) {
+        m_addDiskButton->setEnabled(m_detailLoaded && hasPools);
+        m_addDiskButton->setToolTip(hasPools ? QString() : tr("没有可用存储池"));
+    }
+    if (m_removeDiskButton)
+        m_removeDiskButton->setEnabled(usable);
+    if (m_ejectButton)
+        m_ejectButton->setEnabled(cdrom);
+    if (m_insertButton)
+        m_insertButton->setEnabled(cdrom);
     if (!m_resizeDiskButton)
         return;
 
@@ -1109,6 +1204,131 @@ void VmDetailPage::removeNic()
         == QMessageBox::Yes) {
         m_service->removeNic(m_domainName, nic->mac);
     }
+}
+
+void VmDetailPage::applyVideo()
+{
+    if (!m_detailLoaded)
+        return;
+    const QString model = m_videoCombo->currentText();
+    if (model == m_detail.videoModel) {
+        QMessageBox::information(this, tr("显示"), tr("显卡型号未变化。"));
+        return;
+    }
+    if (QMessageBox::question(
+            this, tr("保存显卡"),
+            tr("显卡修改需要重启虚拟机才能生效，现在保存？"),
+            QMessageBox::Yes | QMessageBox::No)
+        != QMessageBox::Yes) {
+        return;
+    }
+    m_service->setVideoModel(m_domainName, model);
+}
+
+void VmDetailPage::addDisk()
+{
+    if (!m_detailLoaded || m_pools.isEmpty())
+        return;
+
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("添加磁盘"));
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *form = new QFormLayout;
+    auto *poolCombo = new QComboBox(&dialog);
+    for (const libvirtdata::PoolDetail &pool : m_pools) {
+        poolCombo->addItem(tr("%1（可用 %2 GiB）").arg(pool.name).arg(pool.availableGiB),
+                           pool.name);
+    }
+    auto *sizeSpin = new QSpinBox(&dialog);
+    sizeSpin->setRange(1, 1024);
+    sizeSpin->setValue(32);
+    sizeSpin->setSuffix(tr(" GiB"));
+    form->addRow(tr("存储池"), poolCombo);
+    form->addRow(tr("容量"), sizeSpin);
+    layout->addLayout(form);
+    auto *note = new QLabel(
+        tr("后台自动创建 qcow2 卷（discard=unmap）并以 virtio 挂载；运行中立即生效。"),
+        &dialog);
+    note->setWordWrap(true);
+    layout->addWidget(note);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel,
+                                         &dialog);
+    layout->addWidget(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+    m_service->addDisk(m_domainName, poolCombo->currentData().toString(), sizeSpin->value());
+}
+
+void VmDetailPage::removeDisk()
+{
+    const libvirtdata::DiskInfo *disk = selectedDisk();
+    if (!disk || disk->device != QLatin1String("disk"))
+        return;
+
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("移除磁盘"));
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *label = new QLabel(
+        tr("确定移除磁盘 %1（%2）？").arg(disk->target, disk->path), &dialog);
+    label->setWordWrap(true);
+    layout->addWidget(label);
+    auto *deleteVolume = new QCheckBox(tr("同时删除磁盘卷（不可恢复）"), &dialog);
+    layout->addWidget(deleteVolume);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel,
+                                         &dialog);
+    layout->addWidget(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+
+    m_service->removeDisk(m_domainName, disk->target, deleteVolume->isChecked());
+}
+
+void VmDetailPage::ejectMedia()
+{
+    const libvirtdata::DiskInfo *disk = selectedDisk();
+    if (!disk || disk->device != QLatin1String("cdrom"))
+        return;
+    if (QMessageBox::question(this, tr("弹出光驱"),
+                              tr("确定弹出光驱中的 ISO？"), QMessageBox::Yes | QMessageBox::No)
+        == QMessageBox::Yes) {
+        m_service->ejectMedia(m_domainName);
+    }
+}
+
+void VmDetailPage::insertMedia()
+{
+    const libvirtdata::DiskInfo *disk = selectedDisk();
+    if (!disk || disk->device != QLatin1String("cdrom"))
+        return;
+    const QString iso = QFileDialog::getOpenFileName(
+        this, tr("选择 ISO"), QString(), tr("ISO 镜像 (*.iso);;所有文件 (*)"));
+    if (!iso.isEmpty())
+        m_service->changeMedia(m_domainName, iso);
+}
+
+void VmDetailPage::probeSnapshot()
+{
+    if (!m_detailLoaded)
+        return;
+    if (m_detail.state != vmstate::PowerState::Shutoff) {
+        QMessageBox::warning(this, tr("检测快照能力"), tr("请先关机再检测快照能力。"));
+        return;
+    }
+    if (QMessageBox::question(
+            this, tr("检测快照能力"),
+            tr("将在关机态创建并立即删除一个临时快照以探测实际能力，是否继续？"),
+            QMessageBox::Yes | QMessageBox::No)
+        != QMessageBox::Yes) {
+        return;
+    }
+    m_probePending = true;
+    updateSnapshotActions();
+    m_service->probeSnapshot(m_domainName);
 }
 
 void VmDetailPage::resizeSelectedDisk()

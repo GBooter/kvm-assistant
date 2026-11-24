@@ -14,6 +14,7 @@
 
 class LibvirtService;
 class QCheckBox;
+class QComboBox;
 class QLabel;
 class QListWidget;
 class QProgressDialog;
@@ -62,6 +63,12 @@ private slots:
     void addNic();
     void removeNic();
     void updateNicActions();
+    void applyVideo();
+    void addDisk();
+    void removeDisk();
+    void ejectMedia();
+    void insertMedia();
+    void probeSnapshot();
 
 private:
     QWidget *buildComputeTab();
@@ -114,7 +121,23 @@ private:
     QTableWidget *m_diskTable = nullptr;
     QPushButton *m_resizeDiskButton = nullptr;
     QPushButton *m_migrateButton = nullptr;
+    QPushButton *m_addDiskButton = nullptr;
+    QPushButton *m_removeDiskButton = nullptr;
+    QPushButton *m_ejectButton = nullptr;
+    QPushButton *m_insertButton = nullptr;
     QLabel *m_discardHint = nullptr;
+
+    // 显示
+    QComboBox *m_videoCombo = nullptr;
+    QLabel *m_spiceInfo = nullptr;
+    QPushButton *m_applyVideoButton = nullptr;
+
+    // 快照探测（L1）
+    QPushButton *m_probeButton = nullptr;
+    bool m_probeAllowed = false;
+    bool m_probeDenied = false;
+    bool m_probePending = false;
+    QString m_probeReason;
 
     // 快照
     QStandardItemModel *m_snapshotModel = nullptr;

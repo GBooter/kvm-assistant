@@ -95,6 +95,15 @@ bool importIsoToPool(const QString &poolName, const QString &sourcePath,
                      QString *importedPath, QString *error);
 bool deleteIsoVolume(const QString &poolName, const QString &volumeName, QString *error);
 
+// ---- 显示 / 磁盘增删（M3a-D8）----
+bool setVideoModel(const QString &domainName, const QString &model, QString *error);
+bool addDisk(const QString &domainName, const QString &poolName, int sizeGiB, QString *error);
+bool removeDisk(const QString &domainName, const QString &target, bool deleteVolume,
+                QString *error);
+bool ejectMedia(const QString &domainName, QString *error);
+// 关机态显式探测：创建临时快照后立即删除；失败返回原始错误供 L3 归类。
+bool probeSnapshot(const QString &domainName, QString *error);
+
 // ---- 创建向导编排（C6~C12）----
 struct CreatePlan {
     xmlbuilder::DomainSpec spec;

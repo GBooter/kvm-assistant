@@ -232,6 +232,8 @@ void fillDomainDetail(virConnectPtr conn, DomainDetail &detail, const QString &x
     bool inDevices = false;
     bool inDisk = false;
     bool inInterface = false;
+    bool inVideo = false;
+    bool inGraphics = false;
     DiskInfo disk;
     NicInfo nic;
 
@@ -304,6 +306,17 @@ void fillDomainDetail(virConnectPtr conn, DomainDetail &detail, const QString &x
                     nic.source = attrs.value(QLatin1String("bridge")).toString();
                 if (nic.source.isEmpty())
                     nic.source = attrs.value(QLatin1String("dev")).toString();
+            } else if (inDevices && name == QLatin1String("video")) {
+                inVideo = true;
+            } else if (inVideo && name == QLatin1String("model")) {
+                detail.videoModel = attrs.value(QLatin1String("type")).toString();
+            } else if (inDevices && name == QLatin1String("graphics")) {
+                inGraphics = true;
+                if (attrs.value(QLatin1String("type")) == QLatin1String("spice")) {
+                    detail.spice = true;
+                    detail.spiceListen = attrs.value(QLatin1String("listen")).toString();
+                    detail.spicePort = attrs.value(QLatin1String("port")).toInt();
+                }
             }
         } else if (token == QXmlStreamReader::EndElement) {
             const QString name = reader.name().toString();
@@ -314,6 +327,10 @@ void fillDomainDetail(virConnectPtr conn, DomainDetail &detail, const QString &x
             } else if (name == QLatin1String("interface") && inInterface) {
                 inInterface = false;
                 detail.nics << nic;
+            } else if (name == QLatin1String("video") && inVideo) {
+                inVideo = false;
+            } else if (name == QLatin1String("graphics") && inGraphics) {
+                inGraphics = false;
             } else if (name == QLatin1String("disk") && inDisk) {
                 inDisk = false;
                 if (disk.device == QLatin1String("disk")) {

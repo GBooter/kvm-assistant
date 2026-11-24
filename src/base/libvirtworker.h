@@ -63,6 +63,11 @@ public:
             RemoveNic,
             ImportIso,
             DeleteIso,
+            SetVideo,
+            AddDisk,
+            RemoveDisk,
+            EjectMedia,
+            ProbeSnapshot,
         };
 
         Type type = Start;
@@ -77,6 +82,7 @@ public:
         bool reboot = false;
         int vcpu = 0;
         int memoryMiB = 0;
+        int sizeGiB = 0;
         qint64 value = 0;   // 扩容目标字节数
         libvirtwrite::CreatePlan plan;
     };

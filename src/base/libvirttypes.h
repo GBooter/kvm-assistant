@@ -82,6 +82,10 @@ struct DomainDetail {
     QVector<DiskInfo> disks;
     QVector<NicInfo> nics;
     QStringList bootOrder;
+    QString videoModel;
+    bool spice = false;
+    QString spiceListen;
+    int spicePort = 0;
 };
 
 struct SnapshotInfo {

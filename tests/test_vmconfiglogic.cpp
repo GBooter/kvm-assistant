@@ -25,6 +25,21 @@ int main(int argc, char *argv[])
     check(nicModels().contains(QStringLiteral("virtio")), "virtio model listed");
     check(nicModels().contains(QStringLiteral("e1000e")), "e1000e model listed");
     check(bootDevices().contains(QStringLiteral("hd")), "hd boot device listed");
+    check(videoModels().contains(QStringLiteral("qxl")), "qxl video model listed");
+    check(videoModelError(QStringLiteral("virtio")).isEmpty(), "valid video model");
+    check(!videoModelError(QStringLiteral("bogus")).isEmpty(), "bad video model rejected");
+
+    check(nextDiskTarget({}) == QLatin1String("vda"), "first disk target vda");
+    check(nextDiskTarget({QStringLiteral("vda")}) == QLatin1String("vdb"),
+          "next disk target vdb");
+    check(nextDiskTarget({QStringLiteral("vda"), QStringLiteral("vdb")})
+              == QLatin1String("vdc"),
+          "next disk target vdc");
+    check(diskVolumeName(QStringLiteral("vm"), {}) == QLatin1String("vm-disk1.qcow2"),
+          "first disk volume name");
+    check(diskVolumeName(QStringLiteral("vm"), {QStringLiteral("vm-disk1.qcow2")})
+              == QLatin1String("vm-disk2.qcow2"),
+          "next disk volume name");
 
     check(computeError(2, 1024, 8, 16000).isEmpty(), "valid compute config");
     check(!computeError(0, 1024, 8, 16000).isEmpty(), "vcpu zero rejected");

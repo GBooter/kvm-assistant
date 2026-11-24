@@ -44,6 +44,11 @@ QString baseDir()
     return QStringLiteral("/tmp/kvm-assistant-m3-config");
 }
 
+QString mediaPath()
+{
+    return baseDir() + QStringLiteral("/m3-test-media.iso");
+}
+
 QString xmlEscape(const QString &value)
 {
     QString escaped = value;
@@ -135,6 +140,14 @@ bool setup(QString *error)
     if (!libvirtwrite::defineDirectoryPool(POOL, baseDir(), error))
         return false;
 
+    QFile media(mediaPath());
+    if (!media.open(QIODevice::WriteOnly)) {
+        *error = QStringLiteral("无法创建测试 ISO");
+        return false;
+    }
+    media.write(QByteArray(1024 * 1024, '\0'));
+    media.close();
+
     virConnectPtr conn = virConnectOpen("qemu:///system");
     if (!conn) {
         *error = libvirtdata::lastErrorText();
@@ -174,11 +187,15 @@ bool setup(QString *error)
         "<devices>"
         "<disk type='file' device='disk'><driver name='qemu' type='qcow2' discard='unmap'/>"
         "<source file='%2'/><target dev='vda' bus='virtio'/></disk>"
+        "<controller type='sata' index='0'/>"
+        "<disk type='file' device='cdrom'><driver name='qemu' type='raw'/>"
+        "<source file='%4'/><target dev='sda' bus='sata'/><readonly/></disk>"
         "<interface type='network'><mac address='%3'/><source network='default'/>"
         "<model type='virtio'/></interface>"
         "<memballoon model='virtio'/>"
         "</devices></domain>")
-        .arg(QLatin1String(DOMAIN), xmlEscape(volumePath), QLatin1String(NIC_MAC));
+        .arg(QLatin1String(DOMAIN), xmlEscape(volumePath), QLatin1String(NIC_MAC))
+        .arg(xmlEscape(mediaPath()));
     virDomainPtr domain = virDomainDefineXML(conn, domainXml.toUtf8().constData());
     virConnectClose(conn);
     if (!domain) {
@@ -267,6 +284,67 @@ int main(int argc, char *argv[])
     detail = readDetail(&error);
     check(detail.nics.size() == 1, "one nic after remove");
     check(!hasNic(detail, QLatin1String(NEW_MAC), QString()), "removed nic absent");
+
+    // ---- D8：显示 / 磁盘增删 / 光驱 / 快照探测 ----
+    check(libvirtwrite::setVideoModel(QLatin1String(DOMAIN), QStringLiteral("virtio"), &error),
+          "set video model");
+    detail = readDetail(&error);
+    check(detail.videoModel == QLatin1String("virtio"), "video model persisted");
+
+    check(libvirtwrite::addDisk(QLatin1String(DOMAIN), QLatin1String(POOL), 1, &error),
+          "add disk 1 GiB");
+    detail = readDetail(&error);
+    int dataDisks = 0;
+    int cdroms = 0;
+    bool addedDisk = false;
+    for (const libvirtdata::DiskInfo &disk : detail.disks) {
+        if (disk.device == QLatin1String("cdrom")) {
+            ++cdroms;
+            continue;
+        }
+        ++dataDisks;
+        if (disk.target == QLatin1String("vdb") && disk.discard
+            && disk.capacityGiB == 1) {
+            addedDisk = true;
+        }
+    }
+    check(dataDisks == 2, "two data disks after add");
+    check(cdroms == 1, "cdrom present");
+    check(addedDisk, "added vdb with discard and 1 GiB");
+
+    check(libvirtwrite::removeDisk(QLatin1String(DOMAIN), QStringLiteral("vdb"), true, &error),
+          "remove disk vdb and delete volume");
+    detail = readDetail(&error);
+    dataDisks = 0;
+    for (const libvirtdata::DiskInfo &disk : detail.disks) {
+        if (disk.device == QLatin1String("disk"))
+            ++dataDisks;
+    }
+    check(dataDisks == 1, "one data disk after remove");
+
+    check(libvirtwrite::ejectMedia(QLatin1String(DOMAIN), &error), "eject cdrom");
+    detail = readDetail(&error);
+    bool cdromEmpty = false;
+    for (const libvirtdata::DiskInfo &disk : detail.disks) {
+        if (disk.device == QLatin1String("cdrom") && disk.path.isEmpty())
+            cdromEmpty = true;
+    }
+    check(cdromEmpty, "cdrom source removed");
+
+    check(libvirtwrite::changeMedia(QLatin1String(DOMAIN), mediaPath(), &error),
+          "insert media");
+    detail = readDetail(&error);
+    bool cdromFilled = false;
+    for (const libvirtdata::DiskInfo &disk : detail.disks) {
+        if (disk.device == QLatin1String("cdrom") && disk.path == mediaPath())
+            cdromFilled = true;
+    }
+    check(cdromFilled, "cdrom source restored");
+
+    check(libvirtwrite::probeSnapshot(QLatin1String(DOMAIN), &error),
+          "snapshot probe on shutoff domain");
+    detail = readDetail(&error);
+    check(detail.snapshotCount == 0, "probe snapshot cleaned up");
 
     // 运行态：冷修改写入 config，热插拔网卡
     if (libvirtwrite::startDomain(QLatin1String(DOMAIN), &error)

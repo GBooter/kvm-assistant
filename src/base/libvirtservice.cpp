@@ -353,3 +353,49 @@ void LibvirtService::deleteIsoVolume(const QString &poolName, const QString &vol
     value.arg = volumeName;
     m_worker->postWrite(value);
 }
+
+void LibvirtService::setVideoModel(const QString &domainName, const QString &model)
+{
+    LibvirtWorker::WriteRequest value;
+    value.type = LibvirtWorker::WriteRequest::SetVideo;
+    value.name = domainName;
+    value.arg = model;
+    m_worker->postWrite(value);
+}
+
+void LibvirtService::addDisk(const QString &domainName, const QString &poolName, int sizeGiB)
+{
+    LibvirtWorker::WriteRequest value;
+    value.type = LibvirtWorker::WriteRequest::AddDisk;
+    value.name = domainName;
+    value.arg = poolName;
+    value.sizeGiB = sizeGiB;
+    m_worker->postWrite(value);
+}
+
+void LibvirtService::removeDisk(const QString &domainName, const QString &target,
+                                bool deleteVolume)
+{
+    LibvirtWorker::WriteRequest value;
+    value.type = LibvirtWorker::WriteRequest::RemoveDisk;
+    value.name = domainName;
+    value.arg = target;
+    value.flag = deleteVolume;
+    m_worker->postWrite(value);
+}
+
+void LibvirtService::ejectMedia(const QString &domainName)
+{
+    LibvirtWorker::WriteRequest value;
+    value.type = LibvirtWorker::WriteRequest::EjectMedia;
+    value.name = domainName;
+    m_worker->postWrite(value);
+}
+
+void LibvirtService::probeSnapshot(const QString &domainName)
+{
+    LibvirtWorker::WriteRequest value;
+    value.type = LibvirtWorker::WriteRequest::ProbeSnapshot;
+    value.name = domainName;
+    m_worker->postWrite(value);
+}

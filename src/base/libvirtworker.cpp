@@ -353,6 +353,30 @@ void LibvirtWorker::executeWrite(const WriteRequest &request)
         if (ok)
             message = QStringLiteral("已删除 ISO 卷：%1").arg(request.arg);
         break;
+    case WriteRequest::SetVideo:
+        ok = libvirtwrite::setVideoModel(request.name, request.arg, &error);
+        if (ok)
+            message = QStringLiteral("已保存显卡型号（重启后生效）");
+        break;
+    case WriteRequest::AddDisk:
+        ok = libvirtwrite::addDisk(request.name, request.arg, request.sizeGiB, &error);
+        if (ok)
+            message = QStringLiteral("已添加磁盘（%1 GiB）").arg(request.sizeGiB);
+        break;
+    case WriteRequest::RemoveDisk:
+        ok = libvirtwrite::removeDisk(request.name, request.arg, request.flag, &error);
+        if (ok)
+            message = QStringLiteral("已移除磁盘：%1").arg(request.arg);
+        break;
+    case WriteRequest::EjectMedia:
+        ok = libvirtwrite::ejectMedia(request.name, &error);
+        if (ok)
+            message = QStringLiteral("已弹出光驱");
+        break;
+    case WriteRequest::ProbeSnapshot:
+        ok = libvirtwrite::probeSnapshot(request.name, &error);
+        message = ok ? QStringLiteral("快照能力探测通过") : error;
+        break;
     case WriteRequest::CreateDomain: {
         const auto progress = [this](int percent, const QString &progressMessage) {
             emit importProgress(percent, progressMessage);

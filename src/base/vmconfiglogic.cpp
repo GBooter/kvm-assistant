@@ -29,6 +29,11 @@ QStringList bootDevices()
             QStringLiteral("fd")};
 }
 
+QStringList videoModels()
+{
+    return {QStringLiteral("qxl"), QStringLiteral("virtio"), QStringLiteral("vga")};
+}
+
 QString computeError(int vcpu, int memoryMiB, int hostCores, int hostMemoryMiB)
 {
     if (hostCores > 0 && (vcpu < 1 || vcpu > hostCores)) {
@@ -92,6 +97,34 @@ QString bootOrderError(const QStringList &devices)
         if (seen.contains(device))
             return QStringLiteral("引导设备重复：%1").arg(device);
         seen << device;
+    }
+    return QString();
+}
+
+QString videoModelError(const QString &model)
+{
+    if (!videoModels().contains(model))
+        return QStringLiteral("不支持的显卡型号：%1").arg(model);
+    return QString();
+}
+
+QString nextDiskTarget(const QStringList &existingTargets)
+{
+    for (char letter = 'a'; letter <= 'z'; ++letter) {
+        const QString candidate = QStringLiteral("vd%1").arg(QLatin1Char(letter));
+        if (!existingTargets.contains(candidate))
+            return candidate;
+    }
+    return QString();
+}
+
+QString diskVolumeName(const QString &domainName, const QStringList &existingVolumes)
+{
+    for (int index = 1; index < 1000; ++index) {
+        const QString candidate =
+            QStringLiteral("%1-disk%2.qcow2").arg(domainName).arg(index);
+        if (!existingVolumes.contains(candidate))
+            return candidate;
     }
     return QString();
 }

@@ -10,6 +10,7 @@
 #include <libvirt/libvirt.h>
 #include <libvirt/virterror.h>
 
+#include <QDateTime>
 #include <QDir>
 #include <QDomDocument>
 #include <QFile>
@@ -1707,6 +1708,274 @@ bool deleteIsoVolume(const QString &poolName, const QString &volumeName, QString
         return fail(error, QStringLiteral("卷不存在：%1").arg(volumeName));
     if (virStorageVolDelete(volume.vol, 0) < 0)
         return fail(error, QStringLiteral("删除 ISO 卷失败：%1")
+                               .arg(libvirtdata::lastErrorText()));
+    return true;
+}
+
+bool setVideoModel(const QString &domainName, const QString &model, QString *error)
+{
+    const QString problem = vmconfiglogic::videoModelError(model);
+    if (!problem.isEmpty())
+        return fail(error, problem);
+
+    ConnectionGuard conn;
+    if (!openRw(conn, error))
+        return false;
+    DomainGuard domain{lookup(conn.conn, domainName, error)};
+    if (!domain.domain)
+        return false;
+
+    const QString xml = domainXml(domain.domain, VIR_DOMAIN_XML_INACTIVE);
+    QDomDocument doc;
+    if (!doc.setContent(xml))
+        return fail(error, QStringLiteral("读取虚拟机 XML 失败"));
+
+    QDomElement devices = doc.documentElement().firstChildElement(QStringLiteral("devices"));
+    if (devices.isNull())
+        return fail(error, QStringLiteral("虚拟机 XML 缺少 devices 配置"));
+
+    QDomElement video = devices.firstChildElement(QStringLiteral("video"));
+    if (video.isNull()) {
+        video = doc.createElement(QStringLiteral("video"));
+        devices.appendChild(video);
+    }
+    QDomElement modelElement = video.firstChildElement(QStringLiteral("model"));
+    if (modelElement.isNull()) {
+        modelElement = doc.createElement(QStringLiteral("model"));
+        video.appendChild(modelElement);
+    }
+    modelElement.setAttribute(QStringLiteral("type"), model);
+
+    virResetLastError();
+    virDomainPtr redefined = virDomainDefineXML(conn.conn, doc.toString(4).toUtf8().constData());
+    if (!redefined)
+        return fail(error, QStringLiteral("保存显卡配置失败：%1")
+                               .arg(libvirtdata::lastErrorText()));
+    virDomainFree(redefined);
+    return true;
+}
+
+bool addDisk(const QString &domainName, const QString &poolName, int sizeGiB, QString *error)
+{
+    if (sizeGiB <= 0)
+        return fail(error, QStringLiteral("磁盘容量必须大于 0"));
+
+    ConnectionGuard conn;
+    if (!openRw(conn, error))
+        return false;
+    DomainGuard domain{lookup(conn.conn, domainName, error)};
+    if (!domain.domain)
+        return false;
+
+    const QString xml = domainXml(domain.domain, VIR_DOMAIN_XML_INACTIVE);
+    QDomDocument doc;
+    if (!doc.setContent(xml))
+        return fail(error, QStringLiteral("读取虚拟机 XML 失败"));
+
+    QStringList targets;
+    const QDomNodeList disks = doc.elementsByTagName(QStringLiteral("disk"));
+    for (int i = 0; i < disks.size(); ++i) {
+        const QDomElement disk = disks.at(i).toElement();
+        const QString target =
+            disk.firstChildElement(QStringLiteral("target")).attribute(QStringLiteral("dev"));
+        if (!target.isEmpty())
+            targets << target;
+    }
+    const QString device = vmconfiglogic::nextDiskTarget(targets);
+    if (device.isEmpty())
+        return fail(error, QStringLiteral("没有可用的磁盘设备名（vda~vdz 已占满）"));
+
+    PoolGuard pool{virStoragePoolLookupByName(conn.conn, poolName.toUtf8().constData())};
+    if (!pool.pool)
+        return fail(error, QStringLiteral("存储池不存在：%1").arg(poolName));
+    if (virStoragePoolIsActive(pool.pool) != 1 && virStoragePoolCreate(pool.pool, 0) < 0)
+        return fail(error, QStringLiteral("无法启动存储池：%1").arg(libvirtdata::lastErrorText()));
+    virStoragePoolRefresh(pool.pool, 0);
+
+    virStoragePoolInfo poolInfo;
+    if (virStoragePoolGetInfo(pool.pool, &poolInfo) == 0) {
+        const unsigned long long needed = static_cast<unsigned long long>(sizeGiB) * 1024 * 1024 * 1024;
+        if (poolInfo.available > 0 && needed > poolInfo.available)
+            return fail(error, QStringLiteral("存储池空间不足：需要 %1 GiB，可用 %2 GiB")
+                                   .arg(sizeGiB)
+                                   .arg(poolInfo.available / (1024ULL * 1024 * 1024)));
+    }
+
+    QStringList existingNames;
+    virStorageVolPtr *volumes = nullptr;
+    const int count = virStoragePoolListAllVolumes(pool.pool, &volumes, 0);
+    if (count < 0) {
+        virResetLastError();
+    } else {
+        for (int i = 0; i < count; ++i) {
+            if (!volumes[i])
+                continue;
+            if (const char *name = virStorageVolGetName(volumes[i]))
+                existingNames << QString::fromUtf8(name);
+            virStorageVolFree(volumes[i]);
+        }
+        free(volumes);
+    }
+    const QString volumeName = vmconfiglogic::diskVolumeName(domainName, existingNames);
+
+    VolGuard volume{createVolume(pool.pool, volumeName, sizeGiB, "GiB", "qcow2", error)};
+    if (!volume.vol)
+        return false;
+    char *volumePath = virStorageVolGetPath(volume.vol);
+    const QString path = volumePath ? QString::fromUtf8(volumePath) : QString();
+    free(volumePath);
+    if (path.isEmpty()) {
+        virStorageVolDelete(volume.vol, 0);
+        return fail(error, libvirtdata::lastErrorText());
+    }
+
+    const QString deviceXml = QStringLiteral(
+        "<disk type='file' device='disk'>"
+        "<driver name='qemu' type='qcow2' discard='unmap'/>"
+        "<source file='%1'/><target dev='%2' bus='virtio'/>"
+        "</disk>")
+        .arg(escapeXml(path), device);
+    const bool active = virDomainIsActive(domain.domain) == 1;
+    const unsigned int flags = active
+        ? (VIR_DOMAIN_DEVICE_MODIFY_LIVE | VIR_DOMAIN_DEVICE_MODIFY_CONFIG)
+        : VIR_DOMAIN_DEVICE_MODIFY_CONFIG;
+    virResetLastError();
+    if (virDomainAttachDeviceFlags(domain.domain, deviceXml.toUtf8().constData(), flags) < 0) {
+        const QString detail = libvirtdata::lastErrorText();
+        virStorageVolDelete(volume.vol, 0);
+        return fail(error, QStringLiteral("挂载磁盘失败：%1").arg(detail));
+    }
+    virStoragePoolRefresh(pool.pool, 0);
+    return true;
+}
+
+bool removeDisk(const QString &domainName, const QString &target, bool deleteVolume,
+                QString *error)
+{
+    ConnectionGuard conn;
+    if (!openRw(conn, error))
+        return false;
+    DomainGuard domain{lookup(conn.conn, domainName, error)};
+    if (!domain.domain)
+        return false;
+
+    const bool active = virDomainIsActive(domain.domain) == 1;
+    const QString xml = domainXml(domain.domain, active ? 0 : VIR_DOMAIN_XML_INACTIVE);
+    QDomDocument doc;
+    if (!doc.setContent(xml))
+        return fail(error, QStringLiteral("读取虚拟机 XML 失败"));
+
+    QDomElement diskElement;
+    QString diskPath;
+    const QDomNodeList disks = doc.elementsByTagName(QStringLiteral("disk"));
+    for (int i = 0; i < disks.size(); ++i) {
+        const QDomElement disk = disks.at(i).toElement();
+        if (disk.attribute(QStringLiteral("device")) != QLatin1String("disk"))
+            continue;
+        if (disk.firstChildElement(QStringLiteral("target"))
+                .attribute(QStringLiteral("dev")) != target) {
+            continue;
+        }
+        diskElement = disk;
+        diskPath = disk.firstChildElement(QStringLiteral("source"))
+                       .attribute(QStringLiteral("file"));
+        break;
+    }
+    if (diskElement.isNull())
+        return fail(error, QStringLiteral("未找到磁盘：%1").arg(target));
+
+    QString deviceXml;
+    QTextStream stream(&deviceXml);
+    diskElement.save(stream, 4);
+    const unsigned int flags = active
+        ? (VIR_DOMAIN_DEVICE_MODIFY_LIVE | VIR_DOMAIN_DEVICE_MODIFY_CONFIG)
+        : VIR_DOMAIN_DEVICE_MODIFY_CONFIG;
+    virResetLastError();
+    if (virDomainDetachDeviceFlags(domain.domain, deviceXml.toUtf8().constData(), flags) < 0)
+        return fail(error, QStringLiteral("移除磁盘失败：%1").arg(libvirtdata::lastErrorText()));
+
+    if (deleteVolume && !diskPath.isEmpty()) {
+        QStringList failures;
+        deleteVolumeByPath(conn.conn, diskPath, &failures);
+        if (!failures.isEmpty()) {
+            return fail(error, QStringLiteral("磁盘已移除，但卷删除失败：%1")
+                                   .arg(failures.join(QStringLiteral("；"))));
+        }
+    }
+    return true;
+}
+
+bool ejectMedia(const QString &domainName, QString *error)
+{
+    ConnectionGuard conn;
+    if (!openRw(conn, error))
+        return false;
+    DomainGuard domain{lookup(conn.conn, domainName, error)};
+    if (!domain.domain)
+        return false;
+
+    const bool active = virDomainIsActive(domain.domain) == 1;
+    const QString xml = domainXml(domain.domain, active ? 0 : VIR_DOMAIN_XML_INACTIVE);
+    QDomDocument doc;
+    if (!doc.setContent(xml))
+        return fail(error, QStringLiteral("读取虚拟机 XML 失败"));
+
+    QDomElement cdrom;
+    const QDomNodeList disks = doc.elementsByTagName(QStringLiteral("disk"));
+    for (int i = 0; i < disks.size(); ++i) {
+        const QDomElement disk = disks.at(i).toElement();
+        if (disk.attribute(QStringLiteral("device")) == QLatin1String("cdrom")) {
+            cdrom = disk;
+            break;
+        }
+    }
+    if (cdrom.isNull())
+        return fail(error, QStringLiteral("该虚拟机没有光驱"));
+
+    const QDomElement source = cdrom.firstChildElement(QStringLiteral("source"));
+    if (!source.isNull())
+        cdrom.removeChild(source);
+
+    QString deviceXml;
+    QTextStream stream(&deviceXml);
+    cdrom.save(stream, 4);
+    const unsigned int flags = active
+        ? (VIR_DOMAIN_DEVICE_MODIFY_LIVE | VIR_DOMAIN_DEVICE_MODIFY_CONFIG)
+        : VIR_DOMAIN_DEVICE_MODIFY_CONFIG;
+    virResetLastError();
+    if (virDomainUpdateDeviceFlags(domain.domain, deviceXml.toUtf8().constData(), flags) < 0)
+        return fail(error, QStringLiteral("弹出光驱失败：%1")
+                               .arg(libvirtdata::lastErrorText()));
+    return true;
+}
+
+bool probeSnapshot(const QString &domainName, QString *error)
+{
+    ConnectionGuard conn;
+    if (!openRw(conn, error))
+        return false;
+    DomainGuard domain{lookup(conn.conn, domainName, error)};
+    if (!domain.domain)
+        return false;
+
+    if (virDomainIsActive(domain.domain) == 1)
+        return fail(error, QStringLiteral("请先关机再检测快照能力"));
+
+    const QString name =
+        QStringLiteral("probe-%1").arg(QDateTime::currentSecsSinceEpoch());
+    const QByteArray xml =
+        snapshotlogic::snapshotXml(name, QStringLiteral("能力探测临时快照"), false).toUtf8();
+    virResetLastError();
+    virDomainSnapshotPtr snapshot =
+        virDomainSnapshotCreateXML(domain.domain, xml.constData(), 0);
+    if (!snapshot)
+        return fail(error, libvirtdata::lastErrorText());
+
+    virResetLastError();
+    const int rc = virDomainSnapshotDelete(snapshot, 0);
+    virDomainSnapshotFree(snapshot);
+    if (rc < 0)
+        return fail(error, QStringLiteral("探测快照删除失败：%1")
                                .arg(libvirtdata::lastErrorText()));
     return true;
 }

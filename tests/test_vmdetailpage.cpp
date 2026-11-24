@@ -3,6 +3,7 @@
 
 #include <QApplication>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QLabel>
 #include <QListWidget>
 #include <QPushButton>
@@ -168,12 +169,21 @@ int main(int argc, char *argv[])
     nic.type = QStringLiteral("network");
     nic.source = QStringLiteral("default");
 
+    libvirtdata::DiskInfo cdrom;
+    cdrom.target = QStringLiteral("sda");
+    cdrom.device = QStringLiteral("cdrom");
+    cdrom.bus = QStringLiteral("sata");
+    cdrom.format = QStringLiteral("raw");
+    cdrom.path = QStringLiteral("/tmp/install.iso");
+
     libvirtdata::DomainDetail configured = shutoff;
     configured.vcpu = 2;
     configured.memoryMiB = 1024;
     configured.nics = {nic};
+    configured.disks = {disk, cdrom};
     configured.bootOrder = {QStringLiteral("network"), QStringLiteral("hd")};
     configured.autostart = true;
+    configured.videoModel = QStringLiteral("qxl");
     page.setDetail(configured.name, configured);
     check(vcpuSpin && vcpuSpin->value() == 2, "vcpu spin reflects detail");
     check(memorySpin && memorySpin->value() == 1024, "memory spin reflects detail");
@@ -194,6 +204,38 @@ int main(int argc, char *argv[])
         check(vcpuSpin->value() == 2, "revert restores applied value");
         check(applyConfig && !applyConfig->isEnabled(), "apply disabled after revert");
     }
+
+    // ---- D8：显示 / 磁盘增删 / 光驱 / 探测入口 ----
+    auto *videoCombo = page.findChild<QComboBox *>(QStringLiteral("videoCombo"));
+    auto *probe = page.findChild<QPushButton *>(QStringLiteral("probeSnapshot"));
+    auto *addDiskButton = page.findChild<QPushButton *>(QStringLiteral("addDisk"));
+    auto *removeDiskButton = page.findChild<QPushButton *>(QStringLiteral("removeDisk"));
+    auto *ejectButton = page.findChild<QPushButton *>(QStringLiteral("ejectMedia"));
+    auto *insertButton = page.findChild<QPushButton *>(QStringLiteral("insertMedia"));
+    check(videoCombo && probe && addDiskButton && removeDiskButton && ejectButton
+              && insertButton,
+          "display/disk/probe widgets constructed");
+    check(videoCombo && videoCombo->currentText() == QLatin1String("qxl"),
+          "video combo reflects detail");
+    check(probe && probe->isEnabled(), "probe enabled when shutoff");
+    check(diskTable && diskTable->rowCount() == 2, "two disk rows (disk + cdrom)");
+
+    if (diskTable) {
+        diskTable->selectRow(0);
+        check(removeDiskButton && removeDiskButton->isEnabled(),
+              "remove disk enabled for data disk");
+        check(ejectButton && !ejectButton->isEnabled(),
+              "eject disabled for data disk");
+
+        diskTable->selectRow(1);
+        check(ejectButton && ejectButton->isEnabled(), "eject enabled for cdrom");
+        check(insertButton && insertButton->isEnabled(), "insert enabled for cdrom");
+        check(removeDiskButton && !removeDiskButton->isEnabled(),
+              "remove disk disabled for cdrom");
+    }
+
+    page.setDetail(running.name, running);
+    check(probe && !probe->isEnabled(), "probe disabled when running");
 
     // ---- 错误本地化展示（D7） ----
     auto *status = page.findChild<QLabel *>(QStringLiteral("statusLabel"));
