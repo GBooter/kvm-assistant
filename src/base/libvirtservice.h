@@ -70,6 +70,8 @@ public slots:
     void addNic(const QString &domainName, const QString &model, const QString &mac,
                 const QString &network);
     void removeNic(const QString &domainName, const QString &mac);
+    void importIso(const QString &poolName, const QString &sourcePath);
+    void deleteIsoVolume(const QString &poolName, const QString &volumeName);
 
 signals:
     void snapshotReady(libvirtdata::Snapshot snapshot);

@@ -1,5 +1,6 @@
 #include "vmlistpage.h"
 
+#include "base/helperclient.h"
 #include "base/libvirtservice.h"
 #include "base/vmstate.h"
 #include "vmlistmodel.h"
@@ -7,6 +8,8 @@
 #include <QAbstractButton>
 #include <QAbstractItemView>
 #include <QAction>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QFont>
 #include <QHBoxLayout>
@@ -17,16 +20,19 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QStackedWidget>
 #include <QTableView>
 #include <QToolButton>
 #include <QVBoxLayout>
 
-VmListPage::VmListPage(VmListModel *model, LibvirtService *service, QWidget *parent)
+VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient *helper,
+                       QWidget *parent)
     : QWidget(parent)
     , m_model(model)
     , m_service(service)
+    , m_helper(helper)
 {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(16, 12, 16, 16);
@@ -79,9 +85,11 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, QWidget *par
     m_mediaAction = new QAction(tr("更换 ISO"), this);
     m_sendKeyAction = new QAction(tr("发送 Ctrl+Alt+Del"), this);
     m_configureAction = new QAction(tr("配置…"), this);
+    m_logAction = new QAction(tr("查看日志"), this);
 
     auto *moreMenu = new QMenu(this);
     moreMenu->addAction(m_configureAction);
+    moreMenu->addAction(m_logAction);
     moreMenu->addSeparator();
     moreMenu->addAction(m_forceOffAction);
     moreMenu->addAction(m_pauseAction);
@@ -234,6 +242,44 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, QWidget *par
         if (!name.isEmpty())
             emit configureRequested(name);
     });
+    connect(m_logAction, &QAction::triggered, this, [this] {
+        const QString name = singleSelectedName();
+        if (name.isEmpty() || !m_helper)
+            return;
+        m_pendingLogName = name;
+        m_helper->readVmLog(name);
+    });
+    if (m_helper) {
+        connect(m_helper, &HelperClient::finished, this,
+                [this](HelperClient::Result result, const QString &output,
+                       const QString &error) {
+                    if (m_pendingLogName.isEmpty())
+                        return;
+                    const QString name = m_pendingLogName;
+                    m_pendingLogName.clear();
+
+                    QDialog dialog(this);
+                    dialog.setWindowTitle(tr("日志 - %1").arg(name));
+                    dialog.resize(760, 520);
+                    auto *layout = new QVBoxLayout(&dialog);
+                    auto *view = new QPlainTextEdit(&dialog);
+                    view->setReadOnly(true);
+                    if (result == HelperClient::Result::Success)
+                        view->setPlainText(output.isEmpty() ? tr("（日志为空）") : output);
+                    else if (result == HelperClient::Result::Cancelled)
+                        view->setPlainText(tr("已取消授权。"));
+                    else
+                        view->setPlainText(error.isEmpty()
+                                               ? tr("读取日志失败，可能需要管理员授权。")
+                                               : error);
+                    layout->addWidget(view);
+                    auto *buttons =
+                        new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
+                    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+                    layout->addWidget(buttons);
+                    dialog.exec();
+                });
+    }
     connect(m_view, &QTableView::doubleClicked, this, [this](const QModelIndex &index) {
         const auto *info = m_model->domainAt(index.row());
         if (info)
@@ -355,6 +401,7 @@ void VmListPage::updateActions()
     m_mediaAction->setEnabled(enabled && one);
     m_sendKeyAction->setEnabled(enabled && one && state == vmstate::PowerState::Running);
     m_configureAction->setEnabled(enabled && one);
+    m_logAction->setEnabled(enabled && one);
     m_moreButton->setEnabled(enabled && one);
 }
 

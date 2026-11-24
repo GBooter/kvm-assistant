@@ -88,6 +88,13 @@ bool addNic(const QString &domainName, const QString &model, const QString &mac,
             const QString &network, QString *error);
 bool removeNic(const QString &domainName, const QString &mac, QString *error);
 
+// ---- ISO 库（M3a-D6 / T-29、T-37）----
+// 导入到指定池（重名自动追加后缀）；只删池内卷，不碰原始文件。
+bool importIsoToPool(const QString &poolName, const QString &sourcePath,
+                     const ProgressCallback &progress, const CancelCheck &cancelled,
+                     QString *importedPath, QString *error);
+bool deleteIsoVolume(const QString &poolName, const QString &volumeName, QString *error);
+
 // ---- 创建向导编排（C6~C12）----
 struct CreatePlan {
     xmlbuilder::DomainSpec spec;

@@ -6,6 +6,7 @@
 #include <libvirt/virterror.h>
 
 #include <QDateTime>
+#include <QFileInfo>
 #include <QVector>
 
 #include <cerrno>
@@ -333,6 +334,24 @@ void LibvirtWorker::executeWrite(const WriteRequest &request)
         ok = libvirtwrite::removeNic(request.name, request.arg, &error);
         if (ok)
             message = QStringLiteral("已移除网卡");
+        break;
+    case WriteRequest::ImportIso: {
+        m_cancelCopy.store(false);
+        const auto progress = [this](int percent, const QString &progressMessage) {
+            emit importProgress(percent, progressMessage);
+        };
+        const auto cancelled = [this] { return m_cancelCopy.load(); };
+        QString importedPath;
+        ok = libvirtwrite::importIsoToPool(request.name, request.arg, progress, cancelled,
+                                           &importedPath, &error);
+        if (ok)
+            message = QStringLiteral("已导入 ISO：%1").arg(QFileInfo(request.arg).fileName());
+        break;
+    }
+    case WriteRequest::DeleteIso:
+        ok = libvirtwrite::deleteIsoVolume(request.name, request.arg, &error);
+        if (ok)
+            message = QStringLiteral("已删除 ISO 卷：%1").arg(request.arg);
         break;
     case WriteRequest::CreateDomain: {
         const auto progress = [this](int percent, const QString &progressMessage) {

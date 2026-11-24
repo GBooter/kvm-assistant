@@ -1,6 +1,6 @@
 # KVM助手 验收追溯矩阵
 
-- 版本：v1.18（v1.0 全量映射；v1.1 按 P0 基线复测更新 §4；v1.2 按用户决策调整 T-38 一期范围；v1.3 记录 M0 验证结果与证据命名口径；v1.4 记录 M1-① EnvDetector 单元层子项通过；v1.5 记录 M1-② PackageKitService 单元层子项通过；v1.6 记录 M1-③ helper 单元层+越权拒绝进程级子项通过；v1.7 记录 M1-④⑤⑥ 状态机/修复计划/F2 消费者检测单元层子项通过；v1.8 按源码与测试实测修正 §0 状态统计；v1.9 记录 M2-A 纯逻辑地基子项通过；v1.10 记录 M2-B 只读 libvirt 连接/枚举与 IP 展示层子项；v1.11 记录 M2-C1~C5 生命周期写操作真实集成子项；v1.12 记录 M2-C6~C12 创建编排/导入/向导构造子项；v1.13 记录 T-08 自定义目录池与 DAC 所有权子项；v1.14 记录 D 批能力回归：T-12/T-21 实测、T-06 安装器进入、T-07 无 Win11 介质；v1.15 记录 M3a-D1/D2 配置中心壳、快照全流程与 F3 门控子项；v1.16 记录 M3a-D3 扩容门控与 discard 在位子项；v1.17 记录 M3a-D4 迁移/克隆与快照元数据重建子项；v1.18 记录 M3a-D5 计算持久化与网卡/引导/自启子项）
+- 版本：v1.19（v1.0 全量映射；v1.1 按 P0 基线复测更新 §4；v1.2 按用户决策调整 T-38 一期范围；v1.3 记录 M0 验证结果与证据命名口径；v1.4 记录 M1-① EnvDetector 单元层子项通过；v1.5 记录 M1-② PackageKitService 单元层子项通过；v1.6 记录 M1-③ helper 单元层+越权拒绝进程级子项通过；v1.7 记录 M1-④⑤⑥ 状态机/修复计划/F2 消费者检测单元层子项通过；v1.8 按源码与测试实测修正 §0 状态统计；v1.9 记录 M2-A 纯逻辑地基子项通过；v1.10 记录 M2-B 只读 libvirt 连接/枚举与 IP 展示层子项；v1.11 记录 M2-C1~C5 生命周期写操作真实集成子项；v1.12 记录 M2-C6~C12 创建编排/导入/向导构造子项；v1.13 记录 T-08 自定义目录池与 DAC 所有权子项；v1.14 记录 D 批能力回归：T-12/T-21 实测、T-06 安装器进入、T-07 无 Win11 介质；v1.15 记录 M3a-D1/D2 配置中心壳、快照全流程与 F3 门控子项；v1.16 记录 M3a-D3 扩容门控与 discard 在位子项；v1.17 记录 M3a-D4 迁移/克隆与快照元数据重建子项；v1.18 记录 M3a-D5 计算持久化与网卡/引导/自启子项；v1.19 记录 M3a-D6 ISO 库导入/清理与日志展示侧子项）
 - 日期：2026-11-23
 - 来源：《KVM助手-详细开发指导方案.md》v4.3 §6（T-01~T-38）、《KVM助手-开发流程.md》v1.1 §3.1（v4.3 仅 D-Bus 签名纠偏，验收项口径未变）
 - 用途：把每条验收项绑定到阶段门、任务、验证层次与证据路径；任务归档时必须填入实际证据路径
@@ -11,18 +11,18 @@
 
 **38 条验收项已全量映射到 P0~M4，无孤儿项。** 其中 T-32 按职责拆为 T-32a / T-32b 两个子项（分别归 M1 与 M4），T-36 / T-37 在 M2 主验、M3a 复验配置中心侧，T-38 单列 M3b 作为桥接风险闸门。
 
-**当前状态（2026-11-24 实测核对）**：无任何验收项端到端「通过」。39 行中 32 行有单元/进程/构建级子项证据（T-01、T-02、T-03、T-06、T-07、T-08、T-09、T-10、T-11、T-12、T-13、T-14、T-15、T-16、T-19、T-20、T-21、T-22、T-23、T-24、T-25、T-26、T-27、T-28、T-30、T-31、T-32a、T-33、T-34、T-35、T-36、T-37），其余 7 行尚无实现证据。
+**当前状态（2026-11-24 实测核对）**：无任何验收项端到端「通过」。39 行中 33 行有单元/进程/构建级子项证据（T-01、T-02、T-03、T-06、T-07、T-08、T-09、T-10、T-11、T-12、T-13、T-14、T-15、T-16、T-19、T-20、T-21、T-22、T-23、T-24、T-25、T-26、T-27、T-28、T-29、T-30、T-31、T-32a、T-33、T-34、T-35、T-36、T-37），其余 6 行尚无实现证据。
 
 | 门 | 未开始 | 有子项证据 | 合计 |
 |---|---|---|---|
 | M1 | 2（T-04、T-05） | 8 | 10 |
 | M2 | 0 | 13 | 13 |
-| M3a | 1（T-29） | 9（T-09、T-10、T-11、T-13、T-14、T-15、T-28、T-30、T-31） | 10 |
+| M3a | 0 | 10 | 10 |
 | M3b | 1 | 0 | 1 |
 | M4 | 3（T-17、T-18、T-32b） | 2（T-19、T-20） | 5 |
-| 合计 | 7 | 32 | 39 |
+| 合计 | 6 | 33 | 39 |
 
-> 统计口径：`未开始` = 该行无任何已归档证据；`有子项证据` = 仅子项（单元/进程/构建级）通过，原项端到端仍未开始，不得记为「通过」。当前 ctest 28/28、断言 779。
+> 统计口径：`未开始` = 该行无任何已归档证据；`有子项证据` = 仅子项（单元/进程/构建级）通过，原项端到端仍未开始，不得记为「通过」。当前 ctest 30/30、断言 813。
 
 ---
 
@@ -79,8 +79,8 @@ evidence/
 | T-26 | IP 展示（NAT 租约 + agent 增强） | M2 | M2-②_vmlist | 集成 | `evidence/M2/T-26_*`；子项已验 `evidence/M2/M2-B_readonly-libvirt.log` | IP 列展示与租约读取代码子项通过（vmlistmodel 13 check）；宿主当前无运行域，真实租约与 agent 增强未实测 |
 | T-27 | 声音/剪贴板/绝对指针模板设备在位 + guest vdagent | M2 | M2-⑤_xmltemplate | 集成 | `evidence/M2/T-27_*`；子项已验 `evidence/M2/M2-A_pure-logic.log` | 模板设备生成子项通过（acpi/apic、ich9+SPICE 音频、USB tablet、virtio-serial/spicevmc、qemu-ga、virtio-rng 均在位）；guest 侧 vdagent 实测未开始 |
 | T-28 | discard 空间回收，fstrim 后 qcow2 占用下降 | M3a | M3a-②_disk | 集成 | `evidence/M3a/T-28_*`；子项已验 `evidence/M3a/M3a-D3_ctest.log`、`evidence/M3a/M3a-D3_验证记录.md` | discard=unmap 在位子项通过（读取解析、集成域 XML、UI 展示与指引）；guest fstrim 后宿主占用下降未验（无已安装 guest） |
-| T-29 | 私有 ISO 导入池后可启动 | M3a（M2 主验） | M2-④_wizard、M3a-⑦_isolibrary | 集成 | `evidence/M3a/T-29_*` | 未开始 |
-| T-30 | VM 日志查看，helper 只读，越权路径拒绝 | M3a（M1 基础） | M1-③_helper、M3a-⑦_isolibrary | 故障 | `evidence/M3a/T-30_*`；子项已验 `evidence/M1/M1-③_helper_unit.log` | 单元层 56/0 + 越权拒绝进程级验证通过（bridge-ctl/未知操作/路径穿越均 exit=2 未 exec）；真实提权/日志展示端到端留 M4 测试 VM |
+| T-29 | 私有 ISO 导入池后可启动 | M3a（M2 主验） | M2-④_wizard、M3a-⑦_isolibrary | 集成 | `evidence/M3a/T-29_*`；子项已验 `evidence/M3a/M3a-D6_ctest.log`、`evidence/M3a/M3a-D6_验证记录.md` | 导入链路子项通过（流上传、池内卷出现、同名自动后缀、大小一致；`isoimport` 17 check）；「导入后可启动」需真实可启动 ISO 与 guest，未验 |
+| T-30 | VM 日志查看，helper 只读，越权路径拒绝 | M3a（M1 基础） | M1-③_helper、M3a-⑦_isolibrary | 故障 | `evidence/M3a/T-30_*`；子项已验 `evidence/M1/M1-③_helper_unit.log`、`evidence/M3a/M3a-D6_验证记录.md` | 单元层 56/0 + 越权拒绝进程级验证通过；UI 已接 `read-vm-log` 并在对话框展示结果；真实 pkexec/polkit 提权读取未执行 |
 | T-31 | 池引用删除阻止、错误中文映射、qtbase 翻译 | M3a（M4 复验翻译） | M3a-⑧_errorl10n、M3a-③_pool | 单元 | `evidence/M3a/T-31_*`；子项已验 `evidence/M3a/M3a-D1D2_ctest.log`、`evidence/M3a/M3a-D1D2_验证记录.md` | 池引用检查子项通过（`readPools` 返回 usedBy，`poolpolicy::deleteBlocker` 阻止被引用池删除，`poolpolicy` 13 check；集成侧 30 check 含引用反查）；错误中文映射与 qtbase 翻译未开始（D7） |
 | T-32a | 与 virt-manager 共存、RepairSystem 入口可用 | M1 | M1-⑤_repair、M1-⑥_uninstall | 集成 | `evidence/M1/T-32a_*`；子项已验 `evidence/M1/M1-④⑤⑥_orchestrator_unit.log`、`evidence/M1/M1-②_packagekitservice_unit.log` | RepairSystem 入口封装与降级文案子项通过（repairSystemText 两态断言 + RepairSystem 方法封装）；与 virt-manager 真实共存未验 |
 | T-32b | 应用升级状态文件兼容（schema 不匹配重建） | M4 | M4-③_errorstate | 故障 | `evidence/M4/T-32b_*` | 未开始 |
@@ -88,7 +88,7 @@ evidence/
 | T-34 | /dev/kvm 节点缺失引导，不误导为「加组即可」 | M1 | M1-①_envdetector | 故障 | `evidence/M1/T-34_*`；子项已验 `evidence/M1/M1-①_envdetector_unit.log`、`evidence/M1/M1-①_F1-node-missing.log` | 判定层+真实分支通过（节点缺失→PassthroughOrNested、节点可写但未授权→AddGroups、两态可区分，36 check）；UI 展示未做 |
 | T-35 | 卸载消费者检测：有 virt-manager 时保留服务与组 | M1 | M1-⑥_uninstall | 故障 | `evidence/M1/T-35_*`；子项已验 `evidence/M1/M1-④⑤⑥_orchestrator_unit.log` | 决策逻辑子项通过（有消费者保留/无消费者禁用移除，F2）；端到端卸载未开始（测试 VM）|
 | T-36 | 一键添加磁盘全流程：只填容量→建卷挂载，空间不足拦截 | M2（M3a 复验配置中心侧） | M2-④_wizard、M3a-②_disk | 集成 | `evidence/M2/T-36_*`；子项已验 `evidence/M2/M2-A_pure-logic.log`、`evidence/M2/M2-C_wizard-import.log` | 容量式建卷并随域定义挂载子项通过（createDomain 集成；wizardlogic 33 check）；向导 UI 交互未验 |
-| T-37 | 拖拽 ISO + 静默导入，清理入口只删池卷不删原文件 | M2（M3a 复验 ISO 库侧） | M2-④_wizard、M3a-⑦_isolibrary | 系统 | `evidence/M2/T-37_*`；子项已验 `evidence/M2/M2-C_wizard-import.log` | 静默导入子项通过（virStorageVolUpload + 进度，集成 39 check）；拖拽 UI、清理入口与真实 ISO 未验 |
+| T-37 | 拖拽 ISO + 静默导入，清理入口只删池卷不删原文件 | M2（M3a 复验 ISO 库侧） | M2-④_wizard、M3a-⑦_isolibrary | 系统 | `evidence/M2/T-37_*`；子项已验 `evidence/M2/M2-C_wizard-import.log`、`evidence/M3a/M3a-D6_验证记录.md` | 静默导入子项通过（M2 集成 39 check）；M3a 清理入口子项通过（只删池卷、原文件保留）；拖拽 UI 与真实 ISO 端到端未验 |
 | T-38 | **一期范围调整为：NAT 一键上网 + IP 直显**；桥接同网段与断网注入回滚随灰置决策移二期 | M3b | M3b-①_nat | 集成 | `evidence/M3b/T-38_*` | 未开始 |
 
 ---

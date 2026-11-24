@@ -2,6 +2,7 @@
 
 #include "base/libvirtreader.h"
 #include "base/domaincopy.h"
+#include "base/isolibrary.h"
 #include "base/snapshotlogic.h"
 #include "base/vmconfiglogic.h"
 #include "base/xmlbuilder.h"
@@ -214,7 +215,8 @@ virStorageVolPtr createVolume(virStoragePoolPtr pool, const QString &name,
 }
 
 bool uploadIso(virConnectPtr conn, virStorageVolPtr volume, const QString &path,
-               qint64 totalBytes, const ProgressCallback &progress, QString *error)
+               qint64 totalBytes, const ProgressCallback &progress,
+               const CancelCheck &cancelled, QString *error)
 {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
@@ -240,6 +242,12 @@ bool uploadIso(virConnectPtr conn, virStorageVolPtr volume, const QString &path,
     qint64 done = 0;
     int lastPercent = -1;
     while (!file.atEnd()) {
+        if (cancelled && cancelled()) {
+            *error = QStringLiteral("已取消");
+            virStreamAbort(stream);
+            virStreamFree(stream);
+            return false;
+        }
         const QByteArray chunk = file.read(4 * 1024 * 1024);
         if (chunk.isEmpty())
             break;
@@ -1618,6 +1626,91 @@ bool removeNic(const QString &domainName, const QString &mac, QString *error)
     return true;
 }
 
+bool importIsoToPool(const QString &poolName, const QString &sourcePath,
+                     const ProgressCallback &progress, const CancelCheck &cancelled,
+                     QString *importedPath, QString *error)
+{
+    const QFileInfo fileInfo(sourcePath);
+    if (!fileInfo.isFile())
+        return fail(error, QStringLiteral("ISO 文件不存在：%1").arg(sourcePath));
+    if (fileInfo.size() <= 0)
+        return fail(error, QStringLiteral("ISO 文件为空：%1").arg(sourcePath));
+
+    ConnectionGuard conn;
+    if (!openRw(conn, error))
+        return false;
+    PoolGuard pool{virStoragePoolLookupByName(conn.conn, poolName.toUtf8().constData())};
+    if (!pool.pool)
+        return fail(error, QStringLiteral("存储池不存在：%1").arg(poolName));
+    if (virStoragePoolIsActive(pool.pool) != 1 && virStoragePoolCreate(pool.pool, 0) < 0)
+        return fail(error, QStringLiteral("无法启动存储池：%1").arg(libvirtdata::lastErrorText()));
+    virStoragePoolRefresh(pool.pool, 0);
+
+    QStringList existing;
+    virStorageVolPtr *volumes = nullptr;
+    const int count = virStoragePoolListAllVolumes(pool.pool, &volumes, 0);
+    if (count < 0) {
+        virResetLastError();
+    } else {
+        for (int i = 0; i < count; ++i) {
+            if (!volumes[i])
+                continue;
+            if (const char *name = virStorageVolGetName(volumes[i]))
+                existing << QString::fromUtf8(name);
+            virStorageVolFree(volumes[i]);
+        }
+        free(volumes);
+    }
+
+    const QString volumeName =
+        isolibrary::uniqueVolumeName(fileInfo.fileName(), existing);
+    VolGuard volume{createVolume(pool.pool, volumeName, fileInfo.size(), "bytes", "raw",
+                                 error)};
+    if (!volume.vol)
+        return false;
+
+    if (!uploadIso(conn.conn, volume.vol, sourcePath, fileInfo.size(), progress, cancelled,
+                   error)) {
+        virStorageVolDelete(volume.vol, 0);
+        return false;
+    }
+
+    char *path = virStorageVolGetPath(volume.vol);
+    if (!path)
+        return fail(error, libvirtdata::lastErrorText());
+    *importedPath = QString::fromUtf8(path);
+    free(path);
+    virStoragePoolRefresh(pool.pool, 0);
+    if (progress)
+        progress(100, QStringLiteral("导入完成"));
+    return true;
+}
+
+bool deleteIsoVolume(const QString &poolName, const QString &volumeName, QString *error)
+{
+    if (!volumeName.endsWith(QStringLiteral(".iso"), Qt::CaseInsensitive))
+        return fail(error, QStringLiteral("仅支持删除 ISO 卷：%1").arg(volumeName));
+
+    ConnectionGuard conn;
+    if (!openRw(conn, error))
+        return false;
+    PoolGuard pool{virStoragePoolLookupByName(conn.conn, poolName.toUtf8().constData())};
+    if (!pool.pool)
+        return fail(error, QStringLiteral("存储池不存在：%1").arg(poolName));
+    if (virStoragePoolIsActive(pool.pool) != 1 && virStoragePoolCreate(pool.pool, 0) < 0)
+        return fail(error, QStringLiteral("无法启动存储池：%1").arg(libvirtdata::lastErrorText()));
+    virStoragePoolRefresh(pool.pool, 0);
+
+    virResetLastError();
+    VolGuard volume{virStorageVolLookupByName(pool.pool, volumeName.toUtf8().constData())};
+    if (!volume.vol)
+        return fail(error, QStringLiteral("卷不存在：%1").arg(volumeName));
+    if (virStorageVolDelete(volume.vol, 0) < 0)
+        return fail(error, QStringLiteral("删除 ISO 卷失败：%1")
+                               .arg(libvirtdata::lastErrorText()));
+    return true;
+}
+
 CreateResult createDomain(const CreatePlan &plan, const ProgressCallback &progress)
 {
     CreateResult result;
@@ -1672,7 +1765,7 @@ CreateResult createDomain(const CreatePlan &plan, const ProgressCallback &progre
         if (!iso.vol)
             return result;
         if (!uploadIso(conn.conn, iso.vol, spec.isoPath, isoInfo.size(), progress,
-                       &result.error)) {
+                       CancelCheck(), &result.error)) {
             virStorageVolDelete(iso.vol, 0);
             return result;
         }

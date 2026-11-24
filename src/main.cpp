@@ -1,6 +1,8 @@
 #include "ui/mainwindow.h"
 
+#include "base/helperclient.h"
 #include "base/libvirtservice.h"
+#include "ui/isolibrarypage.h"
 #include "ui/storagepage.h"
 #include "ui/vmdetailpage.h"
 #include "ui/vmlistmodel.h"
@@ -15,6 +17,7 @@
 #include <QLibraryInfo>
 #include <QLocale>
 #include <QPointer>
+#include <QTabWidget>
 #include <QTranslator>
 #include <QVBoxLayout>
 
@@ -79,9 +82,11 @@ int main(int argc, char *argv[])
 
     // 组合根：UI 不直接调用 libvirt，服务在工作线程内只读连接 qemu:///system。
     LibvirtService libvirt;
+    HelperClient helper;
     VmListModel vmModel;
-    auto *vmPage = new VmListPage(&vmModel, &libvirt);
+    auto *vmPage = new VmListPage(&vmModel, &libvirt, &helper);
     auto *storagePage = new StoragePage(&libvirt);
+    auto *isoPage = new IsoLibraryPage(&libvirt, &vmModel);
 
     QObject::connect(&libvirt, &LibvirtService::snapshotReady,
                      &vmModel, &VmListModel::setSnapshot);
@@ -115,6 +120,16 @@ int main(int argc, char *argv[])
                          if (connected)
                              libvirt.requestPools();
                      });
+
+    // ---- ISO 库页 ----
+    QObject::connect(&libvirt, &LibvirtService::poolsReady,
+                     isoPage, &IsoLibraryPage::setPools);
+    QObject::connect(&libvirt, &LibvirtService::operationFinished,
+                     isoPage, &IsoLibraryPage::showResult);
+    QObject::connect(&libvirt, &LibvirtService::importProgress,
+                     isoPage, &IsoLibraryPage::showImportProgress);
+    QObject::connect(isoPage, &IsoLibraryPage::refreshRequested,
+                     &libvirt, &LibvirtService::requestPools);
 
     // ---- 详情页（按需打开，同一时间只保留一个） ----
     static QPointer<QDialog> detailDialog;
@@ -161,7 +176,11 @@ int main(int argc, char *argv[])
                          libvirt.requestPools();
                      });
 
-    MainWindow window(vmPage, storagePage);
+    auto *storageTabs = new QTabWidget;
+    storageTabs->addTab(storagePage, QObject::tr("存储池"));
+    storageTabs->addTab(isoPage, QObject::tr("ISO 库"));
+
+    MainWindow window(vmPage, storageTabs);
     window.show();
 
     libvirt.start();

@@ -40,6 +40,8 @@ set(PROJECT_SOURCES
     base/domaincopy.h
     base/vmconfiglogic.cpp
     base/vmconfiglogic.h
+    base/isolibrary.cpp
+    base/isolibrary.h
     base/poolpolicy.cpp
     base/poolpolicy.h
     ui/configtransaction.cpp
@@ -52,6 +54,8 @@ set(PROJECT_SOURCES
     ui/vmdetailpage.h
     ui/storagepage.cpp
     ui/storagepage.h
+    ui/isolibrarypage.cpp
+    ui/isolibrarypage.h
     ui/wizard/createwizard.cpp
     ui/wizard/createwizard.h
     ui/mainwindow.cpp

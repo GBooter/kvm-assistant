@@ -335,3 +335,21 @@ void LibvirtService::removeNic(const QString &domainName, const QString &mac)
     value.arg = mac;
     m_worker->postWrite(value);
 }
+
+void LibvirtService::importIso(const QString &poolName, const QString &sourcePath)
+{
+    LibvirtWorker::WriteRequest value;
+    value.type = LibvirtWorker::WriteRequest::ImportIso;
+    value.name = poolName;
+    value.arg = sourcePath;
+    m_worker->postWrite(value);
+}
+
+void LibvirtService::deleteIsoVolume(const QString &poolName, const QString &volumeName)
+{
+    LibvirtWorker::WriteRequest value;
+    value.type = LibvirtWorker::WriteRequest::DeleteIso;
+    value.name = poolName;
+    value.arg = volumeName;
+    m_worker->postWrite(value);
+}

@@ -143,6 +143,7 @@ add_executable(kvm-assistant-test-libvirtservice
     ${CMAKE_SOURCE_DIR}/src/base/snapshotlogic.cpp
     ${CMAKE_SOURCE_DIR}/src/base/domaincopy.cpp
     ${CMAKE_SOURCE_DIR}/src/base/vmconfiglogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/isolibrary.cpp
 )
 target_include_directories(kvm-assistant-test-libvirtservice PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(kvm-assistant-test-libvirtservice PRIVATE
@@ -162,6 +163,7 @@ add_executable(kvm-assistant-test-libvirtwriter
     ${CMAKE_SOURCE_DIR}/src/base/snapshotlogic.cpp
     ${CMAKE_SOURCE_DIR}/src/base/domaincopy.cpp
     ${CMAKE_SOURCE_DIR}/src/base/vmconfiglogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/isolibrary.cpp
 )
 target_include_directories(kvm-assistant-test-libvirtwriter PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(kvm-assistant-test-libvirtwriter PRIVATE
@@ -180,6 +182,7 @@ add_executable(kvm-assistant-test-libvirtwrite
     ${CMAKE_SOURCE_DIR}/src/base/snapshotlogic.cpp
     ${CMAKE_SOURCE_DIR}/src/base/domaincopy.cpp
     ${CMAKE_SOURCE_DIR}/src/base/vmconfiglogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/isolibrary.cpp
 )
 target_include_directories(kvm-assistant-test-libvirtwrite PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(kvm-assistant-test-libvirtwrite PRIVATE
@@ -218,6 +221,7 @@ add_executable(kvm-assistant-test-createwizard
     ${CMAKE_SOURCE_DIR}/src/base/snapshotlogic.cpp
     ${CMAKE_SOURCE_DIR}/src/base/domaincopy.cpp
     ${CMAKE_SOURCE_DIR}/src/base/vmconfiglogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/isolibrary.cpp
 )
 target_include_directories(kvm-assistant-test-createwizard PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(kvm-assistant-test-createwizard PRIVATE
@@ -273,6 +277,7 @@ add_executable(kvm-assistant-test-snapshotwrite
     ${CMAKE_SOURCE_DIR}/src/base/snapshotlogic.cpp
     ${CMAKE_SOURCE_DIR}/src/base/domaincopy.cpp
     ${CMAKE_SOURCE_DIR}/src/base/vmconfiglogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/isolibrary.cpp
     ${CMAKE_SOURCE_DIR}/src/base/poolpolicy.cpp
     ${CMAKE_SOURCE_DIR}/src/base/vmstate.cpp
 )
@@ -294,6 +299,7 @@ add_executable(kvm-assistant-test-resize
     ${CMAKE_SOURCE_DIR}/src/base/snapshotlogic.cpp
     ${CMAKE_SOURCE_DIR}/src/base/domaincopy.cpp
     ${CMAKE_SOURCE_DIR}/src/base/vmconfiglogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/isolibrary.cpp
     ${CMAKE_SOURCE_DIR}/src/base/vmstate.cpp
 )
 target_include_directories(kvm-assistant-test-resize PRIVATE ${CMAKE_SOURCE_DIR}/src)
@@ -309,6 +315,7 @@ add_executable(kvm-assistant-test-domaincopy
     test_domaincopy.cpp
     ${CMAKE_SOURCE_DIR}/src/base/domaincopy.cpp
     ${CMAKE_SOURCE_DIR}/src/base/vmconfiglogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/isolibrary.cpp
     ${CMAKE_SOURCE_DIR}/src/base/xmlbuilder.cpp
     ${CMAKE_SOURCE_DIR}/src/base/libvirttypes.cpp
     ${CMAKE_SOURCE_DIR}/src/base/vmstate.cpp
@@ -329,6 +336,7 @@ add_executable(kvm-assistant-test-clone-migrate
     ${CMAKE_SOURCE_DIR}/src/base/snapshotlogic.cpp
     ${CMAKE_SOURCE_DIR}/src/base/domaincopy.cpp
     ${CMAKE_SOURCE_DIR}/src/base/vmconfiglogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/isolibrary.cpp
     ${CMAKE_SOURCE_DIR}/src/base/vmstate.cpp
 )
 target_include_directories(kvm-assistant-test-clone-migrate PRIVATE ${CMAKE_SOURCE_DIR}/src)
@@ -343,6 +351,7 @@ set_tests_properties(clone-migrate PROPERTIES TIMEOUT 300)
 add_executable(kvm-assistant-test-vmconfiglogic
     test_vmconfiglogic.cpp
     ${CMAKE_SOURCE_DIR}/src/base/vmconfiglogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/isolibrary.cpp
     ${CMAKE_SOURCE_DIR}/src/base/domaincopy.cpp
     ${CMAKE_SOURCE_DIR}/src/base/xmlbuilder.cpp
 )
@@ -362,6 +371,7 @@ add_executable(kvm-assistant-test-compute-network
     ${CMAKE_SOURCE_DIR}/src/base/snapshotlogic.cpp
     ${CMAKE_SOURCE_DIR}/src/base/domaincopy.cpp
     ${CMAKE_SOURCE_DIR}/src/base/vmconfiglogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/isolibrary.cpp
     ${CMAKE_SOURCE_DIR}/src/base/vmstate.cpp
 )
 target_include_directories(kvm-assistant-test-compute-network PRIVATE ${CMAKE_SOURCE_DIR}/src)
@@ -372,6 +382,35 @@ target_link_libraries(kvm-assistant-test-compute-network PRIVATE
 )
 add_test(NAME compute-network COMMAND kvm-assistant-test-compute-network)
 set_tests_properties(compute-network PROPERTIES TIMEOUT 180)
+
+add_executable(kvm-assistant-test-isolibrary
+    test_isolibrary.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/isolibrary.cpp
+)
+target_include_directories(kvm-assistant-test-isolibrary PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-isolibrary PRIVATE Qt6::Core)
+add_test(NAME isolibrary COMMAND kvm-assistant-test-isolibrary)
+
+add_executable(kvm-assistant-test-isoimport
+    test_isoimport.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirtwriter.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirtreader.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirttypes.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/xmlbuilder.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/snapshotlogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/domaincopy.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/vmconfiglogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/isolibrary.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/vmstate.cpp
+)
+target_include_directories(kvm-assistant-test-isoimport PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-isoimport PRIVATE
+    Qt6::Core
+    Qt6::Xml
+    PkgConfig::LIBVIRT
+)
+add_test(NAME isoimport COMMAND kvm-assistant-test-isoimport)
+set_tests_properties(isoimport PROPERTIES TIMEOUT 180)
 
 add_executable(kvm-assistant-test-vmdetailpage
     test_vmdetailpage.cpp
@@ -387,6 +426,7 @@ add_executable(kvm-assistant-test-vmdetailpage
     ${CMAKE_SOURCE_DIR}/src/base/snapshotlogic.cpp
     ${CMAKE_SOURCE_DIR}/src/base/domaincopy.cpp
     ${CMAKE_SOURCE_DIR}/src/base/vmconfiglogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/isolibrary.cpp
     ${CMAKE_SOURCE_DIR}/src/base/vmstate.cpp
 )
 target_include_directories(kvm-assistant-test-vmdetailpage PRIVATE ${CMAKE_SOURCE_DIR}/src)

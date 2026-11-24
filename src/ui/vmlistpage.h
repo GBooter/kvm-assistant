@@ -8,6 +8,7 @@
 #include <QWidget>
 
 class LibvirtService;
+class HelperClient;
 class VmListModel;
 class QAction;
 class QLabel;
@@ -21,7 +22,7 @@ class VmListPage : public QWidget
 
 public:
     explicit VmListPage(VmListModel *model, LibvirtService *service,
-                        QWidget *parent = nullptr);
+                        HelperClient *helper = nullptr, QWidget *parent = nullptr);
 
 public slots:
     void setConnectionState(bool connected, const QString &message);
@@ -43,6 +44,8 @@ private:
 
     VmListModel *m_model = nullptr;
     LibvirtService *m_service = nullptr;
+    HelperClient *m_helper = nullptr;
+    QString m_pendingLogName;
     QLabel *m_status = nullptr;
     QStackedWidget *m_stack = nullptr;
     QTableView *m_view = nullptr;
@@ -63,6 +66,7 @@ private:
     QAction *m_mediaAction = nullptr;
     QAction *m_sendKeyAction = nullptr;
     QAction *m_configureAction = nullptr;
+    QAction *m_logAction = nullptr;
     QToolButton *m_moreButton = nullptr;
 
     bool m_connected = false;

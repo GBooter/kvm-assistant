@@ -61,6 +61,8 @@ public:
             SetBootOrder,
             AddNic,
             RemoveNic,
+            ImportIso,
+            DeleteIso,
         };
 
         Type type = Start;
