@@ -23,6 +23,9 @@ public:
     void start();
     void stop();
     bool isConnected() const;
+    // 最近一次只读快照（主线程缓存）；libvirt 调用绝不发生在主线程。
+    bool hasSnapshot() const { return m_hasSnapshot; }
+    libvirtdata::Snapshot snapshot() const { return m_snapshot; }
 
 public slots:
     void refresh();
@@ -78,6 +81,9 @@ public slots:
     void ejectMedia(const QString &domainName);
     void probeSnapshot(const QString &domainName);
     void connectNat(const QString &domainName);
+    // M1-⑦b：确保 default NAT 网络 / 目录池存在、活动、自启（幂等）。
+    void ensureDefaultNetwork();
+    void ensureDefaultPool();
 
 signals:
     void snapshotReady(libvirtdata::Snapshot snapshot);
@@ -93,6 +99,8 @@ signals:
 
 private:
     LibvirtWorker *m_worker = nullptr;
+    libvirtdata::Snapshot m_snapshot;
+    bool m_hasSnapshot = false;
 };
 
 #endif // LIBVIRTSERVICE_H

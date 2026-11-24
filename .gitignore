@@ -1,5 +1,6 @@
 /build*/
 /cmake-build-*/
+/obj-*/
 /.devenv/
 *.o
 *.so
@@ -9,3 +10,9 @@
 *.user.*
 *.autosave
 .DS_Store
+debian/.debhelper/
+debian/debhelper-build-stamp
+debian/files
+debian/*.debhelper.log
+debian/*.substvars
+debian/kvm-assistant/

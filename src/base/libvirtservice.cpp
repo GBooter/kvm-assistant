@@ -31,7 +31,11 @@ LibvirtService::LibvirtService(QObject *parent)
 
     m_worker = new LibvirtWorker(this);
     connect(m_worker, &LibvirtWorker::snapshotReady,
-            this, &LibvirtService::snapshotReady, Qt::QueuedConnection);
+            this, [this](const libvirtdata::Snapshot &snapshot) {
+                m_snapshot = snapshot;
+                m_hasSnapshot = true;
+                emit snapshotReady(snapshot);
+            }, Qt::QueuedConnection);
     connect(m_worker, &LibvirtWorker::connectionChanged,
             this, &LibvirtService::connectionChanged, Qt::QueuedConnection);
     connect(m_worker, &LibvirtWorker::domainStateChanged,
@@ -405,5 +409,19 @@ void LibvirtService::connectNat(const QString &domainName)
     LibvirtWorker::WriteRequest value;
     value.type = LibvirtWorker::WriteRequest::ConnectNat;
     value.name = domainName;
+    m_worker->postWrite(value);
+}
+
+void LibvirtService::ensureDefaultNetwork()
+{
+    LibvirtWorker::WriteRequest value;
+    value.type = LibvirtWorker::WriteRequest::EnsureDefaultNetwork;
+    m_worker->postWrite(value);
+}
+
+void LibvirtService::ensureDefaultPool()
+{
+    LibvirtWorker::WriteRequest value;
+    value.type = LibvirtWorker::WriteRequest::EnsureDefaultPool;
     m_worker->postWrite(value);
 }

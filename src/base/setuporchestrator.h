@@ -1,0 +1,92 @@
+#ifndef SETUPORCHESTRATOR_H
+#define SETUPORCHESTRATOR_H
+
+// M1-⑦b 一键安装编排：PackageKit 装包 → 重启判定 → helper 加组 → 重登 → default 网络/池 → 完成。
+// 副作用由三个既有服务执行；本类只负责串阶段、持久化状态与对外发信号。
+// 约束：绝不自动重启/注销；授权最多两次（装包一次、helper 一次，pkexec 自身缓存）。
+
+#include "base/envdetector.h"
+#include "base/setupstate.h"
+
+#include <QFutureWatcher>
+#include <QObject>
+#include <QString>
+#include <QStringList>
+#include <QVector>
+
+class HelperClient;
+class LibvirtService;
+class PackageKitService;
+
+class SetupOrchestrator : public QObject
+{
+    Q_OBJECT
+
+public:
+    SetupOrchestrator(PackageKitService *packageKit, HelperClient *helper,
+                      LibvirtService *libvirt, const QString &stateDir,
+                      QObject *parent = nullptr);
+    ~SetupOrchestrator() override;
+
+    setup::SetupState state() const { return m_state; }
+    bool busy() const;
+    QString lastError() const { return m_state.lastError; }
+
+    // 用户点击“一键安装”。已在进行中时忽略。
+    void beginInstall();
+    // 启动/重登后继续未完成流程；S0/S6 不动作。
+    void resume();
+    void cancel();
+
+signals:
+    void stageChanged(setup::Stage stage, const QString &text);
+    void progressChanged(int percentage, const QString &packageName);
+    void errorOccurred(const QString &message);
+    void rebootRequired();
+    void reloginRequired();
+    void completed();
+    void stateChanged();
+
+private:
+    enum class Phase { Idle, Resolve, Install, Groups, ServiceStart, Configuring };
+    enum class Pending { None, Install, Resume };
+
+    void persist();
+    void setStage(setup::Stage stage);
+    void startDetect(Pending pending);
+    void onDetectFinished();
+    void onLibvirtOperationFinished(bool ok, const QString &message);
+
+    void beginResolve();
+    void onPackage(const QString &packageId);
+    void onPackageFinished(int exitValue, const QString &detail);
+    void afterPackages(bool rebootNeeded);
+    void doAddGroups();
+    void onHelperFinished(int result, const QString &output, const QString &error);
+    void doStartService();
+    void doConfigureLibvirt();
+    void continueS5();
+    void resumeDecide(const QVector<env::CardResult> &cards);
+    // libvirt 三项只能取自服务线程缓存；主线程直接 virConnectOpen 会与 worker 的
+    // libvirt 全局锁互锁（实测主线程卡在 futex_wait，窗口不绘制）。
+    QVector<env::CardResult> libvirtCardsFromService();
+
+    static env::State cardState(const QVector<env::CardResult> &cards, env::Card card);
+
+    PackageKitService *m_packageKit = nullptr;
+    HelperClient *m_helper = nullptr;
+    LibvirtService *m_libvirt = nullptr;
+    QString m_stateDir;
+    QString m_user;
+
+    setup::SetupState m_state;
+    Phase m_phase = Phase::Idle;
+    Pending m_pending = Pending::None;
+    QStringList m_resolvedIds;
+    int m_configStep = 0;   // 0=待补网络 1=待补池
+    int m_libvirtWaitTries = 0;  // S5 等待服务连接的重试次数（500ms/次，最多 40 次）
+
+    QFutureWatcher<QVector<env::CardResult>> *m_detect = nullptr;
+};
+
+#endif // SETUPORCHESTRATOR_H

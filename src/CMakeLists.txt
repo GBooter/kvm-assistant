@@ -10,6 +10,8 @@ set(PROJECT_SOURCES
     base/helperclient.h
     base/setupstate.cpp
     base/setupstate.h
+    base/setuporchestrator.cpp
+    base/setuporchestrator.h
     base/repairplan.cpp
     base/repairplan.h
     base/xmlbuilder.cpp

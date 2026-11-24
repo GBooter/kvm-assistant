@@ -1,3 +1,26 @@
+kvm-assistant (0.5.0-3) unstable; urgency=medium
+
+  * Clear stale lastError once setup reaches S6 or is resumed as done.
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Wed, 25 Nov 2026 02:36:00 +0800
+
+kvm-assistant (0.5.0-2) unstable; urgency=medium
+
+  * Fix libvirt worker deadlock: defer event-impl free callbacks until after
+    the triggering libvirt call unwinds (virConnectClose self-lock).
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Wed, 25 Nov 2026 02:14:50 +0800
+
+kvm-assistant (0.5.0-1) unstable; urgency=medium
+
+  * M1-⑦a environment dashboard: nine read-only cards, host resources,
+    background detection, graceful degradation without libvirtd.
+  * M1-⑦b one-click install orchestration: PackageKit resolve/install,
+    reboot gate, helper add-groups, relogin gate, default network/pool
+    ensure, resumable setup state.
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Tue, 24 Nov 2026 23:55:00 +0800
+
 kvm-assistant (0.4.0-1) unstable; urgency=medium
 
   * M3a configuration center: six tabs, disk resize with snapshot gate,

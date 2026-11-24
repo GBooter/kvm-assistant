@@ -44,6 +44,47 @@ bool needsReboot(bool restartSignal, bool rebootMarkerExists)
     return restartSignal || rebootMarkerExists;
 }
 
+QString stageTitle(Stage stage)
+{
+    switch (stage) {
+    case Stage::S0_NotInstalled:      return QStringLiteral("尚未开始");
+    case Stage::S1_Installing:        return QStringLiteral("正在安装 KVM 组件…");
+    case Stage::S2r_PendingReboot:    return QStringLiteral("需要重启后继续");
+    case Stage::S3_AddingGroups:      return QStringLiteral("正在加入用户组…");
+    case Stage::S4_PendingRelogin:    return QStringLiteral("需要重新登录后继续");
+    case Stage::S5_ConfiguringLibvirt:return QStringLiteral("正在配置默认网络与存储池…");
+    case Stage::S6_Done:              return QStringLiteral("环境已就绪");
+    }
+    return QString();
+}
+
+bool stageActive(Stage stage)
+{
+    return stage == Stage::S1_Installing
+           || stage == Stage::S3_AddingGroups
+           || stage == Stage::S5_ConfiguringLibvirt;
+}
+
+bool stageWaitsReboot(Stage stage)
+{
+    return stage == Stage::S2r_PendingReboot;
+}
+
+bool stageWaitsRelogin(Stage stage)
+{
+    return stage == Stage::S4_PendingRelogin;
+}
+
+QString installPromptText(const QStringList &packages)
+{
+    QStringList lines;
+    for (const QString &name : packages)
+        lines << QStringLiteral("• %1").arg(name);
+    return QStringLiteral("将安装以下组件：\n%1\n\n"
+                          "安装过程最多请求 2 次授权；若提示需要重启，请重启后重新打开本应用继续。")
+        .arg(lines.join(QLatin1Char('\n')));
+}
+
 bool groupsEffective(bool inEtcGroup, bool sessionHasGroup)
 {
     return inEtcGroup && sessionHasGroup;

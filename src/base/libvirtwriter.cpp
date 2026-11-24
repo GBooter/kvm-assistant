@@ -1989,7 +1989,17 @@ bool ensureDefaultNetwork(QString *error)
     virResetLastError();
     virNetworkPtr network = virNetworkLookupByName(conn.conn, "default");
     if (!network) {
-        return fail(error, QStringLiteral("默认网络 default 不存在：请先完成环境检查/一键安装"));
+        // 干净系统可能未预置 default 网络（libvirt-daemon-config-network 未装），按标准 NAT 定义。
+        const QString xml = QStringLiteral(
+            "<network><name>default</name>"
+            "<forward mode='nat'><nat><port start='1024' end='65535'/></nat></forward>"
+            "<bridge name='virbr0' stp='on' delay='0'/>"
+            "<ip address='192.168.122.1' netmask='255.255.255.0'>"
+            "<dhcp><range start='192.168.122.2' end='192.168.122.254'/></dhcp></ip></network>");
+        network = virNetworkDefineXML(conn.conn, xml.toUtf8().constData());
+        if (!network)
+            return fail(error, QStringLiteral("定义默认网络 default 失败：%1")
+                                    .arg(libvirtdata::lastErrorText()));
     }
     if (virNetworkIsActive(network) != 1) {
         virResetLastError();
@@ -2001,6 +2011,41 @@ bool ensureDefaultNetwork(QString *error)
     }
     virNetworkSetAutostart(network, 1);
     virNetworkFree(network);
+    return true;
+}
+
+bool ensureDefaultPool(QString *error)
+{
+    const QString path = QStringLiteral("/var/lib/libvirt/images");
+    ConnectionGuard conn;
+    if (!openRw(conn, error))
+        return false;
+
+    virResetLastError();
+    virStoragePoolPtr pool = virStoragePoolLookupByName(conn.conn, "default");
+    if (!pool) {
+        if (!QDir().mkpath(path))
+            return fail(error, QStringLiteral("无法创建默认存储目录：%1").arg(path));
+        const QString xml = QStringLiteral(
+            "<pool type='dir'><name>default</name><target><path>%1</path></target></pool>")
+            .arg(escapeXml(path));
+        pool = virStoragePoolDefineXML(conn.conn, xml.toUtf8().constData(), 0);
+        if (!pool)
+            return fail(error, QStringLiteral("定义默认存储池失败：%1")
+                                    .arg(libvirtdata::lastErrorText()));
+        virStoragePoolBuild(pool, 0);   // 目录已存在时会报错，忽略并继续 Create
+        virResetLastError();
+    }
+    if (virStoragePoolIsActive(pool) != 1) {
+        virResetLastError();
+        if (virStoragePoolCreate(pool, 0) < 0) {
+            const QString detail = libvirtdata::lastErrorText();
+            virStoragePoolFree(pool);
+            return fail(error, QStringLiteral("启动默认存储池失败：%1").arg(detail));
+        }
+    }
+    virStoragePoolSetAutostart(pool, 1);
+    virStoragePoolFree(pool);
     return true;
 }
 

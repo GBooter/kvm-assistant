@@ -65,14 +65,22 @@ class EnvDetector : public QObject
 public:
     explicit EnvDetector(QObject *parent = nullptr);
 
+    // detectAll() 需在可安全使用 libvirt 的线程调用（主线程）。
     QVector<CardResult> detectAll();
+    // M1-⑦b：本地六项（文件/dpkg/组/OVMF），无 libvirt，可在后台线程执行。
+    QVector<CardResult> detectLocal();
+    // libvirt 三项（libvirtd/default 网络/default 池），仅在主线程或服务工作线程调用。
+    QVector<CardResult> detectLibvirt();
     HostInfo hostInfo();
+    // 仅线程数/内存，无 libvirt，可后台执行。
+    HostInfo hostInfoLocal();
 
     static CardResult cpuVirt(const QString &cpuinfo);
     static CardResult kvmModule(const QString &modules);
     static CardResult devKvm(bool exists, bool readable, bool writable);
     static CardResult packages(const QMap<QString, QString> &dpkgStatus);
     static CardResult groups(bool inEtcGroup, bool effective);
+    static CardResult libvirtd(bool connected, const QString &detail);
     static CardResult libvirtObject(bool exists, bool active, bool autostart, Card card);
     static CardResult win11Ready(bool ovmfPresent, bool swtpmPresent);
 

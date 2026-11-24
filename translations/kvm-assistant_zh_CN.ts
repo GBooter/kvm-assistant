@@ -305,55 +305,100 @@
 <context>
     <name>EnvManagerPage</name>
     <message>
-        <location filename="../src/ui/envmanagerpage.cpp" line="47"/>
+        <location filename="../src/ui/envmanagerpage.cpp" line="50"/>
         <source>环境检测</source>
         <translation>环境检测</translation>
     </message>
     <message>
-        <location filename="../src/ui/envmanagerpage.cpp" line="52"/>
-        <location filename="../src/ui/envmanagerpage.cpp" line="147"/>
+        <location filename="../src/ui/envmanagerpage.cpp" line="55"/>
+        <location filename="../src/ui/envmanagerpage.cpp" line="180"/>
         <source>正在检测…</source>
         <translation>正在检测…</translation>
     </message>
     <message>
-        <location filename="../src/ui/envmanagerpage.cpp" line="54"/>
-        <location filename="../src/ui/envmanagerpage.cpp" line="169"/>
+        <location filename="../src/ui/envmanagerpage.cpp" line="57"/>
+        <location filename="../src/ui/envmanagerpage.cpp" line="284"/>
         <source>重新检测</source>
         <translation>重新检测</translation>
     </message>
     <message>
-        <location filename="../src/ui/envmanagerpage.cpp" line="62"/>
+        <location filename="../src/ui/envmanagerpage.cpp" line="65"/>
         <source>宿主资源读取中…</source>
         <translation>宿主资源读取中…</translation>
     </message>
     <message>
-        <location filename="../src/ui/envmanagerpage.cpp" line="85"/>
-        <location filename="../src/ui/envmanagerpage.cpp" line="169"/>
+        <location filename="../src/ui/envmanagerpage.cpp" line="88"/>
+        <location filename="../src/ui/envmanagerpage.cpp" line="284"/>
         <source>检测中…</source>
         <translation>检测中…</translation>
     </message>
     <message>
-        <location filename="../src/ui/envmanagerpage.cpp" line="108"/>
+        <location filename="../src/ui/envmanagerpage.cpp" line="117"/>
+        <source>取消</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/envmanagerpage.cpp" line="128"/>
+        <location filename="../src/ui/envmanagerpage.cpp" line="154"/>
         <source>一键安装</source>
         <translation>一键安装</translation>
     </message>
     <message>
-        <location filename="../src/ui/envmanagerpage.cpp" line="109"/>
+        <location filename="../src/ui/envmanagerpage.cpp" line="129"/>
         <source>一键修复</source>
         <translation>一键修复</translation>
     </message>
     <message>
-        <location filename="../src/ui/envmanagerpage.cpp" line="110"/>
+        <location filename="../src/ui/envmanagerpage.cpp" line="130"/>
         <source>卸载环境</source>
         <translation>卸载环境</translation>
     </message>
     <message>
-        <location filename="../src/ui/envmanagerpage.cpp" line="113"/>
-        <source>环境安装/修复/卸载将在后续批次提供，本页目前只读。</source>
-        <translation>环境安装/修复/卸载将在后续批次提供，本页目前只读。</translation>
+        <location filename="../src/ui/envmanagerpage.cpp" line="133"/>
+        <source>安装 KVM 组件并完成后续配置（最多两次授权）。</source>
+        <translation>安装 KVM 组件并完成后续配置（最多两次授权）。</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/envmanagerpage.cpp" line="134"/>
+        <source>一键修复将在后续批次提供。</source>
+        <translation>一键修复将在后续批次提供。</translation>
     </message>
     <message>
         <location filename="../src/ui/envmanagerpage.cpp" line="135"/>
+        <source>一键卸载将在后续批次提供。</source>
+        <translation>一键卸载将在后续批次提供。</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/envmanagerpage.cpp" line="231"/>
+        <source>正在安装 KVM 组件…%1</source>
+        <translation>正在安装 KVM 组件…%1</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/envmanagerpage.cpp" line="238"/>
+        <source>需要重启后继续：请手动重启系统，重启后重新打开本应用即可继续（本应用不会自动重启）。</source>
+        <translation>需要重启后继续：请手动重启系统，重启后重新打开本应用即可继续（本应用不会自动重启）。</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/envmanagerpage.cpp" line="246"/>
+        <source>权限已写入：请注销并重新登录，登录后重新打开本应用继续。</source>
+        <translation>权限已写入：请注销并重新登录，登录后重新打开本应用继续。</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/envmanagerpage.cpp" line="254"/>
+        <source>安装失败：%1</source>
+        <translation>安装失败：%1</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/envmanagerpage.cpp" line="260"/>
+        <source>环境已就绪</source>
+        <translation>环境已就绪</translation>
+    </message>
+    <message>
+        <source>环境安装/修复/卸载将在后续批次提供，本页目前只读。</source>
+        <translation type="vanished">环境安装/修复/卸载将在后续批次提供，本页目前只读。</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/envmanagerpage.cpp" line="168"/>
         <source>检测于 %1</source>
         <translation>检测于 %1</translation>
     </message>
@@ -567,35 +612,35 @@
 <context>
     <name>QObject</name>
     <message>
-        <location filename="../src/main.cpp" line="66"/>
+        <location filename="../src/main.cpp" line="70"/>
         <source>KVM Assistant</source>
         <translation>KVM 助手</translation>
     </message>
     <message>
-        <location filename="../src/main.cpp" line="70"/>
+        <location filename="../src/main.cpp" line="74"/>
         <source>A friendly KVM virtual machine assistant for deepin.
 This is not an official deepin application.</source>
         <translation>面向 deepin 的 KVM 虚拟机助手。
 本应用不是 deepin 官方应用。</translation>
     </message>
     <message>
-        <location filename="../src/main.cpp" line="117"/>
-        <location filename="../src/main.cpp" line="182"/>
+        <location filename="../src/main.cpp" line="126"/>
+        <location filename="../src/main.cpp" line="191"/>
         <source>存储池</source>
         <translation>存储池</translation>
     </message>
     <message>
-        <location filename="../src/main.cpp" line="145"/>
+        <location filename="../src/main.cpp" line="154"/>
         <source>配置 - %1</source>
         <translation>配置 - %1</translation>
     </message>
     <message>
-        <location filename="../src/main.cpp" line="167"/>
+        <location filename="../src/main.cpp" line="176"/>
         <source>虚拟机</source>
         <translation>虚拟机</translation>
     </message>
     <message>
-        <location filename="../src/main.cpp" line="183"/>
+        <location filename="../src/main.cpp" line="192"/>
         <source>ISO 库</source>
         <translation>ISO 库</translation>
     </message>

@@ -2,6 +2,8 @@
 
 #include "base/helperclient.h"
 #include "base/libvirtservice.h"
+#include "base/packagekitservice.h"
+#include "base/setuporchestrator.h"
 #include "ui/envmanagerpage.h"
 #include "ui/isolibrarypage.h"
 #include "ui/storagepage.h"
@@ -14,10 +16,12 @@
 
 #include <QCommandLineParser>
 #include <QDialog>
+#include <QDir>
 #include <QIcon>
 #include <QLibraryInfo>
 #include <QLocale>
 #include <QPointer>
+#include <QStandardPaths>
 #include <QTabWidget>
 #include <QTranslator>
 #include <QVBoxLayout>
@@ -84,11 +88,16 @@ int main(int argc, char *argv[])
     // 组合根：UI 不直接调用 libvirt，服务在工作线程内只读连接 qemu:///system。
     LibvirtService libvirt;
     HelperClient helper;
+    PackageKitService packageKit;
+    const QString setupStateDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    QDir().mkpath(setupStateDir);
+    SetupOrchestrator orchestrator(&packageKit, &helper, &libvirt, setupStateDir);
     VmListModel vmModel;
     auto *vmPage = new VmListPage(&vmModel, &libvirt, &helper);
     auto *storagePage = new StoragePage(&libvirt);
     auto *isoPage = new IsoLibraryPage(&libvirt, &vmModel);
-    auto *envPage = new EnvManagerPage;
+    auto *envPage = new EnvManagerPage(&libvirt);
+    envPage->setOrchestrator(&orchestrator);
 
     QObject::connect(&libvirt, &LibvirtService::snapshotReady,
                      &vmModel, &VmListModel::setSnapshot);

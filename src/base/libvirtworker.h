@@ -16,6 +16,7 @@
 #include <QMutex>
 #include <QQueue>
 #include <QThread>
+#include <QVector>
 
 #include <atomic>
 
@@ -69,6 +70,8 @@ public:
             EjectMedia,
             ProbeSnapshot,
             ConnectNat,
+            EnsureDefaultNetwork,
+            EnsureDefaultPool,
         };
 
         Type type = Start;
@@ -141,6 +144,14 @@ private:
         virFreeCallback ff = nullptr;
     };
 
+    // libvirt 可能在持有自身对象锁时移除 handle/timer，此时同步调用 ff 会经
+    // virObjectUnref 重入同一把非递归锁导致自锁。头文件允许 ff 在移除调用
+    // “during or after” 执行，因此推迟到 libvirt 调用完全退栈后再释放。
+    struct PendingFree {
+        virFreeCallback ff = nullptr;
+        void *opaque = nullptr;
+    };
+
     void registerEventImpl();
     void openConnection();
     void refreshNow();
@@ -151,6 +162,7 @@ private:
     void runOnce();
     int computeTimeoutMs() const;
     void dispatchTimers();
+    void drainPendingFrees();
     void wake();
 
     // virEventRegisterImpl 回调（仅工作线程调用）
@@ -183,6 +195,7 @@ private:
     // 以下成员仅在工作线程访问
     QHash<int, Handle> m_handles;
     QHash<int, Timer> m_timers;
+    QVector<PendingFree> m_pendingFrees;
     int m_nextHandle = 1;
     int m_nextTimer = 1;
 

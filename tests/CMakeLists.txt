@@ -463,6 +463,10 @@ add_executable(kvm-assistant-test-ui-matrix
     ${CMAKE_SOURCE_DIR}/src/ui/configtransaction.cpp
     ${CMAKE_SOURCE_DIR}/src/base/envmanagerlogic.cpp
     ${CMAKE_SOURCE_DIR}/src/base/envdetector.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/setuporchestrator.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/setupstate.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/packagekitservice.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/helperclient.cpp
     ${CMAKE_SOURCE_DIR}/src/base/libvirtservice.cpp
     ${CMAKE_SOURCE_DIR}/src/base/libvirtworker.cpp
     ${CMAKE_SOURCE_DIR}/src/base/libvirtreader.cpp
@@ -483,6 +487,7 @@ target_link_libraries(kvm-assistant-test-ui-matrix PRIVATE
     Qt6::Gui
     Qt6::Widgets
     Qt6::Xml
+    Qt6::DBus
     Qt6::Concurrent
     Dtk6::Core
     Dtk6::Gui

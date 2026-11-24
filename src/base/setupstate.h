@@ -9,6 +9,7 @@
 #include <QJsonObject>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 
 namespace setup {
 
@@ -24,6 +25,15 @@ enum class Stage {
 
 QString stageName(Stage stage);
 Stage stageFromName(const QString &name, bool &ok);
+
+// ---- 展示层纯函数（M1-⑦b）----
+// 阶段标题、是否执行中（可显示进度）、是否等待重启/重登、安装确认文案。
+// 放在这里而非 SetupOrchestrator，便于用轻量 test_orchestrator 覆盖。
+QString stageTitle(Stage stage);
+bool stageActive(Stage stage);
+bool stageWaitsReboot(Stage stage);
+bool stageWaitsRelogin(Stage stage);
+QString installPromptText(const QStringList &packages);
 
 struct StageDecision {
     Stage next = Stage::S0_NotInstalled;

@@ -193,6 +193,34 @@ static void testUnloadConsumers()
     check(!d2.disableService && !d2.removeGroups, "active connection -> keep service + groups (F2)");
 }
 
+static void testStagePresentation()
+{
+    using namespace setup;
+    check(stageTitle(Stage::S1_Installing).contains(QStringLiteral("安装")), "S1 title mentions install");
+    check(stageTitle(Stage::S2r_PendingReboot).contains(QStringLiteral("重启")), "S2r title mentions reboot");
+    check(stageTitle(Stage::S4_PendingRelogin).contains(QStringLiteral("登录")), "S4 title mentions relogin");
+    check(stageTitle(Stage::S6_Done).contains(QStringLiteral("就绪")), "S6 title ready");
+
+    check(stageActive(Stage::S1_Installing), "S1 active");
+    check(stageActive(Stage::S3_AddingGroups), "S3 active");
+    check(stageActive(Stage::S5_ConfiguringLibvirt), "S5 active");
+    check(!stageActive(Stage::S2r_PendingReboot), "S2r not active");
+    check(!stageActive(Stage::S4_PendingRelogin), "S4 not active");
+    check(!stageActive(Stage::S6_Done), "S6 not active");
+
+    check(stageWaitsReboot(Stage::S2r_PendingReboot), "S2r waits reboot");
+    check(!stageWaitsReboot(Stage::S1_Installing), "S1 not wait reboot");
+    check(stageWaitsRelogin(Stage::S4_PendingRelogin), "S4 waits relogin");
+    check(!stageWaitsRelogin(Stage::S3_AddingGroups), "S3 not wait relogin");
+
+    const QString prompt = installPromptText({QStringLiteral("qemu-system-x86"),
+                                              QStringLiteral("libvirt-daemon-system")});
+    check(prompt.contains(QStringLiteral("qemu-system-x86")), "prompt lists packages");
+    check(prompt.contains(QStringLiteral("libvirt-daemon-system")), "prompt lists all packages");
+    check(prompt.contains(QStringLiteral("2 次授权")), "prompt states two authorizations");
+    check(prompt.contains(QStringLiteral("重启")), "prompt mentions reboot");
+}
+
 int main(int argc, char *argv[])
 {
     QCoreApplication app(argc, argv);
@@ -202,6 +230,7 @@ int main(int argc, char *argv[])
     testStateFileIO();
     testRepairPlan();
     testUnloadConsumers();
+    testStagePresentation();
     std::printf("%s: orchestrator %d checks, %d failures\n",
                 failures ? "FAIL" : "PASS", checks, failures);
     return failures ? 1 : 0;

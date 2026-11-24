@@ -1,6 +1,8 @@
 #include "envmanagerpage.h"
 
 #include "base/envmanagerlogic.h"
+#include "base/libvirtservice.h"
+#include "base/setuporchestrator.h"
 
 #include <QDateTime>
 #include <QFont>
@@ -8,11 +10,14 @@
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMessageBox>
+#include <QProgressBar>
 #include <QPushButton>
 #include <QStringList>
 #include <QVBoxLayout>
 #include <QtConcurrentRun>
 
+#include <algorithm>
 #include <iterator>
 
 namespace {
@@ -34,10 +39,12 @@ constexpr int kStaleMs = 30 * 1000;   // 页面重新可见且距上次检测超
 
 } // namespace
 
-EnvManagerPage::EnvManagerPage(QWidget *parent)
+EnvManagerPage::EnvManagerPage(LibvirtService *libvirt, QWidget *parent)
     : QWidget(parent)
+    , m_libvirt(libvirt)
     , m_watcher(new QFutureWatcher<DetectResult>(this))
 {
+    updateLibvirtCards();
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(16, 12, 16, 16);
     layout->setSpacing(8);
@@ -103,17 +110,33 @@ EnvManagerPage::EnvManagerPage(QWidget *parent)
     }
     layout->addLayout(grid, 1);
 
-    // ---- 入口（⑦a 只展示不可用）----
+    // ---- 安装进度 / 阶段提示 ----
+    auto *progressRow = new QHBoxLayout;
+    m_stage = new QLabel(this);
+    m_stage->setWordWrap(true);
+    m_progress = new QProgressBar(this);
+    m_progress->setRange(0, 100);
+    m_progress->setValue(0);
+    m_progress->setFixedWidth(220);
+    m_cancel = new QPushButton(tr("取消"), this);
+    progressRow->addWidget(m_stage, 1);
+    progressRow->addWidget(m_progress);
+    progressRow->addWidget(m_cancel);
+    m_stage->hide();
+    m_progress->hide();
+    m_cancel->hide();
+    layout->addLayout(progressRow);
+
+    // ---- 入口 ----
     auto *actions = new QHBoxLayout;
     m_install = new QPushButton(tr("一键安装"), this);
     m_repair = new QPushButton(tr("一键修复"), this);
     m_uninstall = new QPushButton(tr("卸载环境"), this);
     for (QPushButton *button : {m_install, m_repair, m_uninstall})
         button->setEnabled(false);
-    const QString pending = tr("环境安装/修复/卸载将在后续批次提供，本页目前只读。");
-    m_install->setToolTip(pending);
-    m_repair->setToolTip(pending);
-    m_uninstall->setToolTip(pending);
+    m_install->setToolTip(tr("安装 KVM 组件并完成后续配置（最多两次授权）。"));
+    m_repair->setToolTip(tr("一键修复将在后续批次提供。"));
+    m_uninstall->setToolTip(tr("一键卸载将在后续批次提供。"));
 
     m_updated = new QLabel(this);
     QFont smallFont = m_updated->font();
@@ -128,13 +151,53 @@ EnvManagerPage::EnvManagerPage(QWidget *parent)
     layout->addLayout(actions);
 
     connect(m_refresh, &QPushButton::clicked, this, &EnvManagerPage::refresh);
+    connect(m_install, &QPushButton::clicked, this, [this] {
+        if (!m_orchestrator)
+            return;
+        const auto answer = QMessageBox::question(
+            this, tr("一键安装"),
+            setup::installPromptText(env::EnvDetector::installSet()),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
+        if (answer == QMessageBox::Yes)
+            m_orchestrator->beginInstall();
+    });
+    connect(m_cancel, &QPushButton::clicked, this, [this] {
+        if (m_orchestrator)
+            m_orchestrator->cancel();
+    });
     connect(m_watcher, &QFutureWatcher<DetectResult>::finished, this, [this] {
-        applyResult(m_watcher->result());
+        const DetectResult result = m_watcher->result();
+        m_localCards = result.cards;
+        m_hostLocal = result.host;
+        m_haveLocal = true;
+        applyMerged();
         setBusy(false);
         m_lastDetectMs = QDateTime::currentMSecsSinceEpoch();
         m_updated->setText(tr("检测于 %1")
                                .arg(QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss"))));
     });
+
+    if (m_libvirt) {
+        connect(m_libvirt, &LibvirtService::snapshotReady, this,
+                [this](const libvirtdata::Snapshot &snapshot) {
+            m_snapshot = snapshot;
+            m_haveSnapshot = true;
+            m_connected = true;
+            updateLibvirtCards();
+            if (m_haveLocal && !m_watcher->isRunning())
+                applyMerged();
+        });
+        connect(m_libvirt, &LibvirtService::connectionChanged, this,
+                [this](bool connected, const QString &message) {
+            m_connected = connected;
+            m_connMessage = message;
+            if (!connected)
+                m_haveSnapshot = false;
+            updateLibvirtCards();
+            if (m_haveLocal && !m_watcher->isRunning())
+                applyMerged();
+        });
+    }
 }
 
 EnvManagerPage::~EnvManagerPage() = default;
@@ -145,14 +208,100 @@ void EnvManagerPage::refresh()
         return;
     setBusy(true);
     m_summary->setText(tr("正在检测…"));
+    // libvirt 三项不能在线程池里探测（默认事件实现在非主线程会卡死），
+    // 这里只让服务在工作线程刷新只读快照，三卡由 snapshotReady/connectionChanged 更新。
+    if (m_libvirt)
+        m_libvirt->refresh();
     // 捕获列表为空：页面先销毁时结果被丢弃即可，不触碰悬空 this。
     m_watcher->setFuture(QtConcurrent::run([] {
         env::EnvDetector detector;
         DetectResult result;
-        result.cards = detector.detectAll();
-        result.host = detector.hostInfo();
+        result.cards = detector.detectLocal();
+        result.host = detector.hostInfoLocal();
         return result;
     }));
+}
+
+void EnvManagerPage::setOrchestrator(SetupOrchestrator *orchestrator)
+{
+    m_orchestrator = orchestrator;
+    if (!orchestrator)
+        return;
+
+    m_install->setEnabled(true);
+
+    connect(orchestrator, &SetupOrchestrator::stageChanged, this,
+            [this](setup::Stage stage, const QString &text) {
+        if (stage == setup::Stage::S0_NotInstalled) {
+            m_stage->hide();
+            m_progress->hide();
+            m_cancel->hide();
+            m_install->setEnabled(true);
+            return;
+        }
+        m_stage->setVisible(true);
+        updateStageText(text);
+        const bool working = setup::stageActive(stage);
+        m_progress->setVisible(working);
+        if (working)
+            m_progress->setRange(0, stage == setup::Stage::S1_Installing ? 100 : 0);
+        m_cancel->setVisible(stage == setup::Stage::S1_Installing);
+        m_install->setEnabled(!working
+                              && stage != setup::Stage::S2r_PendingReboot
+                              && stage != setup::Stage::S4_PendingRelogin);
+    });
+    connect(orchestrator, &SetupOrchestrator::progressChanged, this,
+            [this](int percentage, const QString &packageName) {
+        m_progress->setVisible(true);
+        if (percentage < 0) {
+            m_progress->setRange(0, 0);
+        } else {
+            m_progress->setRange(0, 100);
+            m_progress->setValue(percentage);
+        }
+        const QString suffix = packageName.isEmpty()
+            ? QString()
+            : QStringLiteral("（%1）").arg(packageName);
+        updateStageText(tr("正在安装 KVM 组件…%1").arg(suffix));
+    });
+    connect(orchestrator, &SetupOrchestrator::rebootRequired, this, [this] {
+        m_stage->setVisible(true);
+        m_progress->hide();
+        m_cancel->hide();
+        m_install->setEnabled(false);
+        updateStageText(tr("需要重启后继续：请手动重启系统，重启后重新打开本应用即可继续"
+                           "（本应用不会自动重启）。"));
+    });
+    connect(orchestrator, &SetupOrchestrator::reloginRequired, this, [this] {
+        m_stage->setVisible(true);
+        m_progress->hide();
+        m_cancel->hide();
+        m_install->setEnabled(false);
+        updateStageText(tr("权限已写入：请注销并重新登录，登录后重新打开本应用继续。"));
+    });
+    connect(orchestrator, &SetupOrchestrator::errorOccurred, this,
+            [this](const QString &message) {
+        m_stage->setVisible(true);
+        m_progress->hide();
+        m_cancel->hide();
+        m_install->setEnabled(true);
+        updateStageText(tr("安装失败：%1").arg(message), true);
+    });
+    connect(orchestrator, &SetupOrchestrator::completed, this, [this] {
+        m_progress->hide();
+        m_cancel->hide();
+        m_install->setEnabled(false);
+        updateStageText(tr("环境已就绪"));
+        refresh();
+    });
+
+    orchestrator->resume();
+}
+
+void EnvManagerPage::updateStageText(const QString &text, bool error)
+{
+    m_stage->setText(text);
+    m_stage->setStyleSheet(error ? QStringLiteral("color: #c43e3e;") : QString());
 }
 
 void EnvManagerPage::showEvent(QShowEvent *event)
@@ -169,10 +318,67 @@ void EnvManagerPage::setBusy(bool busy)
     m_refresh->setText(busy ? tr("检测中…") : tr("重新检测"));
 }
 
-void EnvManagerPage::applyResult(const DetectResult &result)
+void EnvManagerPage::updateLibvirtCards()
 {
-    const QVector<envmgr::CardView> views = envmgr::buildViews(result.cards, false);
-    m_summary->setText(envmgr::summaryText(result.cards));
+    m_libvirtCards.clear();
+    const QString message = m_connMessage.isEmpty() ? tr("尚未连接 libvirt") : m_connMessage;
+    if (!m_connected) {
+        m_libvirtCards << env::EnvDetector::libvirtd(false, message);
+        m_libvirtCards << env::CardResult{env::Card::DefaultNet, env::State::Red,
+                                          env::Guidance::StartService, message};
+        m_libvirtCards << env::CardResult{env::Card::DefaultPool, env::State::Red,
+                                          env::Guidance::StartService, message};
+        return;
+    }
+
+    m_libvirtCards << env::EnvDetector::libvirtd(true, QString());
+    if (!m_haveSnapshot) {
+        const QString waiting = tr("等待 libvirt 快照");
+        m_libvirtCards << env::CardResult{env::Card::DefaultNet, env::State::Yellow,
+                                          env::Guidance::None, waiting};
+        m_libvirtCards << env::CardResult{env::Card::DefaultPool, env::State::Yellow,
+                                          env::Guidance::None, waiting};
+        return;
+    }
+
+    bool netFound = false;
+    bool netActive = false;
+    bool netAutostart = false;
+    for (const libvirtdata::NetworkInfo &net : m_snapshot.networks) {
+        if (net.name == QStringLiteral("default")) {
+            netFound = true;
+            netActive = net.active;
+            netAutostart = net.autostart;
+            break;
+        }
+    }
+    m_libvirtCards << env::EnvDetector::libvirtObject(netFound, netActive, netAutostart,
+                                                      env::Card::DefaultNet);
+
+    bool poolFound = false;
+    bool poolActive = false;
+    bool poolAutostart = false;
+    for (const libvirtdata::PoolInfo &pool : m_snapshot.pools) {
+        if (pool.name == QStringLiteral("default")) {
+            poolFound = true;
+            poolActive = pool.active;
+            poolAutostart = pool.autostart;
+            break;
+        }
+    }
+    m_libvirtCards << env::EnvDetector::libvirtObject(poolFound, poolActive, poolAutostart,
+                                                      env::Card::DefaultPool);
+}
+
+void EnvManagerPage::applyMerged()
+{
+    QVector<env::CardResult> cards = m_localCards + m_libvirtCards;
+    std::sort(cards.begin(), cards.end(), [](const env::CardResult &a, const env::CardResult &b) {
+        return int(a.card) < int(b.card);
+    });
+
+    const QVector<envmgr::CardView> views = envmgr::buildViews(cards, false);
+    m_summary->setText(envmgr::summaryText(cards));
 
     const int count = qMin(views.size(), m_cards.size());
     for (int i = 0; i < count; ++i) {
@@ -187,11 +393,23 @@ void EnvManagerPage::applyResult(const DetectResult &result)
         ui.guidance->setVisible(!view.guidance.isEmpty());
     }
 
-    QString host = envmgr::hostText(result.host);
+    // 宿主资源：线程/内存在本地采集；池空间取 libvirt 快照中的活动池。
+    env::HostInfo host = m_hostLocal;
+    host.pools.clear();
+    for (const libvirtdata::PoolInfo &pool : m_snapshot.pools) {
+        if (!pool.active)
+            continue;
+        env::PoolSpace space;
+        space.name = pool.name;
+        space.path = pool.path;
+        space.availableBytes = quint64(pool.availableGiB) * 1024ULL * 1024ULL * 1024ULL;
+        host.pools << space;
+    }
+    QString hostText = envmgr::hostText(host);
     QStringList pools;
-    for (const env::PoolSpace &pool : result.host.pools)
+    for (const env::PoolSpace &pool : host.pools)
         pools << envmgr::poolText(pool);
     if (!pools.isEmpty())
-        host += QStringLiteral(" · ") + pools.join(QStringLiteral("；"));
-    m_host->setText(host);
+        hostText += QStringLiteral(" · ") + pools.join(QStringLiteral("；"));
+    m_host->setText(hostText);
 }

@@ -105,7 +105,10 @@ bool ejectMedia(const QString &domainName, QString *error);
 bool probeSnapshot(const QString &domainName, QString *error);
 
 // ---- 场景化网络（M3b / T-38）----
+// M1-⑦b：default 网络缺失时按标准 NAT 定义，存在则仅启动并设自启。
 bool ensureDefaultNetwork(QString *error);
+// M1-⑦b：确保 default 目录池存在、活动并自启（缺失时定义到 /var/lib/libvirt/images）。
+bool ensureDefaultPool(QString *error);
 // 确保 default NAT 网络活动；域无 default 网卡时自动添加一块 virtio 网卡。
 bool connectNat(const QString &domainName, QString *error);
 

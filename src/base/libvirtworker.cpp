@@ -382,6 +382,16 @@ void LibvirtWorker::executeWrite(const WriteRequest &request)
         if (ok)
             message = QStringLiteral("已接入 NAT（default 网络）");
         break;
+    case WriteRequest::EnsureDefaultNetwork:
+        ok = libvirtwrite::ensureDefaultNetwork(&error);
+        if (ok)
+            message = QStringLiteral("默认网络已就绪");
+        break;
+    case WriteRequest::EnsureDefaultPool:
+        ok = libvirtwrite::ensureDefaultPool(&error);
+        if (ok)
+            message = QStringLiteral("默认存储池已就绪");
+        break;
     case WriteRequest::CreateDomain: {
         const auto progress = [this](int percent, const QString &progressMessage) {
             emit importProgress(percent, progressMessage);
@@ -477,8 +487,10 @@ int LibvirtWorker::removeHandleImpl(int watch)
         return -1;
     const Handle handle = it.value();
     s_eventOwner->m_handles.erase(it);
+    // 不同步调用 ff：libvirt 可能在持有 socket 对象锁时移除 watch，
+    // ff 内的 virObjectUnref 会重入同一把非递归锁而自锁。
     if (handle.ff)
-        handle.ff(handle.opaque);
+        s_eventOwner->m_pendingFrees.append({handle.ff, handle.opaque});
     s_eventOwner->wake();
     return 0;
 }
@@ -522,7 +534,7 @@ int LibvirtWorker::removeTimeoutImpl(int timer)
     const Timer value = it.value();
     s_eventOwner->m_timers.erase(it);
     if (value.ff)
-        value.ff(value.opaque);
+        s_eventOwner->m_pendingFrees.append({value.ff, value.opaque});
     s_eventOwner->wake();
     return 0;
 }
@@ -569,8 +581,24 @@ void LibvirtWorker::dispatchTimers()
     }
 }
 
+void LibvirtWorker::drainPendingFrees()
+{
+    // 此时调用栈上已无 libvirt 的锁，ff 内的 unref/dispose 不会重入。
+    // 限定轮数，避免 ff 内反复注册/注销导致本函数不返回。
+    for (int round = 0; round < 8 && !m_pendingFrees.isEmpty(); ++round) {
+        const QVector<PendingFree> frees = m_pendingFrees;
+        m_pendingFrees.clear();
+        for (const PendingFree &pending : frees) {
+            if (pending.ff)
+                pending.ff(pending.opaque);
+        }
+    }
+}
+
 void LibvirtWorker::runOnce()
 {
+    drainPendingFrees();
+
     QVector<pollfd> fds;
     QVector<int> watchIds;
 
@@ -655,6 +683,7 @@ void LibvirtWorker::run()
     if (tickHandle >= 0)
         removeTimeoutImpl(tickHandle);
     closeConnection(true);
+    drainPendingFrees();
 
     // libvirt 在 close 时已移除自己的 handle；清掉残留防御。
     m_handles.clear();

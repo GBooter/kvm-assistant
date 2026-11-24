@@ -12,6 +12,8 @@
 #include <pwd.h>
 #include <unistd.h>
 
+#include <algorithm>
+
 namespace env {
 
 namespace {
@@ -126,7 +128,7 @@ EnvDetector::EnvDetector(QObject *parent)
 {
 }
 
-QVector<CardResult> EnvDetector::detectAll()
+QVector<CardResult> EnvDetector::detectLocal()
 {
     QVector<CardResult> results;
     results << cpuVirt(readTextFile(QStringLiteral("/proc/cpuinfo")));
@@ -178,21 +180,29 @@ QVector<CardResult> EnvDetector::detectAll()
         if (sessionGroups.contains(gid))
             effective = true;
     }
-    // 九卡顺序须与方案 §2.1.1 及 enum Card 声明一致：
-    // CPU → KVM模块 → /dev/kvm → 组件包 → libvirtd → 用户组 → default网 → default池 → Win11。
-    const CardResult groupsResult = groups(inEtcGroup, effective);
+    // 九卡顺序须与方案 §2.1.1 及 enum Card 声明一致；本地项按采集顺序返回，
+    // detectAll() 会再按 enum 排序合并 libvirt 三项。
+    results << groups(inEtcGroup, effective);
 
+    const bool ovmf = QFileInfo::exists(QStringLiteral("/usr/share/OVMF/OVMF_CODE_4M.fd"))
+                      && QFileInfo::exists(QStringLiteral("/usr/share/OVMF/OVMF_VARS_4M.fd"));
+    const bool swtpm = !QStandardPaths::findExecutable(QStringLiteral("swtpm")).isEmpty();
+    results << win11Ready(ovmf, swtpm);
+    return results;
+}
+
+QVector<CardResult> EnvDetector::detectLibvirt()
+{
+    QVector<CardResult> results;
     virConnectPtr conn = virConnectOpen("qemu:///system");
     if (!conn) {
         const virErrorPtr err = virGetLastError();
         const QString detail = err ? QString::fromUtf8(err->message) : QStringLiteral("connect failed");
-        results << make(Card::Libvirtd, State::Red, Guidance::StartService, detail);
-        results << groupsResult;
+        results << libvirtd(false, detail);
         results << make(Card::DefaultNet, State::Red, Guidance::StartService, detail);
         results << make(Card::DefaultPool, State::Red, Guidance::StartService, detail);
     } else {
-        results << make(Card::Libvirtd, State::Green, Guidance::None);
-        results << groupsResult;
+        results << libvirtd(true, QString());
 
         virNetworkPtr net = virNetworkLookupByName(conn, "default");
         if (net) {
@@ -215,15 +225,26 @@ QVector<CardResult> EnvDetector::detectAll()
         }
         virConnectClose(conn);
     }
-
-    const bool ovmf = QFileInfo::exists(QStringLiteral("/usr/share/OVMF/OVMF_CODE_4M.fd"))
-                      && QFileInfo::exists(QStringLiteral("/usr/share/OVMF/OVMF_VARS_4M.fd"));
-    const bool swtpm = !QStandardPaths::findExecutable(QStringLiteral("swtpm")).isEmpty();
-    results << win11Ready(ovmf, swtpm);
     return results;
 }
 
-HostInfo EnvDetector::hostInfo()
+QVector<CardResult> EnvDetector::detectAll()
+{
+    QVector<CardResult> merged = detectLocal() + detectLibvirt();
+    std::sort(merged.begin(), merged.end(), [](const CardResult &a, const CardResult &b) {
+        return int(a.card) < int(b.card);
+    });
+    return merged;
+}
+
+CardResult EnvDetector::libvirtd(bool connected, const QString &detail)
+{
+    if (connected)
+        return make(Card::Libvirtd, State::Green, Guidance::None);
+    return make(Card::Libvirtd, State::Red, Guidance::StartService, detail);
+}
+
+HostInfo EnvDetector::hostInfoLocal()
 {
     HostInfo info;
     info.threads = QThread::idealThreadCount();
@@ -231,6 +252,12 @@ HostInfo EnvDetector::hostInfo()
     const auto match = memRe.match(readTextFile(QStringLiteral("/proc/meminfo")));
     if (match.hasMatch())
         info.memTotalKiB = match.captured(1).toULongLong();
+    return info;
+}
+
+HostInfo EnvDetector::hostInfo()
+{
+    HostInfo info = hostInfoLocal();
 
     virConnectPtr conn = virConnectOpen("qemu:///system");
     if (!conn)
