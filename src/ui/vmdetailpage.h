@@ -14,6 +14,7 @@
 
 class LibvirtService;
 class QLabel;
+class QProgressDialog;
 class QPushButton;
 class QStackedWidget;
 class QStandardItemModel;
@@ -36,6 +37,8 @@ public slots:
                       const QVector<libvirtdata::SnapshotInfo> &snapshots);
     void showResult(bool ok, const QString &message);
     void showReadError(const QString &target, const QString &message);
+    void setPools(const QVector<libvirtdata::PoolDetail> &pools);
+    void showCopyProgress(int percent, const QString &message);
 
 signals:
     void refreshRequested();
@@ -47,6 +50,8 @@ private slots:
     void updateSnapshotActions();
     void resizeSelectedDisk();
     void updateDiskActions();
+    void cloneDomain();
+    void migrateDisks();
 
 private:
     QWidget *buildComputeTab();
@@ -58,6 +63,7 @@ private:
 
     void rebuildSnapshotTree();
     void updateGating();
+    void beginCopy(const QString &label);
     QString selectedSnapshotName() const;
     const libvirtdata::SnapshotInfo *snapshotInfo(const QString &name) const;
     int directChildCount(const QString &name) const;
@@ -67,6 +73,7 @@ private:
     LibvirtService *m_service = nullptr;
     libvirtdata::DomainDetail m_detail;
     QVector<libvirtdata::SnapshotInfo> m_snapshots;
+    QVector<libvirtdata::PoolDetail> m_pools;
     QVector<snapshotlogic::Node> m_tree;
     capability::SnapshotCapability m_capability;
     bool m_detailLoaded = false;
@@ -75,6 +82,8 @@ private:
     QLabel *m_status = nullptr;
     QLabel *m_gateBanner = nullptr;
     QLabel *m_snapshotHint = nullptr;
+    QPushButton *m_cloneButton = nullptr;
+    QProgressDialog *m_progress = nullptr;
 
     // 计算
     QLabel *m_vcpuValue = nullptr;
@@ -85,6 +94,7 @@ private:
     // 磁盘
     QTableWidget *m_diskTable = nullptr;
     QPushButton *m_resizeDiskButton = nullptr;
+    QPushButton *m_migrateButton = nullptr;
     QLabel *m_discardHint = nullptr;
 
     // 快照

@@ -1,10 +1,12 @@
 #include "vmdetailpage.h"
 
 #include "base/libvirtservice.h"
+#include "base/domaincopy.h"
 #include "base/vmstate.h"
 
 #include <QAbstractItemView>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDateTime>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -16,6 +18,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QProgressDialog>
 #include <QPushButton>
 #include <QSpinBox>
 #include <QStackedWidget>
@@ -74,11 +77,15 @@ VmDetailPage::VmDetailPage(const QString &domainName, LibvirtService *service, Q
 
     auto *refresh = new QPushButton(tr("刷新"), this);
     connect(refresh, &QPushButton::clicked, this, &VmDetailPage::refreshRequested);
+    m_cloneButton = new QPushButton(tr("克隆…"), this);
+    m_cloneButton->setObjectName(QStringLiteral("cloneDomain"));
+    connect(m_cloneButton, &QPushButton::clicked, this, &VmDetailPage::cloneDomain);
 
     header->addWidget(title);
     header->addWidget(m_stateLabel);
     header->addStretch();
     header->addWidget(m_status, 1);
+    header->addWidget(m_cloneButton);
     header->addWidget(refresh);
     layout->addLayout(header);
 
@@ -166,8 +173,11 @@ QWidget *VmDetailPage::buildDiskTab()
     auto *refresh = new QPushButton(tr("刷新"), page);
     m_resizeDiskButton = new QPushButton(tr("扩容…"), page);
     m_resizeDiskButton->setObjectName(QStringLiteral("resizeDisk"));
+    m_migrateButton = new QPushButton(tr("迁移存储…"), page);
+    m_migrateButton->setObjectName(QStringLiteral("migrateStorage"));
     buttons->addWidget(refresh);
     buttons->addWidget(m_resizeDiskButton);
+    buttons->addWidget(m_migrateButton);
     buttons->addStretch();
     layout->addLayout(buttons);
 
@@ -184,6 +194,7 @@ QWidget *VmDetailPage::buildDiskTab()
 
     connect(refresh, &QPushButton::clicked, this, &VmDetailPage::refreshRequested);
     connect(m_resizeDiskButton, &QPushButton::clicked, this, &VmDetailPage::resizeSelectedDisk);
+    connect(m_migrateButton, &QPushButton::clicked, this, &VmDetailPage::migrateDisks);
     connect(m_diskTable, &QTableWidget::itemSelectionChanged,
             this, &VmDetailPage::updateDiskActions);
     return page;
@@ -366,11 +377,51 @@ void VmDetailPage::setSnapshots(const QString &name,
 
 void VmDetailPage::showResult(bool ok, const QString &message)
 {
+    if (m_progress) {
+        m_progress->close();
+        m_progress->deleteLater();
+        m_progress = nullptr;
+    }
     m_status->setText(message);
     m_status->setStyleSheet(ok ? QStringLiteral("color: #2e7d32;")
                                : QStringLiteral("color: #d9534f;"));
     if (ok)
         emit refreshRequested();
+}
+
+void VmDetailPage::setPools(const QVector<libvirtdata::PoolDetail> &pools)
+{
+    m_pools = pools;
+    updateDiskActions();
+}
+
+void VmDetailPage::showCopyProgress(int percent, const QString &message)
+{
+    if (!m_progress)
+        return;
+    m_progress->setValue(qBound(0, percent, 100));
+    if (!message.isEmpty())
+        m_progress->setLabelText(message);
+}
+
+void VmDetailPage::beginCopy(const QString &label)
+{
+    if (m_progress) {
+        m_progress->close();
+        m_progress->deleteLater();
+    }
+    auto *dialog = new QProgressDialog(label, tr("取消"), 0, 100, this);
+    dialog->setWindowTitle(label);
+    dialog->setWindowModality(Qt::WindowModal);
+    dialog->setMinimumDuration(0);
+    dialog->setAutoClose(false);
+    dialog->setAutoReset(false);
+    connect(dialog, &QProgressDialog::canceled, this, [this] {
+        if (m_service)
+            m_service->cancelCopy();
+    });
+    m_progress = dialog;
+    dialog->show();
 }
 
 void VmDetailPage::showReadError(const QString &target, const QString &message)
@@ -574,6 +625,19 @@ const libvirtdata::DiskInfo *VmDetailPage::selectedDisk() const
 
 void VmDetailPage::updateDiskActions()
 {
+    const bool shutoff = m_detail.state == vmstate::PowerState::Shutoff;
+    const bool hasPools = !m_pools.isEmpty();
+    if (m_migrateButton) {
+        const bool enabled = m_detailLoaded && shutoff && hasPools;
+        m_migrateButton->setEnabled(enabled);
+        m_migrateButton->setToolTip(
+            shutoff ? QString() : tr("请先关机再迁移存储位置"));
+    }
+    if (m_cloneButton) {
+        m_cloneButton->setEnabled(m_detailLoaded && shutoff && hasPools);
+        m_cloneButton->setToolTip(shutoff ? QString() : tr("请先关机再克隆"));
+    }
+
     const libvirtdata::DiskInfo *disk = selectedDisk();
     const bool usable = m_detailLoaded && disk
                         && disk->device == QLatin1String("disk")
@@ -592,6 +656,126 @@ void VmDetailPage::updateDiskActions()
         capability::resizeRule(m_detail.snapshotCount, disk->capacityGiB, disk->capacityGiB + 1);
     m_resizeDiskButton->setEnabled(gate.allowed);
     m_resizeDiskButton->setToolTip(gate.allowed ? QString() : gate.reason);
+}
+
+void VmDetailPage::cloneDomain()
+{
+    if (!m_detailLoaded)
+        return;
+    if (m_detail.state != vmstate::PowerState::Shutoff) {
+        QMessageBox::warning(this, tr("克隆"), tr("请先关机再克隆。"));
+        return;
+    }
+
+    const qint64 required = domaincopy::requiredGiB(m_detail.disks);
+    QVector<libvirtdata::PoolDetail> usable;
+    for (const libvirtdata::PoolDetail &pool : m_pools) {
+        if (pool.availableGiB >= required)
+            usable << pool;
+    }
+    if (usable.isEmpty()) {
+        QMessageBox::warning(
+            this, tr("克隆"),
+            tr("没有满足空间要求的目标池（需要约 %1 GiB）。").arg(required));
+        return;
+    }
+
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("克隆虚拟机"));
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *form = new QFormLayout;
+    auto *nameEdit = new QLineEdit(QStringLiteral("%1-clone").arg(m_domainName), &dialog);
+    auto *poolCombo = new QComboBox(&dialog);
+    for (const libvirtdata::PoolDetail &pool : usable) {
+        poolCombo->addItem(tr("%1（可用 %2 GiB）").arg(pool.name).arg(pool.availableGiB),
+                           pool.name);
+    }
+    form->addRow(tr("新名称"), nameEdit);
+    form->addRow(tr("目标存储池"), poolCombo);
+    layout->addLayout(form);
+    auto *note = new QLabel(
+        tr("克隆会完整复制磁盘（保留内部快照），新域使用新 UUID、MAC 与磁盘路径；"
+           "克隆后需手动开机。"),
+        &dialog);
+    note->setWordWrap(true);
+    layout->addWidget(note);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel,
+                                         &dialog);
+    layout->addWidget(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+
+    const QString newName = nameEdit->text().trimmed();
+    const QString problem = domaincopy::nameError(newName, QStringList{m_domainName});
+    if (!problem.isEmpty()) {
+        QMessageBox::warning(this, tr("克隆"), problem);
+        return;
+    }
+
+    beginCopy(tr("正在克隆…"));
+    m_service->cloneDomain(m_domainName, newName, poolCombo->currentData().toString());
+}
+
+void VmDetailPage::migrateDisks()
+{
+    if (!m_detailLoaded)
+        return;
+    if (m_detail.state != vmstate::PowerState::Shutoff) {
+        QMessageBox::warning(this, tr("迁移存储"), tr("请先关机再迁移存储位置。"));
+        return;
+    }
+
+    const qint64 required = domaincopy::requiredGiB(m_detail.disks);
+    QVector<libvirtdata::PoolDetail> usable;
+    for (const libvirtdata::PoolDetail &pool : m_pools) {
+        bool sourcePool = false;
+        for (const libvirtdata::DiskInfo &disk : m_detail.disks) {
+            if (!disk.path.isEmpty() && disk.path.startsWith(pool.path + QLatin1Char('/')))
+                sourcePool = true;
+        }
+        if (!sourcePool && pool.availableGiB >= required)
+            usable << pool;
+    }
+    if (usable.isEmpty()) {
+        QMessageBox::warning(
+            this, tr("迁移存储"),
+            tr("没有可用的目标池（需要约 %1 GiB，且不能是当前磁盘所在池）。").arg(required));
+        return;
+    }
+
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("迁移存储位置"));
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *form = new QFormLayout;
+    auto *poolCombo = new QComboBox(&dialog);
+    for (const libvirtdata::PoolDetail &pool : usable) {
+        poolCombo->addItem(tr("%1（可用 %2 GiB）").arg(pool.name).arg(pool.availableGiB),
+                           pool.name);
+    }
+    auto *deleteOld = new QCheckBox(tr("迁移成功后删除旧卷"), &dialog);
+    form->addRow(tr("目标存储池"), poolCombo);
+    form->addRow(QString(), deleteOld);
+    layout->addLayout(form);
+    auto *note = new QLabel(
+        tr("迁移采用字节级复制，qcow2 内部快照会保留；复制完成后更新虚拟机配置。"),
+        &dialog);
+    note->setWordWrap(true);
+    layout->addWidget(note);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel,
+                                         &dialog);
+    layout->addWidget(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+
+    beginCopy(tr("正在迁移存储…"));
+    m_service->migrateDisks(m_domainName, poolCombo->currentData().toString(),
+                            deleteOld->isChecked());
 }
 
 void VmDetailPage::resizeSelectedDisk()

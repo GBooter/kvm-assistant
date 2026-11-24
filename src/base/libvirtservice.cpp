@@ -257,3 +257,30 @@ void LibvirtService::resizeDisk(const QString &domainName, const QString &diskTa
     value.value = newCapacityBytes;
     m_worker->postWrite(value);
 }
+
+void LibvirtService::migrateDisks(const QString &domainName, const QString &targetPoolName,
+                                  bool deleteOld)
+{
+    LibvirtWorker::WriteRequest value;
+    value.type = LibvirtWorker::WriteRequest::MigrateDisks;
+    value.name = domainName;
+    value.description = targetPoolName;
+    value.flag = deleteOld;
+    m_worker->postWrite(value);
+}
+
+void LibvirtService::cloneDomain(const QString &sourceName, const QString &newName,
+                                 const QString &targetPoolName)
+{
+    LibvirtWorker::WriteRequest value;
+    value.type = LibvirtWorker::WriteRequest::CloneDomain;
+    value.name = sourceName;
+    value.arg = newName;
+    value.description = targetPoolName;
+    m_worker->postWrite(value);
+}
+
+void LibvirtService::cancelCopy()
+{
+    m_worker->requestCancelCopy();
+}

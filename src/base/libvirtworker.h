@@ -54,6 +54,8 @@ public:
             PoolCreate,
             PoolDelete,
             ResizeDisk,
+            MigrateDisks,
+            CloneDomain,
         };
 
         Type type = Start;
@@ -84,6 +86,7 @@ public:
     void post(Command command);
     void postWrite(const WriteRequest &request);
     void postRead(const ReadRequest &request);
+    void requestCancelCopy();
     void requestStop();
     bool isConnected() const;
 
@@ -156,6 +159,7 @@ private:
 
     std::atomic<bool> m_stop{false};
     std::atomic<bool> m_connected{false};
+    std::atomic<bool> m_cancelCopy{false};
 
     // 以下成员仅在工作线程访问
     QHash<int, Handle> m_handles;

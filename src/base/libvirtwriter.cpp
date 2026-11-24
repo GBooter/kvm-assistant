@@ -1,6 +1,7 @@
 #include "libvirtwriter.h"
 
 #include "base/libvirtreader.h"
+#include "base/domaincopy.h"
 #include "base/snapshotlogic.h"
 #include "base/xmlbuilder.h"
 
@@ -12,6 +13,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
+#include <QRandomGenerator>
+#include <QTemporaryFile>
 #include <QTextStream>
 
 #include <cstdlib>
@@ -259,6 +262,348 @@ bool uploadIso(virConnectPtr conn, virStorageVolPtr volume, const QString &path,
         return false;
     }
     virStreamFree(stream);
+    return true;
+}
+
+struct SourceDisk {
+    QString path;
+    QString dev;
+};
+
+QVector<SourceDisk> fileDisks(const QString &xml)
+{
+    QVector<SourceDisk> disks;
+    QDomDocument doc;
+    if (!doc.setContent(xml))
+        return disks;
+
+    const QDomNodeList nodes = doc.elementsByTagName(QStringLiteral("disk"));
+    for (int i = 0; i < nodes.size(); ++i) {
+        const QDomElement disk = nodes.at(i).toElement();
+        if (disk.attribute(QStringLiteral("device")) != QLatin1String("disk"))
+            continue;
+        if (disk.attribute(QStringLiteral("type")) != QLatin1String("file"))
+            continue;
+        const QDomElement source = disk.firstChildElement(QStringLiteral("source"));
+        const QString path = source.attribute(QStringLiteral("file"));
+        if (path.isEmpty())
+            continue;
+        SourceDisk item;
+        item.path = path;
+        item.dev = disk.firstChildElement(QStringLiteral("target"))
+                       .attribute(QStringLiteral("dev"));
+        disks.append(item);
+    }
+    return disks;
+}
+
+QString volumeFormat(virStorageVolPtr volume)
+{
+    char *xml = virStorageVolGetXMLDesc(volume, 0);
+    if (!xml)
+        return QStringLiteral("qcow2");
+    const QString text = QString::fromUtf8(xml);
+    free(xml);
+
+    QDomDocument doc;
+    if (doc.setContent(text)) {
+        const QDomNodeList formats = doc.elementsByTagName(QStringLiteral("format"));
+        if (!formats.isEmpty()) {
+            const QString type = formats.at(0).toElement().attribute(QStringLiteral("type"));
+            if (!type.isEmpty())
+                return type;
+        }
+    }
+    return QStringLiteral("qcow2");
+}
+
+bool poolHasSpace(virConnectPtr conn, virStoragePoolPtr pool,
+                  const QVector<SourceDisk> &disks, QString *error)
+{
+    virStoragePoolInfo poolInfo;
+    if (virStoragePoolGetInfo(pool, &poolInfo) < 0)
+        return true;   // 取不到容量时不阻断，交由实际复制报错
+
+    unsigned long long required = 0;
+    for (const SourceDisk &disk : disks) {
+        virStorageVolPtr volume = virStorageVolLookupByPath(conn, disk.path.toUtf8().constData());
+        if (!volume)
+            continue;
+        virStorageVolInfo info;
+        if (virStorageVolGetInfo(volume, &info) == 0)
+            required += info.allocation;
+        virStorageVolFree(volume);
+    }
+    if (poolInfo.available > 0 && required > poolInfo.available) {
+        constexpr unsigned long long GiB = 1024ULL * 1024 * 1024;
+        return fail(error, QStringLiteral("目标池空间不足：需要约 %1 GiB，可用 %2 GiB")
+                               .arg((required + GiB - 1) / GiB)
+                               .arg(poolInfo.available / GiB));
+    }
+    return true;
+}
+
+bool copyVolumeToPool(virConnectPtr conn, const QString &sourcePath, virStoragePoolPtr dstPool,
+                      const QString &dstName, const ProgressCallback &progress,
+                      const CancelCheck &cancelled, QString *dstPath, QString *error)
+{
+    VolGuard source{virStorageVolLookupByPath(conn, sourcePath.toUtf8().constData())};
+    if (!source.vol)
+        return fail(error, QStringLiteral("找不到源卷：%1").arg(sourcePath));
+
+    virStorageVolInfo sourceInfo;
+    if (virStorageVolGetInfo(source.vol, &sourceInfo) < 0)
+        return fail(error, libvirtdata::lastErrorText());
+
+    {
+        VolGuard existing{virStorageVolLookupByName(dstPool, dstName.toUtf8().constData())};
+        if (existing.vol)
+            return fail(error, QStringLiteral("目标卷已存在：%1").arg(dstName));
+        virResetLastError();
+    }
+
+    const QString xml = QStringLiteral(
+        "<volume><name>%1</name><capacity unit='bytes'>%2</capacity>"
+        "<target><format type='%3'/></target>"
+        "<permissions><mode>0660</mode><owner>64055</owner><group>64055</group></permissions>"
+        "</volume>")
+        .arg(escapeXml(dstName))
+        .arg(sourceInfo.capacity)
+        .arg(volumeFormat(source.vol));
+    VolGuard destination{virStorageVolCreateXML(dstPool, xml.toUtf8().constData(), 0)};
+    if (!destination.vol)
+        return fail(error, QStringLiteral("创建目标卷失败：%1").arg(libvirtdata::lastErrorText()));
+
+    const auto discardDestination = [&destination] {
+        if (destination.vol) {
+            virStorageVolDelete(destination.vol, 0);
+            virStorageVolFree(destination.vol);
+            destination.vol = nullptr;
+        }
+    };
+    const auto cancelledNow = [&cancelled] { return cancelled && cancelled(); };
+
+    QTemporaryFile temp(QDir::tempPath() + QStringLiteral("/kvm-assistant-copy-XXXXXX"));
+    if (!temp.open()) {
+        discardDestination();
+        return fail(error, QStringLiteral("无法创建复制临时文件"));
+    }
+
+    const qint64 estimate = qMax<qint64>(1, qint64(sourceInfo.allocation));
+    QByteArray buffer(4 * 1024 * 1024, 0);
+
+    virStreamPtr download = virStreamNew(conn, 0);
+    if (!download) {
+        discardDestination();
+        return fail(error, libvirtdata::lastErrorText());
+    }
+    if (virStorageVolDownload(source.vol, download, 0, 0, 0) < 0) {
+        const QString detail = libvirtdata::lastErrorText();
+        virStreamFree(download);
+        discardDestination();
+        return fail(error, QStringLiteral("读取源卷失败：%1").arg(detail));
+    }
+
+    qint64 downloaded = 0;
+    for (;;) {
+        if (cancelledNow()) {
+            virStreamAbort(download);
+            virStreamFree(download);
+            discardDestination();
+            return fail(error, QStringLiteral("已取消"));
+        }
+        const int got = virStreamRecv(download, buffer.data(), size_t(buffer.size()));
+        if (got < 0) {
+            const QString detail = libvirtdata::lastErrorText();
+            virStreamAbort(download);
+            virStreamFree(download);
+            discardDestination();
+            return fail(error, QStringLiteral("读取源卷失败：%1").arg(detail));
+        }
+        if (got == 0)
+            break;
+        if (temp.write(buffer.constData(), got) != got) {
+            virStreamAbort(download);
+            virStreamFree(download);
+            discardDestination();
+            return fail(error, QStringLiteral("写入临时文件失败"));
+        }
+        downloaded += got;
+        if (progress) {
+            progress(int(qMin<qint64>(49, 50 * downloaded / estimate)),
+                     QStringLiteral("正在复制磁盘…"));
+        }
+    }
+    if (virStreamFinish(download) < 0) {
+        const QString detail = libvirtdata::lastErrorText();
+        virStreamFree(download);
+        discardDestination();
+        return fail(error, QStringLiteral("结束读取流失败：%1").arg(detail));
+    }
+    virStreamFree(download);
+
+    if (downloaded <= 0) {
+        discardDestination();
+        return fail(error, QStringLiteral("源卷为空：%1").arg(sourcePath));
+    }
+    temp.flush();
+    temp.seek(0);
+
+    virStreamPtr upload = virStreamNew(conn, 0);
+    if (!upload) {
+        discardDestination();
+        return fail(error, libvirtdata::lastErrorText());
+    }
+    if (virStorageVolUpload(destination.vol, upload, 0,
+                            static_cast<unsigned long long>(downloaded), 0) < 0) {
+        const QString detail = libvirtdata::lastErrorText();
+        virStreamFree(upload);
+        discardDestination();
+        return fail(error, QStringLiteral("写入目标卷失败：%1").arg(detail));
+    }
+
+    qint64 sent = 0;
+    while (!temp.atEnd()) {
+        if (cancelledNow()) {
+            virStreamAbort(upload);
+            virStreamFree(upload);
+            discardDestination();
+            return fail(error, QStringLiteral("已取消"));
+        }
+        const QByteArray chunk = temp.read(4 * 1024 * 1024);
+        if (chunk.isEmpty())
+            break;
+        if (virStreamSend(upload, chunk.constData(), size_t(chunk.size())) < 0) {
+            const QString detail = libvirtdata::lastErrorText();
+            virStreamAbort(upload);
+            virStreamFree(upload);
+            discardDestination();
+            return fail(error, QStringLiteral("写入目标卷失败：%1").arg(detail));
+        }
+        sent += chunk.size();
+        if (progress) {
+            progress(50 + int(50 * sent / qMax<qint64>(1, downloaded)),
+                     QStringLiteral("正在写入目标卷…"));
+        }
+    }
+    if (virStreamFinish(upload) < 0) {
+        const QString detail = libvirtdata::lastErrorText();
+        virStreamFree(upload);
+        discardDestination();
+        return fail(error, QStringLiteral("结束写入流失败：%1").arg(detail));
+    }
+    virStreamFree(upload);
+
+    char *path = virStorageVolGetPath(destination.vol);
+    if (!path) {
+        discardDestination();
+        return fail(error, libvirtdata::lastErrorText());
+    }
+    *dstPath = QString::fromUtf8(path);
+    free(path);
+    if (progress)
+        progress(100, QStringLiteral("复制完成"));
+    virStorageVolFree(destination.vol);
+    destination.vol = nullptr;
+    return true;
+}
+
+void deleteVolumeByPath(virConnectPtr conn, const QString &path, QStringList *failures)
+{
+    virResetLastError();
+    virStorageVolPtr volume = virStorageVolLookupByPath(conn, path.toUtf8().constData());
+    if (!volume) {
+        virResetLastError();
+        return;
+    }
+    if (virStorageVolDelete(volume, 0) < 0 && failures)
+        *failures << QStringLiteral("%1（%2）").arg(path, libvirtdata::lastErrorText());
+    virStorageVolFree(volume);
+}
+
+struct SnapshotMeta {
+    QString name;
+    QString parent;
+    QString xml;
+    bool current = false;
+};
+
+// 字节复制保留 qcow2 内部快照记录，但 libvirt 的快照元数据按域名存放；
+// 克隆后用 REDEFINE 重新登记，父快照先于子快照。
+bool redefineSnapshots(virDomainPtr source, virDomainPtr clone, const QString &newName,
+                       const QString &newUuid, const QHash<QString, QString> &diskPathMap,
+                       QString *error)
+{
+    virDomainSnapshotPtr *snapshots = nullptr;
+    const int count = virDomainListAllSnapshots(source, &snapshots, 0);
+    if (count < 0)
+        return fail(error, QStringLiteral("读取源快照失败：%1").arg(libvirtdata::lastErrorText()));
+    if (count == 0) {
+        free(snapshots);
+        return true;
+    }
+
+    QVector<SnapshotMeta> metas;
+    for (int i = 0; i < count; ++i) {
+        virDomainSnapshotPtr snapshot = snapshots[i];
+        if (!snapshot)
+            continue;
+        SnapshotMeta meta;
+        if (const char *name = virDomainSnapshotGetName(snapshot))
+            meta.name = QString::fromUtf8(name);
+        meta.current = virDomainSnapshotIsCurrent(snapshot, 0) == 1;
+        if (virDomainSnapshotPtr parent = virDomainSnapshotGetParent(snapshot, 0)) {
+            if (const char *parentName = virDomainSnapshotGetName(parent))
+                meta.parent = QString::fromUtf8(parentName);
+            virDomainSnapshotFree(parent);
+        } else {
+            virResetLastError();
+        }
+        if (char *xml = virDomainSnapshotGetXMLDesc(snapshot, 0)) {
+            meta.xml = QString::fromUtf8(xml);
+            free(xml);
+        } else {
+            virResetLastError();
+        }
+        metas.append(meta);
+        virDomainSnapshotFree(snapshot);
+    }
+    free(snapshots);
+
+    QStringList done;
+    int remaining = metas.size();
+    while (remaining > 0) {
+        bool progressed = false;
+        for (const SnapshotMeta &meta : metas) {
+            if (done.contains(meta.name))
+                continue;
+            if (!meta.parent.isEmpty() && !done.contains(meta.parent))
+                continue;
+
+            QString rewriteError;
+            const QString xml = domaincopy::rewriteSnapshotForClone(
+                meta.xml, newName, newUuid, diskPathMap, &rewriteError);
+            if (xml.isEmpty())
+                return fail(error, rewriteError);
+
+            unsigned int flags = VIR_DOMAIN_SNAPSHOT_CREATE_REDEFINE;
+            if (meta.current)
+                flags |= VIR_DOMAIN_SNAPSHOT_CREATE_CURRENT;
+            virResetLastError();
+            virDomainSnapshotPtr redefined =
+                virDomainSnapshotCreateXML(clone, xml.toUtf8().constData(), flags);
+            if (!redefined) {
+                return fail(error, QStringLiteral("登记克隆快照失败：%1")
+                                       .arg(libvirtdata::lastErrorText()));
+            }
+            virDomainSnapshotFree(redefined);
+            done << meta.name;
+            --remaining;
+            progressed = true;
+        }
+        if (!progressed)
+            return fail(error, QStringLiteral("快照父子关系无法排序，克隆中止"));
+    }
     return true;
 }
 
@@ -899,6 +1244,184 @@ bool resizeDisk(const QString &domainName, const QString &diskTarget,
     }
     if (rc < 0)
         return fail(error, QStringLiteral("扩容失败：%1").arg(libvirtdata::lastErrorText()));
+    return true;
+}
+
+bool migrateDisks(const QString &domainName, const QString &targetPoolName, bool deleteOld,
+                  const ProgressCallback &progress, const CancelCheck &cancelled, QString *error)
+{
+    ConnectionGuard conn;
+    if (!openRw(conn, error))
+        return false;
+    DomainGuard domain{lookup(conn.conn, domainName, error)};
+    if (!domain.domain)
+        return false;
+
+    if (virDomainIsActive(domain.domain) == 1)
+        return fail(error, QStringLiteral("请先关机再迁移存储位置"));
+
+    const QString xml = domainXml(domain.domain, VIR_DOMAIN_XML_INACTIVE);
+    const QVector<SourceDisk> disks = fileDisks(xml);
+    if (disks.isEmpty())
+        return fail(error, QStringLiteral("该虚拟机没有可迁移的本地磁盘"));
+
+    PoolGuard target{virStoragePoolLookupByName(conn.conn, targetPoolName.toUtf8().constData())};
+    if (!target.pool)
+        return fail(error, QStringLiteral("存储池不存在：%1").arg(targetPoolName));
+    if (virStoragePoolIsActive(target.pool) != 1 && virStoragePoolCreate(target.pool, 0) < 0)
+        return fail(error, QStringLiteral("无法启动目标池：%1").arg(libvirtdata::lastErrorText()));
+    virStoragePoolRefresh(target.pool, 0);
+
+    if (!poolHasSpace(conn.conn, target.pool, disks, error))
+        return false;
+
+    QHash<QString, QString> pathMap;
+    QStringList newPaths;
+    for (int i = 0; i < disks.size(); ++i) {
+        const SourceDisk &disk = disks.at(i);
+        const QString dstName = QFileInfo(disk.path).fileName();
+        const auto perDisk = [&](int percent, const QString &message) {
+            if (progress)
+                progress((i * 100 + percent) / disks.size(), message);
+        };
+        QString newPath;
+        if (!copyVolumeToPool(conn.conn, disk.path, target.pool, dstName, perDisk, cancelled,
+                              &newPath, error)) {
+            for (const QString &path : newPaths)
+                deleteVolumeByPath(conn.conn, path, nullptr);
+            return false;
+        }
+        pathMap.insert(disk.path, newPath);
+        newPaths << newPath;
+    }
+
+    QString rewriteError;
+    const QString newXml = domaincopy::rewriteDiskPaths(xml, pathMap, &rewriteError);
+    if (newXml.isEmpty()) {
+        for (const QString &path : newPaths)
+            deleteVolumeByPath(conn.conn, path, nullptr);
+        return fail(error, rewriteError);
+    }
+
+    virResetLastError();
+    virDomainPtr redefined = virDomainDefineXML(conn.conn, newXml.toUtf8().constData());
+    if (!redefined) {
+        const QString detail = libvirtdata::lastErrorText();
+        for (const QString &path : newPaths)
+            deleteVolumeByPath(conn.conn, path, nullptr);
+        return fail(error, QStringLiteral("更新虚拟机配置失败：%1").arg(detail));
+    }
+    virDomainFree(redefined);
+
+    if (deleteOld) {
+        QStringList failures;
+        for (const SourceDisk &disk : disks)
+            deleteVolumeByPath(conn.conn, disk.path, &failures);
+        if (!failures.isEmpty()) {
+            return fail(error, QStringLiteral("迁移已完成，但旧卷删除失败：%1")
+                                   .arg(failures.join(QStringLiteral("；"))));
+        }
+    }
+
+    if (progress)
+        progress(100, QStringLiteral("迁移完成"));
+    return true;
+}
+
+bool cloneDomain(const QString &sourceName, const QString &newName,
+                 const QString &targetPoolName, const ProgressCallback &progress,
+                 const CancelCheck &cancelled, QString *error)
+{
+    const QString nameProblem = domaincopy::nameError(newName, QStringList());
+    if (!nameProblem.isEmpty())
+        return fail(error, nameProblem);
+
+    ConnectionGuard conn;
+    if (!openRw(conn, error))
+        return false;
+    DomainGuard source{lookup(conn.conn, sourceName, error)};
+    if (!source.domain)
+        return false;
+
+    if (virDomainIsActive(source.domain) == 1)
+        return fail(error, QStringLiteral("请先关机再克隆"));
+
+    const QString trimmedName = newName.trimmed();
+    virResetLastError();
+    DomainGuard existing{lookup(conn.conn, trimmedName, nullptr)};
+    if (existing.domain)
+        return fail(error, QStringLiteral("虚拟机名称已存在：%1").arg(trimmedName));
+    virResetLastError();
+
+    const QString xml = domainXml(source.domain, VIR_DOMAIN_XML_INACTIVE);
+    const QVector<SourceDisk> disks = fileDisks(xml);
+    if (disks.isEmpty())
+        return fail(error, QStringLiteral("该虚拟机没有可克隆的本地磁盘"));
+
+    PoolGuard target{virStoragePoolLookupByName(conn.conn, targetPoolName.toUtf8().constData())};
+    if (!target.pool)
+        return fail(error, QStringLiteral("存储池不存在：%1").arg(targetPoolName));
+    if (virStoragePoolIsActive(target.pool) != 1 && virStoragePoolCreate(target.pool, 0) < 0)
+        return fail(error, QStringLiteral("无法启动目标池：%1").arg(libvirtdata::lastErrorText()));
+    virStoragePoolRefresh(target.pool, 0);
+
+    if (!poolHasSpace(conn.conn, target.pool, disks, error))
+        return false;
+
+    QHash<QString, QString> pathMap;
+    QStringList newPaths;
+    for (int i = 0; i < disks.size(); ++i) {
+        const SourceDisk &disk = disks.at(i);
+        const QString dstName =
+            QStringLiteral("%1-disk%2.qcow2").arg(trimmedName).arg(i + 1);
+        const auto perDisk = [&](int percent, const QString &message) {
+            if (progress)
+                progress((i * 100 + percent) / disks.size(), message);
+        };
+        QString newPath;
+        if (!copyVolumeToPool(conn.conn, disk.path, target.pool, dstName, perDisk, cancelled,
+                              &newPath, error)) {
+            for (const QString &path : newPaths)
+                deleteVolumeByPath(conn.conn, path, nullptr);
+            return false;
+        }
+        pathMap.insert(disk.path, newPath);
+        newPaths << newPath;
+    }
+
+    QString rewriteError;
+    const QString newUuid = domaincopy::newUuid();
+    const QString newXml =
+        domaincopy::rewriteForClone(xml, trimmedName, newUuid, pathMap,
+                                    QRandomGenerator::global()->generate(), &rewriteError);
+    if (newXml.isEmpty()) {
+        for (const QString &path : newPaths)
+            deleteVolumeByPath(conn.conn, path, nullptr);
+        return fail(error, rewriteError);
+    }
+
+    virResetLastError();
+    virDomainPtr cloned = virDomainDefineXML(conn.conn, newXml.toUtf8().constData());
+    if (!cloned) {
+        const QString detail = libvirtdata::lastErrorText();
+        for (const QString &path : newPaths)
+            deleteVolumeByPath(conn.conn, path, nullptr);
+        return fail(error, QStringLiteral("定义克隆虚拟机失败：%1").arg(detail));
+    }
+
+    // qcow2 内部快照记录已随字节复制保留，这里重新登记 libvirt 快照元数据。
+    if (!redefineSnapshots(source.domain, cloned, trimmedName, newUuid, pathMap, error)) {
+        virDomainUndefineFlags(cloned,
+                               VIR_DOMAIN_UNDEFINE_NVRAM | VIR_DOMAIN_UNDEFINE_MANAGED_SAVE);
+        virDomainFree(cloned);
+        for (const QString &path : newPaths)
+            deleteVolumeByPath(conn.conn, path, nullptr);
+        return false;
+    }
+    virDomainFree(cloned);
+
+    if (progress)
+        progress(100, QStringLiteral("克隆完成"));
     return true;
 }
 

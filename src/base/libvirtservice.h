@@ -59,6 +59,11 @@ public slots:
     void deletePool(const QString &poolName, bool deleteVolumes);
     void resizeDisk(const QString &domainName, const QString &diskTarget,
                     qint64 newCapacityBytes);
+    void migrateDisks(const QString &domainName, const QString &targetPoolName,
+                      bool deleteOld);
+    void cloneDomain(const QString &sourceName, const QString &newName,
+                     const QString &targetPoolName);
+    void cancelCopy();
 
 signals:
     void snapshotReady(libvirtdata::Snapshot snapshot);

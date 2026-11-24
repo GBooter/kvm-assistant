@@ -36,6 +36,8 @@ set(PROJECT_SOURCES
     base/libvirtservice.h
     base/snapshotlogic.cpp
     base/snapshotlogic.h
+    base/domaincopy.cpp
+    base/domaincopy.h
     base/poolpolicy.cpp
     base/poolpolicy.h
     ui/configtransaction.cpp

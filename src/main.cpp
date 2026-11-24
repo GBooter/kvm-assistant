@@ -137,6 +137,10 @@ int main(int argc, char *argv[])
                                           page, &VmDetailPage::setDetail);
                          QObject::connect(&libvirt, &LibvirtService::snapshotsReady,
                                           page, &VmDetailPage::setSnapshots);
+                         QObject::connect(&libvirt, &LibvirtService::poolsReady,
+                                          page, &VmDetailPage::setPools);
+                         QObject::connect(&libvirt, &LibvirtService::importProgress,
+                                          page, &VmDetailPage::showCopyProgress);
                          QObject::connect(&libvirt, &LibvirtService::operationFinished,
                                           page, &VmDetailPage::showResult);
                          QObject::connect(&libvirt, &LibvirtService::readFailed,
@@ -154,6 +158,7 @@ int main(int argc, char *argv[])
                          dialog->show();
                          libvirt.requestDomainDetail(name);
                          libvirt.requestSnapshots(name);
+                         libvirt.requestPools();
                      });
 
     MainWindow window(vmPage, storagePage);

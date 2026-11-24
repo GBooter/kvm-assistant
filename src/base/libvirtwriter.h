@@ -63,6 +63,22 @@ bool deletePool(const QString &poolName, bool deleteVolumes, QString *error);
 bool resizeDisk(const QString &domainName, const QString &diskTarget,
                 qint64 newCapacityBytes, QString *error);
 
+using ProgressCallback = std::function<void(int percent, const QString &message)>;
+
+// ---- 克隆 / 迁移（M3a-D4 / T-10、T-13）----
+// 字节级卷复制，保留 qcow2 内部快照；要求源域关机。
+using CancelCheck = std::function<bool()>;
+
+// 迁移全部本地磁盘到目标池；成功后更新域 XML；deleteOld 时删除旧卷。
+bool migrateDisks(const QString &domainName, const QString &targetPoolName, bool deleteOld,
+                  const ProgressCallback &progress, const CancelCheck &cancelled,
+                  QString *error);
+
+// 克隆为独立域：新名称/UUID/MAC/磁盘路径/nvram；不启动新域。
+bool cloneDomain(const QString &sourceName, const QString &newName,
+                 const QString &targetPoolName, const ProgressCallback &progress,
+                 const CancelCheck &cancelled, QString *error);
+
 // ---- 创建向导编排（C6~C12）----
 struct CreatePlan {
     xmlbuilder::DomainSpec spec;
@@ -81,8 +97,6 @@ struct CreateResult {
     QString volumePath;
     QString importedIsoPath;
 };
-
-using ProgressCallback = std::function<void(int percent, const QString &message)>;
 
 // 一次短连接 RW 完成：建池（可选）→ 建系统盘 → 导入 ISO（可选）→ define → start。
 CreateResult createDomain(const CreatePlan &plan,

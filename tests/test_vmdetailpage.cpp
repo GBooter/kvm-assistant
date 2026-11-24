@@ -123,6 +123,30 @@ int main(int argc, char *argv[])
     check(resize && resize->toolTip().contains(QStringLiteral("快照")),
           "resize tooltip explains snapshot gate");
 
+    // ---- 克隆/迁移按钮门控 ----
+    auto *cloneButton = page.findChild<QPushButton *>(QStringLiteral("cloneDomain"));
+    auto *migrateButton = page.findChild<QPushButton *>(QStringLiteral("migrateStorage"));
+    check(cloneButton && migrateButton, "clone/migrate buttons constructed");
+
+    libvirtdata::PoolDetail pool;
+    pool.name = QStringLiteral("m3-test-pool-b");
+    pool.path = QStringLiteral("/tmp/m3-test-b");
+    pool.availableGiB = 100;
+    page.setPools({pool});
+
+    libvirtdata::DomainDetail shutoff = withDisk;
+    shutoff.state = vmstate::PowerState::Shutoff;
+    shutoff.snapshotCount = 0;
+    page.setDetail(shutoff.name, shutoff);
+    check(cloneButton && cloneButton->isEnabled(), "clone enabled when shutoff");
+    check(migrateButton && migrateButton->isEnabled(), "migrate enabled when shutoff");
+
+    libvirtdata::DomainDetail running = shutoff;
+    running.state = vmstate::PowerState::Running;
+    page.setDetail(running.name, running);
+    check(cloneButton && !cloneButton->isEnabled(), "clone disabled when running");
+    check(migrateButton && !migrateButton->isEnabled(), "migrate disabled when running");
+
     std::printf("%s: vmdetailpage %d checks, %d failures\n",
                 failures ? "FAIL" : "PASS", checks, failures);
     return failures ? 1 : 0;

@@ -79,6 +79,12 @@ void LibvirtWorker::postRead(const ReadRequest &request)
     wake();
 }
 
+void LibvirtWorker::requestCancelCopy()
+{
+    m_cancelCopy.store(true);
+    wake();
+}
+
 void LibvirtWorker::requestStop()
 {
     m_stop.store(true);
@@ -274,6 +280,30 @@ void LibvirtWorker::executeWrite(const WriteRequest &request)
                           .arg(request.arg)
                           .arg(request.value / (1024LL * 1024 * 1024));
         break;
+    case WriteRequest::MigrateDisks: {
+        m_cancelCopy.store(false);
+        const auto progress = [this](int percent, const QString &progressMessage) {
+            emit importProgress(percent, progressMessage);
+        };
+        const auto cancelled = [this] { return m_cancelCopy.load(); };
+        ok = libvirtwrite::migrateDisks(request.name, request.description, request.flag,
+                                        progress, cancelled, &error);
+        if (ok)
+            message = QStringLiteral("已迁移到存储池：%1").arg(request.description);
+        break;
+    }
+    case WriteRequest::CloneDomain: {
+        m_cancelCopy.store(false);
+        const auto progress = [this](int percent, const QString &progressMessage) {
+            emit importProgress(percent, progressMessage);
+        };
+        const auto cancelled = [this] { return m_cancelCopy.load(); };
+        ok = libvirtwrite::cloneDomain(request.name, request.arg, request.description,
+                                       progress, cancelled, &error);
+        if (ok)
+            message = QStringLiteral("已克隆：%1").arg(request.arg);
+        break;
+    }
     case WriteRequest::CreateDomain: {
         const auto progress = [this](int percent, const QString &progressMessage) {
             emit importProgress(percent, progressMessage);
