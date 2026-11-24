@@ -6,6 +6,7 @@
 // 约束：绝不自动重启/注销；授权最多两次（装包一次、helper 一次，pkexec 自身缓存）。
 
 #include "base/envdetector.h"
+#include "base/repairplan.h"
 #include "base/setupstate.h"
 
 #include <QFutureWatcher>
@@ -34,6 +35,8 @@ public:
 
     // 用户点击“一键安装”。已在进行中时忽略。
     void beginInstall();
+    // 用户点击“一键修复”：检测 → 计划 → 逐项执行（不自动重启/注销）。
+    void beginRepair();
     // 启动/重登后继续未完成流程；S0/S6 不动作。
     void resume();
     void cancel();
@@ -47,9 +50,14 @@ signals:
     void completed();
     void stateChanged();
 
+    // ---- 一键修复 ----
+    void repairStarted(int totalSteps);
+    void repairProgress(int index, int totalSteps, const QString &text);
+    void repairFinished(bool ok, const QString &summary, const QStringList &notes);
+
 private:
     enum class Phase { Idle, Resolve, Install, Groups, ServiceStart, Configuring };
-    enum class Pending { None, Install, Resume };
+    enum class Pending { None, Install, Resume, Repair };
 
     void persist();
     void setStage(setup::Stage stage);
@@ -67,6 +75,12 @@ private:
     void doConfigureLibvirt();
     void continueS5();
     void resumeDecide(const QVector<env::CardResult> &cards);
+
+    // ---- 一键修复（⑦c）----
+    void prepareRepair(const QVector<env::CardResult> &cards);
+    void startRepairStep();
+    void finishRepair(bool ok, const QString &message);
+    QString repairSummary() const;
     // libvirt 三项只能取自服务线程缓存；主线程直接 virConnectOpen 会与 worker 的
     // libvirt 全局锁互锁（实测主线程卡在 futex_wait，窗口不绘制）。
     QVector<env::CardResult> libvirtCardsFromService();
@@ -85,6 +99,12 @@ private:
     QStringList m_resolvedIds;
     int m_configStep = 0;   // 0=待补网络 1=待补池
     int m_libvirtWaitTries = 0;  // S5 等待服务连接的重试次数（500ms/次，最多 40 次）
+
+    // 修复模式：与安装共用 Phase，但完成回调按 m_repairing 分流。
+    bool m_repairing = false;
+    QVector<repair::RepairStep> m_repairPlan;
+    int m_repairIndex = 0;
+    QStringList m_repairNotes;
 
     QFutureWatcher<QVector<env::CardResult>> *m_detect = nullptr;
 };

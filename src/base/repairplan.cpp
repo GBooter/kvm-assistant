@@ -1,6 +1,33 @@
 #include "repairplan.h"
 
+#include <QSet>
+
+#include <algorithm>
+
 namespace repair {
+
+namespace {
+
+// 依赖序：缺包先装 → 包系统修复 → 起服务 → 加组 → 补网络 → 补池。
+int actionRank(Action action)
+{
+    switch (action) {
+    case Action::InstallPackages:     return 0;
+    case Action::RepairPackages:      return 1;
+    case Action::StartService:        return 2;
+    case Action::AddGroups:           return 3;
+    case Action::DefineNetwork:       return 4;
+    case Action::DefinePool:          return 5;
+    case Action::Relogin:
+    case Action::BiosGuidance:
+    case Action::PassthroughGuidance:
+    case Action::ManualOnly:
+        return 6;
+    }
+    return 6;
+}
+
+} // namespace
 
 QString actionName(Action action)
 {
@@ -15,6 +42,23 @@ QString actionName(Action action)
     case Action::BiosGuidance:        return QStringLiteral("bios-guidance");
     case Action::PassthroughGuidance: return QStringLiteral("passthrough-guidance");
     case Action::ManualOnly:          return QStringLiteral("manual-only");
+    }
+    return QString();
+}
+
+QString actionTitle(Action action)
+{
+    switch (action) {
+    case Action::InstallPackages:     return QStringLiteral("安装缺失的 KVM 组件");
+    case Action::RepairPackages:      return QStringLiteral("修复包系统状态");
+    case Action::AddGroups:           return QStringLiteral("加入 libvirt/kvm 用户组");
+    case Action::Relogin:             return QStringLiteral("注销并重新登录以生效权限");
+    case Action::StartService:        return QStringLiteral("启动 libvirtd 服务");
+    case Action::DefineNetwork:       return QStringLiteral("补齐 default 虚拟网络");
+    case Action::DefinePool:          return QStringLiteral("补齐 default 存储池");
+    case Action::BiosGuidance:        return QStringLiteral("在 BIOS/UEFI 开启 CPU 虚拟化");
+    case Action::PassthroughGuidance: return QStringLiteral("配置内核透传/嵌套或更换宿主");
+    case Action::ManualOnly:          return QStringLiteral("按卡片提示手动处理");
     }
     return QString();
 }
@@ -73,6 +117,29 @@ QVector<RepairStep> buildPlan(const QVector<env::CardResult> &cards)
         plan << planForCard(card);
     }
     return plan;
+}
+
+QVector<RepairStep> orderPlan(const QVector<RepairStep> &plan)
+{
+    QVector<RepairStep> automatic;
+    QVector<RepairStep> manual;
+    QSet<int> seen;
+    for (const RepairStep &step : plan) {
+        if (!step.automatable) {
+            manual << step;
+            continue;
+        }
+        if (seen.contains(int(step.action)))
+            continue;   // 同一动作只执行一次（如组件包 + Win11 组件都需装包）
+        seen.insert(int(step.action));
+        automatic << step;
+    }
+    std::stable_sort(automatic.begin(), automatic.end(),
+                     [](const RepairStep &a, const RepairStep &b) {
+                         return actionRank(a.action) < actionRank(b.action);
+                     });
+    automatic += manual;
+    return automatic;
 }
 
 QString repairSystemText(bool verified)

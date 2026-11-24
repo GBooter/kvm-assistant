@@ -27,6 +27,8 @@ enum class Action {
 };
 
 QString actionName(Action action);
+// 界面可读的动作名（中文）；用于修复计划确认页与结果页。
+QString actionTitle(Action action);
 
 struct RepairStep {
     env::Card card = env::Card::CpuVirt;
@@ -38,6 +40,9 @@ struct RepairStep {
 RepairStep planForCard(const env::CardResult &card);
 // 纯函数：一组检测结果 → 修复计划（仅红/黄卡，绿卡跳过），顺序稳定。
 QVector<RepairStep> buildPlan(const QVector<env::CardResult> &cards);
+// 纯函数：自动项去重并按依赖排序（装包 → 服务 → 加组 → 网络 → 池），
+// 不可自动项保持原顺序排在最后；避免「缺包先起服务」与重复安装。
+QVector<RepairStep> orderPlan(const QVector<RepairStep> &plan);
 
 // 纯函数：dpkg 半配置专用入口的 UI 文案（F4 实测未过时降级，不宣称一键修复）。
 QString repairSystemText(bool verified);

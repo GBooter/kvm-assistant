@@ -172,6 +172,45 @@ static void testRepairPlan()
 
     check(repairSystemText(true).contains(QStringLiteral("一键修复")), "verified -> one-click text");
     check(repairSystemText(false).contains(QStringLiteral("dpkg --configure -a")), "unverified -> manual dpkg guidance (F4)");
+
+    // orderPlan：自动项去重 + 依赖排序（装包→包修复→服务→加组→网络→池），手动项置后。
+    env::CardResult pkgs; pkgs.state = env::State::Red; pkgs.card = env::Card::Packages; pkgs.guidance = env::Guidance::InstallPackages;
+    env::CardResult win; win.state = env::State::Red; win.card = env::Card::Win11Ready; win.guidance = env::Guidance::InstallOvmfSwtpm;
+    env::CardResult half; half.state = env::State::Red; half.card = env::Card::Packages; half.guidance = env::Guidance::RepairPackages;
+    env::CardResult svc; svc.state = env::State::Red; svc.card = env::Card::Libvirtd; svc.guidance = env::Guidance::StartService;
+    env::CardResult grp; grp.state = env::State::Red; grp.card = env::Card::Groups; grp.guidance = env::Guidance::AddGroups;
+    env::CardResult net; net.state = env::State::Yellow; net.card = env::Card::DefaultNet; net.guidance = env::Guidance::DefineNet;
+    env::CardResult pool; pool.state = env::State::Yellow; pool.card = env::Card::DefaultPool; pool.guidance = env::Guidance::DefinePool;
+    env::CardResult cpu; cpu.state = env::State::Red; cpu.card = env::Card::CpuVirt; cpu.guidance = env::Guidance::BiosEnable;
+    QVector<env::CardResult> messy;
+    messy << net << cpu << win << pool << grp << svc << half << pkgs;
+    const QVector<RepairStep> ordered = orderPlan(buildPlan(messy));
+    const auto indexOf = [&ordered](Action action) {
+        for (int i = 0; i < ordered.size(); ++i) {
+            if (ordered.at(i).action == action)
+                return i;
+        }
+        return -1;
+    };
+    int installCount = 0;
+    for (const RepairStep &step : ordered) {
+        if (step.action == Action::InstallPackages)
+            ++installCount;
+    }
+    check(installCount == 1, "orderPlan dedupes install-packages");
+    check(indexOf(Action::InstallPackages) == 0, "install packages first");
+    check(indexOf(Action::RepairPackages) == 1, "repair packages second");
+    check(indexOf(Action::StartService) < indexOf(Action::AddGroups), "service before groups");
+    check(indexOf(Action::AddGroups) < indexOf(Action::DefineNetwork), "groups before network");
+    check(indexOf(Action::DefineNetwork) < indexOf(Action::DefinePool), "network before pool");
+    check(ordered.last().action == Action::BiosGuidance, "manual guidance last");
+
+    const Action allActions[] = {Action::InstallPackages, Action::RepairPackages, Action::AddGroups,
+                                 Action::Relogin, Action::StartService, Action::DefineNetwork,
+                                 Action::DefinePool, Action::BiosGuidance, Action::PassthroughGuidance,
+                                 Action::ManualOnly};
+    for (Action action : allActions)
+        check(!actionTitle(action).isEmpty(), "actionTitle non-empty");
 }
 
 static void testUnloadConsumers()

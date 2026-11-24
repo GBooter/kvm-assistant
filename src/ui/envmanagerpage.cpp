@@ -2,6 +2,7 @@
 
 #include "base/envmanagerlogic.h"
 #include "base/libvirtservice.h"
+#include "base/repairplan.h"
 #include "base/setuporchestrator.h"
 
 #include <QDateTime>
@@ -135,7 +136,7 @@ EnvManagerPage::EnvManagerPage(LibvirtService *libvirt, QWidget *parent)
     for (QPushButton *button : {m_install, m_repair, m_uninstall})
         button->setEnabled(false);
     m_install->setToolTip(tr("安装 KVM 组件并完成后续配置（最多两次授权）。"));
-    m_repair->setToolTip(tr("一键修复将在后续批次提供。"));
+    m_repair->setToolTip(tr("检测缺失项并自动补齐；不会自动重启或注销。"));
     m_uninstall->setToolTip(tr("一键卸载将在后续批次提供。"));
 
     m_updated = new QLabel(this);
@@ -164,6 +165,42 @@ EnvManagerPage::EnvManagerPage(LibvirtService *libvirt, QWidget *parent)
     connect(m_cancel, &QPushButton::clicked, this, [this] {
         if (m_orchestrator)
             m_orchestrator->cancel();
+    });
+    connect(m_repair, &QPushButton::clicked, this, [this] {
+        if (!m_orchestrator)
+            return;
+        QVector<env::CardResult> cards = m_localCards + m_libvirtCards;
+        const QVector<repair::RepairStep> plan =
+            repair::orderPlan(repair::buildPlan(cards));
+        if (plan.isEmpty()) {
+            QMessageBox::information(this, tr("一键修复"),
+                                     tr("当前未检测到需要修复的问题。"));
+            return;
+        }
+
+        QStringList automatic;
+        QStringList manual;
+        for (const repair::RepairStep &step : plan) {
+            const QString line = QStringLiteral("· %1").arg(repair::actionTitle(step.action));
+            if (step.automatable)
+                automatic << line;
+            else
+                manual << line;
+        }
+        QString prompt;
+        if (!automatic.isEmpty()) {
+            prompt += tr("将自动执行：\n%1\n").arg(automatic.join(QLatin1Char('\n')));
+        }
+        if (!manual.isEmpty()) {
+            prompt += tr("\n需手动处理（仅提示）：\n%1\n").arg(manual.join(QLatin1Char('\n')));
+        }
+        prompt += tr("\n修复过程不会自动重启或注销。是否继续？");
+
+        if (QMessageBox::question(this, tr("一键修复"), prompt,
+                                  QMessageBox::Yes | QMessageBox::No,
+                                  QMessageBox::Yes) == QMessageBox::Yes) {
+            m_orchestrator->beginRepair();
+        }
     });
     connect(m_watcher, &QFutureWatcher<DetectResult>::finished, this, [this] {
         const DetectResult result = m_watcher->result();
@@ -229,6 +266,7 @@ void EnvManagerPage::setOrchestrator(SetupOrchestrator *orchestrator)
         return;
 
     m_install->setEnabled(true);
+    m_repair->setEnabled(true);
 
     connect(orchestrator, &SetupOrchestrator::stageChanged, this,
             [this](setup::Stage stage, const QString &text) {
@@ -292,6 +330,45 @@ void EnvManagerPage::setOrchestrator(SetupOrchestrator *orchestrator)
         m_cancel->hide();
         m_install->setEnabled(false);
         updateStageText(tr("环境已就绪"));
+        refresh();
+    });
+
+    connect(orchestrator, &SetupOrchestrator::repairStarted, this, [this](int total) {
+        m_stage->setVisible(true);
+        m_progress->setVisible(total > 0);
+        m_progress->setRange(0, qMax(1, total));
+        m_progress->setValue(0);
+        m_cancel->hide();
+        m_install->setEnabled(false);
+        m_repair->setEnabled(false);
+        updateStageText(tr("正在修复环境…"));
+    });
+    connect(orchestrator, &SetupOrchestrator::repairProgress, this,
+            [this](int index, int total, const QString &text) {
+        m_progress->setVisible(true);
+        m_progress->setRange(0, qMax(1, total));
+        m_progress->setValue(qMax(0, index - 1));
+        updateStageText(tr("正在修复（%1/%2）：%3")
+                            .arg(index)
+                            .arg(total)
+                            .arg(text));
+    });
+    connect(orchestrator, &SetupOrchestrator::repairFinished, this,
+            [this](bool ok, const QString &summary, const QStringList &notes) {
+        m_progress->hide();
+        m_install->setEnabled(true);
+        m_repair->setEnabled(true);
+        QString text = summary;
+        if (!notes.isEmpty())
+            text += QStringLiteral("\n\n") + notes.join(QLatin1Char('\n'));
+        if (ok) {
+            updateStageText(notes.isEmpty() ? tr("修复完成")
+                                            : tr("修复完成，仍有需手动处理的项"));
+            QMessageBox::information(this, tr("一键修复"), text);
+        } else {
+            updateStageText(tr("修复失败：%1").arg(summary), true);
+            QMessageBox::warning(this, tr("一键修复"), text);
+        }
         refresh();
     });
 

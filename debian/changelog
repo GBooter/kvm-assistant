@@ -1,3 +1,17 @@
+kvm-assistant (0.5.0-5) unstable; urgency=medium
+
+  * M1-⑦c refinements: repair define-network/pool no longer waits on the
+    read-only worker connection (writes open their own connection).
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Wed, 25 Nov 2026 07:10:00 +0800
+
+kvm-assistant (0.5.0-4) unstable; urgency=medium
+
+  * M1-⑦c one-click repair: plan ordering/dedup, sequential execution via
+    PackageKit/helper/libvirt, F4 RepairSystem degraded to manual guidance.
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Wed, 25 Nov 2026 03:05:00 +0800
+
 kvm-assistant (0.5.0-3) unstable; urgency=medium
 
   * Clear stale lastError once setup reaches S6 or is resumed as done.

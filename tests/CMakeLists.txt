@@ -465,6 +465,7 @@ add_executable(kvm-assistant-test-ui-matrix
     ${CMAKE_SOURCE_DIR}/src/base/envdetector.cpp
     ${CMAKE_SOURCE_DIR}/src/base/setuporchestrator.cpp
     ${CMAKE_SOURCE_DIR}/src/base/setupstate.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/repairplan.cpp
     ${CMAKE_SOURCE_DIR}/src/base/packagekitservice.cpp
     ${CMAKE_SOURCE_DIR}/src/base/helperclient.cpp
     ${CMAKE_SOURCE_DIR}/src/base/libvirtservice.cpp

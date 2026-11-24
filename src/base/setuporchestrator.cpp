@@ -64,6 +64,10 @@ SetupOrchestrator::SetupOrchestrator(PackageKitService *packageKit, HelperClient
                 });
         connect(m_packageKit, &PackageKitService::errorOccurred, this,
                 [this](uint, const QString &message) {
+                    if (m_repairing) {
+                        finishRepair(false, message);
+                        return;
+                    }
                     if (m_phase == Phase::Resolve || m_phase == Phase::Install) {
                         m_state.lastError = message;
                         persist();
@@ -92,7 +96,7 @@ SetupOrchestrator::~SetupOrchestrator() = default;
 
 bool SetupOrchestrator::busy() const
 {
-    return setup::stageActive(m_state.stage) || m_phase != Phase::Idle;
+    return m_repairing || setup::stageActive(m_state.stage) || m_phase != Phase::Idle;
 }
 
 void SetupOrchestrator::beginInstall()
@@ -105,6 +109,21 @@ void SetupOrchestrator::beginInstall()
     m_libvirtWaitTries = 0;
     setStage(setup::Stage::S1_Installing);
     startDetect(Pending::Install);
+}
+
+void SetupOrchestrator::beginRepair()
+{
+    if (busy())
+        return;
+    if (m_detect->isRunning()) {
+        emit repairFinished(false, QStringLiteral("正在检测环境，请稍后再试。"), QStringList());
+        return;
+    }
+    m_repairing = true;
+    m_repairPlan.clear();
+    m_repairIndex = 0;
+    m_repairNotes.clear();
+    startDetect(Pending::Repair);
 }
 
 void SetupOrchestrator::resume()
@@ -173,7 +192,7 @@ void SetupOrchestrator::onDetectFinished()
     QVector<env::CardResult> cards = m_detect->result();
     // libvirt 三项只取服务线程缓存：主线程调用 virConnectOpen 会与 worker 的
     // libvirt 全局锁互锁，导致主线程永久阻塞、窗口不绘制（V1 实测）。
-    if (m_pending == Pending::Resume)
+    if (m_pending == Pending::Resume || m_pending == Pending::Repair)
         cards += libvirtCardsFromService();
     if (m_pending == Pending::Install) {
         if (cardState(cards, env::Card::Packages) == env::State::Green) {
@@ -184,6 +203,8 @@ void SetupOrchestrator::onDetectFinished()
         }
     } else if (m_pending == Pending::Resume) {
         resumeDecide(cards);
+    } else if (m_pending == Pending::Repair) {
+        prepareRepair(cards);
     }
     m_pending = Pending::None;
 }
@@ -254,7 +275,12 @@ QVector<env::CardResult> SetupOrchestrator::libvirtCardsFromService()
 void SetupOrchestrator::beginResolve()
 {
     if (!m_packageKit) {
-        emit errorOccurred(QStringLiteral("PackageKit 不可用，无法安装组件。"));
+        const QString message = QStringLiteral("PackageKit 不可用，无法安装组件。");
+        if (m_repairing) {
+            finishRepair(false, message);
+            return;
+        }
+        emit errorOccurred(message);
         return;
     }
     m_phase = Phase::Resolve;
@@ -263,7 +289,12 @@ void SetupOrchestrator::beginResolve()
     if (!m_packageKit->beginTransaction(PackageKitService::Method::Resolve,
                                         env::EnvDetector::installSet())) {
         m_phase = Phase::Idle;
-        emit errorOccurred(QStringLiteral("无法启动安装事务（PackageKit 忙）。"));
+        const QString message = QStringLiteral("无法启动安装事务（PackageKit 忙）。");
+        if (m_repairing) {
+            finishRepair(false, message);
+            return;
+        }
+        emit errorOccurred(message);
     }
 }
 
@@ -289,6 +320,10 @@ void SetupOrchestrator::onPackageFinished(int exitValue, const QString &detail)
             const QString message = detail.isEmpty()
                 ? QStringLiteral("无法解析组件包，请检查软件源后重试。")
                 : detail;
+            if (m_repairing) {
+                finishRepair(false, message);
+                return;
+            }
             m_state.lastError = message;
             persist();
             emit errorOccurred(message);
@@ -298,7 +333,12 @@ void SetupOrchestrator::onPackageFinished(int exitValue, const QString &detail)
         if (!m_packageKit->beginTransaction(PackageKitService::Method::InstallPackages,
                                             m_resolvedIds)) {
             m_phase = Phase::Idle;
-            emit errorOccurred(QStringLiteral("无法启动安装事务（PackageKit 忙）。"));
+            const QString message = QStringLiteral("无法启动安装事务（PackageKit 忙）。");
+            if (m_repairing) {
+                finishRepair(false, message);
+                return;
+            }
+            emit errorOccurred(message);
         }
         return;
     }
@@ -309,6 +349,11 @@ void SetupOrchestrator::onPackageFinished(int exitValue, const QString &detail)
     m_phase = Phase::Idle;
     if (exit == PackageKitService::Exit::Success
         || exit == PackageKitService::Exit::NeedRestart) {
+        if (m_repairing) {
+            ++m_repairIndex;
+            startRepairStep();
+            return;
+        }
         m_state.packagesDone = true;
         const bool marker = QFileInfo::exists(QLatin1String(REBOOT_MARKER));
         afterPackages(exit == PackageKitService::Exit::NeedRestart || marker);
@@ -318,6 +363,10 @@ void SetupOrchestrator::onPackageFinished(int exitValue, const QString &detail)
     const QString message = exit == PackageKitService::Exit::Cancelled
         ? QStringLiteral("安装已取消。")
         : (detail.isEmpty() ? QStringLiteral("安装失败，请检查日志后重试。") : detail);
+    if (m_repairing) {
+        finishRepair(false, message);
+        return;
+    }
     m_state.lastError = message;
     persist();
     emit errorOccurred(message);
@@ -364,14 +413,26 @@ void SetupOrchestrator::onHelperFinished(int result, const QString &output, cons
         if (helperResult != HelperClient::Result::Success) {
             m_phase = Phase::Idle;
             const QString message = helperResult == HelperClient::Result::Cancelled
-                ? QStringLiteral("授权已取消，可重新点击一键安装继续。")
+                ? (m_repairing ? QStringLiteral("授权已取消，可重新点击一键修复。")
+                               : QStringLiteral("授权已取消，可重新点击一键安装继续。"))
                 : (error.isEmpty() ? QStringLiteral("加入用户组失败。") : error);
+            if (m_repairing) {
+                finishRepair(false, message);
+                return;
+            }
             m_state.lastError = message;
             persist();
             emit errorOccurred(message);
             return;
         }
         m_phase = Phase::Idle;
+        if (m_repairing) {
+            m_repairNotes << QStringLiteral("已加入 libvirt/kvm 用户组：需注销并重新登录后权限才生效。");
+            emit reloginRequired();
+            ++m_repairIndex;
+            startRepairStep();
+            return;
+        }
         m_state.groupsAdded = true;
         setStage(setup::Stage::S4_PendingRelogin);
         emit reloginRequired();
@@ -384,9 +445,18 @@ void SetupOrchestrator::onHelperFinished(int result, const QString &output, cons
         const QString message = helperResult == HelperClient::Result::Cancelled
             ? QStringLiteral("授权已取消，无法启动 libvirtd。")
             : (error.isEmpty() ? QStringLiteral("启动 libvirtd 失败。") : error);
+        if (m_repairing) {
+            finishRepair(false, message);
+            return;
+        }
         m_state.lastError = message;
         persist();
         emit errorOccurred(message);
+        return;
+    }
+    if (m_repairing) {
+        ++m_repairIndex;
+            QTimer::singleShot(1500, this, &SetupOrchestrator::startRepairStep);
         return;
     }
     QTimer::singleShot(1500, this, &SetupOrchestrator::doConfigureLibvirt);
@@ -448,6 +518,20 @@ void SetupOrchestrator::doConfigureLibvirt()
 
 void SetupOrchestrator::onLibvirtOperationFinished(bool ok, const QString &message)
 {
+    if (m_repairing) {
+        if (m_phase != Phase::Configuring)
+            return;
+        if (!ok) {
+            finishRepair(false, message.isEmpty()
+                                    ? QStringLiteral("修复默认网络/存储池失败。")
+                                    : message);
+            return;
+        }
+        ++m_repairIndex;
+        startRepairStep();
+        return;
+    }
+
     if (m_phase != Phase::Configuring)
         return;
 
@@ -540,4 +624,123 @@ void SetupOrchestrator::resumeDecide(const QVector<env::CardResult> &cards)
     case setup::Stage::S0_NotInstalled:
         break;
     }
+}
+
+// ---- 一键修复（⑦c）----
+
+void SetupOrchestrator::prepareRepair(const QVector<env::CardResult> &cards)
+{
+    if (!m_repairing)
+        return;
+    m_repairPlan = repair::orderPlan(repair::buildPlan(cards));
+    m_repairIndex = 0;
+    m_repairNotes.clear();
+    emit repairStarted(m_repairPlan.size());
+    startRepairStep();
+}
+
+void SetupOrchestrator::startRepairStep()
+{
+    m_phase = Phase::Idle;
+    while (m_repairIndex < m_repairPlan.size()) {
+        const repair::RepairStep step = m_repairPlan.at(m_repairIndex);
+        if (!step.automatable) {
+            m_repairNotes << QStringLiteral("%1（需手动处理）").arg(repair::actionTitle(step.action));
+            ++m_repairIndex;
+            continue;
+        }
+
+        emit repairProgress(m_repairIndex + 1, m_repairPlan.size(),
+                            repair::actionTitle(step.action));
+
+        switch (step.action) {
+        case repair::Action::InstallPackages:
+            beginResolve();
+            return;
+
+        case repair::Action::RepairPackages:
+            // F4：RepairSystem 未在 V1 实测（PackageKit 不可激活），不得宣称一键修复，
+            // 仅给出手动指引并继续后续可自动项。
+            m_repairNotes << repair::repairSystemText(false);
+            ++m_repairIndex;
+            continue;
+
+        case repair::Action::StartService:
+            if (!m_helper) {
+                m_repairNotes << QStringLiteral("特权助手不可用，无法启动 libvirtd。");
+                ++m_repairIndex;
+                continue;
+            }
+            m_phase = Phase::ServiceStart;
+            if (!m_helper->serviceCtl(QStringLiteral("start"))) {
+                m_phase = Phase::Idle;
+                m_repairNotes << QStringLiteral("另一个特权操作正在进行，未能启动 libvirtd。");
+                ++m_repairIndex;
+                continue;
+            }
+            return;
+
+        case repair::Action::AddGroups:
+            if (!m_helper || m_user.isEmpty()) {
+                m_repairNotes << QStringLiteral("无法获取特权助手或用户名，未能加入用户组。");
+                ++m_repairIndex;
+                continue;
+            }
+            m_phase = Phase::Groups;
+            if (!m_helper->addGroups(m_user)) {
+                m_phase = Phase::Idle;
+                m_repairNotes << QStringLiteral("另一个特权操作正在进行，未能加入用户组。");
+                ++m_repairIndex;
+                continue;
+            }
+            return;
+
+        case repair::Action::DefineNetwork:
+        case repair::Action::DefinePool:
+            if (!m_libvirt) {
+                m_repairNotes << QStringLiteral("libvirt 服务不可用，未能补齐默认网络/存储池。");
+                ++m_repairIndex;
+                continue;
+            }
+            // 写操作在服务线程内自建连接（不依赖只读长连接），服务刚启动也可直接执行。
+            m_phase = Phase::Configuring;
+            if (step.action == repair::Action::DefineNetwork)
+                m_libvirt->ensureDefaultNetwork();
+            else
+                m_libvirt->ensureDefaultPool();
+            return;
+
+        default:
+            m_repairNotes << QStringLiteral("%1（需手动处理）").arg(repair::actionTitle(step.action));
+            ++m_repairIndex;
+            continue;
+        }
+    }
+
+    finishRepair(true, repairSummary());
+}
+
+QString SetupOrchestrator::repairSummary() const
+{
+    int automatic = 0;
+    for (const repair::RepairStep &step : m_repairPlan) {
+        if (step.automatable)
+            ++automatic;
+    }
+    if (automatic == 0 && m_repairNotes.isEmpty())
+        return QStringLiteral("未发现需要修复的问题。");
+    if (automatic == 0)
+        return QStringLiteral("没有可自动修复的项，请按提示手动处理。");
+    if (!m_repairNotes.isEmpty())
+        return QStringLiteral("自动修复已完成 %1 项，另有需手动处理的项。").arg(automatic);
+    return QStringLiteral("自动修复已完成 %1 项。").arg(automatic);
+}
+
+void SetupOrchestrator::finishRepair(bool ok, const QString &message)
+{
+    m_phase = Phase::Idle;
+    m_repairing = false;
+    if (ok && m_libvirt)
+        m_libvirt->refresh();
+    emit repairFinished(ok, message, m_repairNotes);
 }
