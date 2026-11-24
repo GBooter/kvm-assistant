@@ -377,6 +377,11 @@ void LibvirtWorker::executeWrite(const WriteRequest &request)
         ok = libvirtwrite::probeSnapshot(request.name, &error);
         message = ok ? QStringLiteral("快照能力探测通过") : error;
         break;
+    case WriteRequest::ConnectNat:
+        ok = libvirtwrite::connectNat(request.name, &error);
+        if (ok)
+            message = QStringLiteral("已接入 NAT（default 网络）");
+        break;
     case WriteRequest::CreateDomain: {
         const auto progress = [this](int percent, const QString &progressMessage) {
             emit importProgress(percent, progressMessage);

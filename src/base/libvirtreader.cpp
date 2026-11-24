@@ -512,6 +512,11 @@ DomainDetail readDomainDetail(virConnectPtr conn, const QString &name, QString *
     detail.snapshotCount = qMax(0, virDomainSnapshotNum(domain, 0));
     detail.hasManagedSave = virDomainHasManagedSaveImage(domain, 0) == 1;
 
+    if (detail.state == vmstate::PowerState::Running
+        || detail.state == vmstate::PowerState::Paused) {
+        detail.ip = domainIp(conn, domain, false);
+    }
+
     if (char *xml = virDomainGetXMLDesc(domain, VIR_DOMAIN_XML_INACTIVE)) {
         fillDomainDetail(conn, detail, QString::fromUtf8(xml));
         free(xml);

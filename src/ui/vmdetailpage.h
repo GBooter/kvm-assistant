@@ -69,6 +69,7 @@ private slots:
     void ejectMedia();
     void insertMedia();
     void probeSnapshot();
+    void connectNat();
 
 private:
     QWidget *buildComputeTab();
@@ -116,6 +117,10 @@ private:
     QTableWidget *m_nicTable = nullptr;
     QPushButton *m_addNicButton = nullptr;
     QPushButton *m_removeNicButton = nullptr;
+    QLabel *m_natStatus = nullptr;
+    QLabel *m_ipLabel = nullptr;
+    QPushButton *m_natButton = nullptr;
+    QPushButton *m_bridgeButton = nullptr;
 
     // 磁盘
     QTableWidget *m_diskTable = nullptr;

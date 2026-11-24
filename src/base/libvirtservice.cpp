@@ -399,3 +399,11 @@ void LibvirtService::probeSnapshot(const QString &domainName)
     value.name = domainName;
     m_worker->postWrite(value);
 }
+
+void LibvirtService::connectNat(const QString &domainName)
+{
+    LibvirtWorker::WriteRequest value;
+    value.type = LibvirtWorker::WriteRequest::ConnectNat;
+    value.name = domainName;
+    m_worker->postWrite(value);
+}

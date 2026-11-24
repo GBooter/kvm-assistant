@@ -421,6 +421,27 @@ target_include_directories(kvm-assistant-test-errorl10n PRIVATE ${CMAKE_SOURCE_D
 target_link_libraries(kvm-assistant-test-errorl10n PRIVATE Qt6::Core)
 add_test(NAME errorl10n COMMAND kvm-assistant-test-errorl10n)
 
+add_executable(kvm-assistant-test-nat
+    test_nat.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirtwriter.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirtreader.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirttypes.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/xmlbuilder.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/snapshotlogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/domaincopy.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/vmconfiglogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/isolibrary.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/vmstate.cpp
+)
+target_include_directories(kvm-assistant-test-nat PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-nat PRIVATE
+    Qt6::Core
+    Qt6::Xml
+    PkgConfig::LIBVIRT
+)
+add_test(NAME nat COMMAND kvm-assistant-test-nat)
+set_tests_properties(nat PROPERTIES TIMEOUT 180)
+
 add_executable(kvm-assistant-test-vmdetailpage
     test_vmdetailpage.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/vmdetailpage.cpp

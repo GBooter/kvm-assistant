@@ -237,6 +237,31 @@ int main(int argc, char *argv[])
     page.setDetail(running.name, running);
     check(probe && !probe->isEnabled(), "probe disabled when running");
 
+    // ---- M3b：NAT 与 IP 展示 ----
+    auto *natButton = page.findChild<QPushButton *>(QStringLiteral("connectNat"));
+    auto *natStatus = page.findChild<QLabel *>(QStringLiteral("natStatus"));
+    auto *ipLabel = page.findChild<QLabel *>(QStringLiteral("ipLabel"));
+    auto *bridgeButton = page.findChild<QPushButton *>(QStringLiteral("bridgeButton"));
+    check(natButton && natStatus && ipLabel && bridgeButton, "NAT widgets constructed");
+    check(bridgeButton && !bridgeButton->isEnabled(), "bridge entry disabled");
+    check(bridgeButton && !bridgeButton->toolTip().isEmpty(), "bridge disabled reason shown");
+
+    page.setDetail(configured.name, configured);
+    check(natStatus && natStatus->text().contains(QStringLiteral("已接入")),
+          "NAT status shows connected for default nic");
+
+    libvirtdata::DomainDetail withIp = configured;
+    withIp.ip = QStringLiteral("192.168.122.5");
+    page.setDetail(withIp.name, withIp);
+    check(ipLabel && ipLabel->text().contains(QStringLiteral("192.168.122.5")),
+          "IP displayed for running domain");
+
+    libvirtdata::DomainDetail withoutNic = configured;
+    withoutNic.nics.clear();
+    page.setDetail(withoutNic.name, withoutNic);
+    check(natStatus && natStatus->text().contains(QStringLiteral("未接入")),
+          "NAT status shows not connected without nic");
+
     // ---- 错误本地化展示（D7） ----
     auto *status = page.findChild<QLabel *>(QStringLiteral("statusLabel"));
     check(status != nullptr, "status label present");

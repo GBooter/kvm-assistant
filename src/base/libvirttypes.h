@@ -86,6 +86,7 @@ struct DomainDetail {
     bool spice = false;
     QString spiceListen;
     int spicePort = 0;
+    QString ip;   // 运行中域的 NAT 租约地址（只读）
 };
 
 struct SnapshotInfo {

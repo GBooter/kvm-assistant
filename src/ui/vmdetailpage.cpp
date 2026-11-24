@@ -340,10 +340,40 @@ QWidget *VmDetailPage::buildNetworkTab()
     auto *page = new QWidget(this);
     auto *layout = new QVBoxLayout(page);
 
-    auto *note = new QLabel(
-        tr("「能上网 / 局域网可见」的场景化切换归 M3b；此处提供网卡增删（高级）。"),
-        page);
-    note->setWordWrap(true);
+    auto *natTitle = new QLabel(tr("上网方式"), page);
+    QFont natFont = natTitle->font();
+    natFont.setBold(true);
+    natTitle->setFont(natFont);
+    layout->addWidget(natTitle);
+
+    auto *natRow = new QHBoxLayout;
+    m_natButton = new QPushButton(tr("一键接入 NAT（能上网，推荐）"), page);
+    m_natButton->setObjectName(QStringLiteral("connectNat"));
+    m_natStatus = new QLabel(tr("正在读取网络状态…"), page);
+    m_natStatus->setObjectName(QStringLiteral("natStatus"));
+    m_natStatus->setWordWrap(true);
+    natRow->addWidget(m_natButton);
+    natRow->addWidget(m_natStatus, 1);
+    layout->addLayout(natRow);
+
+    auto *bridgeRow = new QHBoxLayout;
+    m_bridgeButton = new QPushButton(tr("桥接（局域网可见）"), page);
+    m_bridgeButton->setObjectName(QStringLiteral("bridgeButton"));
+    m_bridgeButton->setEnabled(false);
+    m_bridgeButton->setToolTip(tr("本机无有线物理网卡，桥接已移至二期"));
+    auto *bridgeNote = new QLabel(
+        tr("宿主仅有无线网卡，无法可靠桥接；桥接入口灰置，二期提供。"), page);
+    bridgeNote->setWordWrap(true);
+    bridgeRow->addWidget(m_bridgeButton);
+    bridgeRow->addWidget(bridgeNote, 1);
+    layout->addLayout(bridgeRow);
+
+    m_ipLabel = new QLabel(tr("IP：-"), page);
+    m_ipLabel->setObjectName(QStringLiteral("ipLabel"));
+    m_ipLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    layout->addWidget(m_ipLabel);
+
+    auto *note = new QLabel(tr("高级：网卡增删（一般无需修改）"), page);
     layout->addWidget(note);
 
     m_nicTable = new QTableWidget(page);
@@ -366,6 +396,7 @@ QWidget *VmDetailPage::buildNetworkTab()
     buttons->addStretch();
     layout->addLayout(buttons);
 
+    connect(m_natButton, &QPushButton::clicked, this, &VmDetailPage::connectNat);
     connect(m_addNicButton, &QPushButton::clicked, this, &VmDetailPage::addNic);
     connect(m_removeNicButton, &QPushButton::clicked, this, &VmDetailPage::removeNic);
     connect(m_nicTable, &QTableWidget::itemSelectionChanged,
@@ -521,6 +552,19 @@ void VmDetailPage::setDetail(const QString &name, const libvirtdata::DomainDetai
         }
     }
     updateNicActions();
+
+    bool natConnected = false;
+    for (const libvirtdata::NicInfo &nic : detail.nics) {
+        if (nic.type == QLatin1String("network") && nic.source == QLatin1String("default"))
+            natConnected = true;
+    }
+    m_natStatus->setText(natConnected ? tr("已接入 default NAT 网络")
+                                      : tr("未接入 default NAT 网络"));
+    m_natStatus->setStyleSheet(natConnected ? QStringLiteral("color: #2e7d32;")
+                                            : QString());
+    m_ipLabel->setText(detail.ip.isEmpty()
+                           ? tr("IP：未获取（虚拟机运行后通过 NAT DHCP 获取）")
+                           : tr("IP：%1").arg(detail.ip));
 
     // 引导顺序与自启
     m_bootList->clear();
@@ -1141,6 +1185,13 @@ void VmDetailPage::updateNicActions()
         m_addNicButton->setEnabled(m_detailLoaded);
     if (m_removeNicButton)
         m_removeNicButton->setEnabled(selectedNic() != nullptr);
+}
+
+void VmDetailPage::connectNat()
+{
+    if (!m_detailLoaded)
+        return;
+    m_service->connectNat(m_domainName);
 }
 
 void VmDetailPage::addNic()

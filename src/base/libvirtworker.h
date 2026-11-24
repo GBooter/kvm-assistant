@@ -68,6 +68,7 @@ public:
             RemoveDisk,
             EjectMedia,
             ProbeSnapshot,
+            ConnectNat,
         };
 
         Type type = Start;

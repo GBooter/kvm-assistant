@@ -1980,6 +1980,85 @@ bool probeSnapshot(const QString &domainName, QString *error)
     return true;
 }
 
+bool ensureDefaultNetwork(QString *error)
+{
+    ConnectionGuard conn;
+    if (!openRw(conn, error))
+        return false;
+
+    virResetLastError();
+    virNetworkPtr network = virNetworkLookupByName(conn.conn, "default");
+    if (!network) {
+        return fail(error, QStringLiteral("默认网络 default 不存在：请先完成环境检查/一键安装"));
+    }
+    if (virNetworkIsActive(network) != 1) {
+        virResetLastError();
+        if (virNetworkCreate(network) < 0) {
+            const QString detail = libvirtdata::lastErrorText();
+            virNetworkFree(network);
+            return fail(error, QStringLiteral("启动默认网络失败：%1").arg(detail));
+        }
+    }
+    virNetworkSetAutostart(network, 1);
+    virNetworkFree(network);
+    return true;
+}
+
+bool connectNat(const QString &domainName, QString *error)
+{
+    ConnectionGuard conn;
+    if (!openRw(conn, error))
+        return false;
+    DomainGuard domain{lookup(conn.conn, domainName, error)};
+    if (!domain.domain)
+        return false;
+
+    virResetLastError();
+    virNetworkPtr network = virNetworkLookupByName(conn.conn, "default");
+    if (!network) {
+        return fail(error, QStringLiteral("默认网络 default 不存在：请先完成环境检查/一键安装"));
+    }
+    if (virNetworkIsActive(network) != 1) {
+        virResetLastError();
+        if (virNetworkCreate(network) < 0) {
+            const QString detail = libvirtdata::lastErrorText();
+            virNetworkFree(network);
+            return fail(error, QStringLiteral("启动默认网络失败：%1").arg(detail));
+        }
+    }
+    virNetworkSetAutostart(network, 1);
+    virNetworkFree(network);
+
+    const QString xml = domainXml(domain.domain, VIR_DOMAIN_XML_INACTIVE);
+    QDomDocument doc;
+    if (!doc.setContent(xml))
+        return fail(error, QStringLiteral("读取虚拟机 XML 失败"));
+
+    const QDomNodeList interfaces = doc.elementsByTagName(QStringLiteral("interface"));
+    for (int i = 0; i < interfaces.size(); ++i) {
+        const QDomElement interface = interfaces.at(i).toElement();
+        const QDomElement source = interface.firstChildElement(QStringLiteral("source"));
+        if (source.attribute(QStringLiteral("network")) == QLatin1String("default"))
+            return true;   // 已接入 NAT
+    }
+
+    QString buildError;
+    const QString deviceXml =
+        vmconfiglogic::nicXml(QStringLiteral("virtio"), QString(), QStringLiteral("default"),
+                              &buildError);
+    if (deviceXml.isEmpty())
+        return fail(error, buildError);
+
+    const bool active = virDomainIsActive(domain.domain) == 1;
+    const unsigned int flags = active
+        ? (VIR_DOMAIN_DEVICE_MODIFY_LIVE | VIR_DOMAIN_DEVICE_MODIFY_CONFIG)
+        : VIR_DOMAIN_DEVICE_MODIFY_CONFIG;
+    virResetLastError();
+    if (virDomainAttachDeviceFlags(domain.domain, deviceXml.toUtf8().constData(), flags) < 0)
+        return fail(error, QStringLiteral("接入 NAT 失败：%1").arg(libvirtdata::lastErrorText()));
+    return true;
+}
+
 CreateResult createDomain(const CreatePlan &plan, const ProgressCallback &progress)
 {
     CreateResult result;

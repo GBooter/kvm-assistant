@@ -77,6 +77,7 @@ public slots:
     void removeDisk(const QString &domainName, const QString &target, bool deleteVolume);
     void ejectMedia(const QString &domainName);
     void probeSnapshot(const QString &domainName);
+    void connectNat(const QString &domainName);
 
 signals:
     void snapshotReady(libvirtdata::Snapshot snapshot);

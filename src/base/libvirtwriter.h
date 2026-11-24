@@ -104,6 +104,11 @@ bool ejectMedia(const QString &domainName, QString *error);
 // 关机态显式探测：创建临时快照后立即删除；失败返回原始错误供 L3 归类。
 bool probeSnapshot(const QString &domainName, QString *error);
 
+// ---- 场景化网络（M3b / T-38）----
+bool ensureDefaultNetwork(QString *error);
+// 确保 default NAT 网络活动；域无 default 网卡时自动添加一块 virtio 网卡。
+bool connectNat(const QString &domainName, QString *error);
+
 // ---- 创建向导编排（C6~C12）----
 struct CreatePlan {
     xmlbuilder::DomainSpec spec;
