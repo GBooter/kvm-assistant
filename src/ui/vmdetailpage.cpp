@@ -2,6 +2,7 @@
 
 #include "base/libvirtservice.h"
 #include "base/domaincopy.h"
+#include "base/errorl10n.h"
 #include "base/vmconfiglogic.h"
 #include "base/vmstate.h"
 
@@ -109,6 +110,7 @@ VmDetailPage::VmDetailPage(const QString &domainName, LibvirtService *service, Q
 
     m_stateLabel = new QLabel(tr("正在读取…"), this);
     m_status = new QLabel(this);
+    m_status->setObjectName(QStringLiteral("statusLabel"));
     m_status->setWordWrap(true);
 
     auto *refresh = new QPushButton(tr("刷新"), this);
@@ -522,6 +524,15 @@ void VmDetailPage::showResult(bool ok, const QString &message)
     m_status->setText(message);
     m_status->setStyleSheet(ok ? QStringLiteral("color: #2e7d32;")
                                : QStringLiteral("color: #d9534f;"));
+    if (ok) {
+        m_status->setToolTip(QString());
+    } else {
+        const errorl10n::Result translated = errorl10n::translate(message);
+        m_status->setText(translated.message);
+        m_status->setToolTip(translated.mapped && translated.detail != translated.message
+                                 ? tr("原文：%1").arg(translated.detail)
+                                 : QString());
+    }
     if (ok && m_pendingApply) {
         m_transaction.markApplied();
         m_pendingApply = false;

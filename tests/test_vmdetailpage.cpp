@@ -195,6 +195,19 @@ int main(int argc, char *argv[])
         check(applyConfig && !applyConfig->isEnabled(), "apply disabled after revert");
     }
 
+    // ---- 错误本地化展示（D7） ----
+    auto *status = page.findChild<QLabel *>(QStringLiteral("statusLabel"));
+    check(status != nullptr, "status label present");
+    page.showResult(false, QStringLiteral("Permission denied"));
+    check(status && status->text().contains(QStringLiteral("权限")),
+          "error localized in status");
+    check(status && status->toolTip().contains(QStringLiteral("原文")),
+          "raw error folded into tooltip");
+
+    page.showResult(false, QStringLiteral("unmapped weird failure"));
+    check(status && status->text() == QStringLiteral("unmapped weird failure"),
+          "unmapped error shown as-is");
+
     std::printf("%s: vmdetailpage %d checks, %d failures\n",
                 failures ? "FAIL" : "PASS", checks, failures);
     return failures ? 1 : 0;

@@ -42,6 +42,8 @@ set(PROJECT_SOURCES
     base/vmconfiglogic.h
     base/isolibrary.cpp
     base/isolibrary.h
+    base/errorl10n.cpp
+    base/errorl10n.h
     base/poolpolicy.cpp
     base/poolpolicy.h
     ui/configtransaction.cpp

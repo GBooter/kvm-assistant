@@ -1,5 +1,6 @@
 #include "isolibrarypage.h"
 
+#include "base/errorl10n.h"
 #include "base/libvirtservice.h"
 #include "ui/vmlistmodel.h"
 
@@ -362,7 +363,16 @@ void IsoLibraryPage::showResult(bool ok, const QString &message)
         m_progress->deleteLater();
         m_progress = nullptr;
     }
-    m_status->setText(message);
+    if (ok) {
+        m_status->setText(message);
+        m_status->setToolTip(QString());
+    } else {
+        const errorl10n::Result translated = errorl10n::translate(message);
+        m_status->setText(translated.message);
+        m_status->setToolTip(translated.mapped && translated.detail != translated.message
+                                 ? tr("原文：%1").arg(translated.detail)
+                                 : QString());
+    }
     m_status->setStyleSheet(ok ? QStringLiteral("color: #2e7d32;")
                                : QStringLiteral("color: #d9534f;"));
     if (ok)

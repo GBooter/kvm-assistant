@@ -412,6 +412,15 @@ target_link_libraries(kvm-assistant-test-isoimport PRIVATE
 add_test(NAME isoimport COMMAND kvm-assistant-test-isoimport)
 set_tests_properties(isoimport PROPERTIES TIMEOUT 180)
 
+add_executable(kvm-assistant-test-errorl10n
+    test_errorl10n.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/errorl10n.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/capabilitytable.cpp
+)
+target_include_directories(kvm-assistant-test-errorl10n PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-errorl10n PRIVATE Qt6::Core)
+add_test(NAME errorl10n COMMAND kvm-assistant-test-errorl10n)
+
 add_executable(kvm-assistant-test-vmdetailpage
     test_vmdetailpage.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/vmdetailpage.cpp
@@ -427,6 +436,7 @@ add_executable(kvm-assistant-test-vmdetailpage
     ${CMAKE_SOURCE_DIR}/src/base/domaincopy.cpp
     ${CMAKE_SOURCE_DIR}/src/base/vmconfiglogic.cpp
     ${CMAKE_SOURCE_DIR}/src/base/isolibrary.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/errorl10n.cpp
     ${CMAKE_SOURCE_DIR}/src/base/vmstate.cpp
 )
 target_include_directories(kvm-assistant-test-vmdetailpage PRIVATE ${CMAKE_SOURCE_DIR}/src)
