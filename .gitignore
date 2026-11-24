@@ -4,6 +4,7 @@
 *.o
 *.so
 *.a
+*.qm
 *.user
 *.user.*
 *.autosave

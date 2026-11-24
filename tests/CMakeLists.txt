@@ -268,6 +268,19 @@ target_include_directories(kvm-assistant-test-poolpolicy PRIVATE ${CMAKE_SOURCE_
 target_link_libraries(kvm-assistant-test-poolpolicy PRIVATE Qt6::Core)
 add_test(NAME poolpolicy COMMAND kvm-assistant-test-poolpolicy)
 
+# ---- M1-⑦a 环境管家展示层 ----
+add_executable(kvm-assistant-test-envmanagerlogic
+    test_envmanagerlogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/envmanagerlogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/envdetector.cpp
+)
+target_include_directories(kvm-assistant-test-envmanagerlogic PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-envmanagerlogic PRIVATE
+    Qt6::Core
+    PkgConfig::LIBVIRT
+)
+add_test(NAME envmanagerlogic COMMAND kvm-assistant-test-envmanagerlogic)
+
 add_executable(kvm-assistant-test-snapshotwrite
     test_snapshotwrite.cpp
     ${CMAKE_SOURCE_DIR}/src/base/libvirtwriter.cpp
@@ -445,8 +458,11 @@ set_tests_properties(nat PROPERTIES TIMEOUT 180)
 add_executable(kvm-assistant-test-ui-matrix
     test_ui_matrix.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/mainwindow.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/envmanagerpage.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/vmdetailpage.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/configtransaction.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/envmanagerlogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/envdetector.cpp
     ${CMAKE_SOURCE_DIR}/src/base/libvirtservice.cpp
     ${CMAKE_SOURCE_DIR}/src/base/libvirtworker.cpp
     ${CMAKE_SOURCE_DIR}/src/base/libvirtreader.cpp
@@ -467,6 +483,7 @@ target_link_libraries(kvm-assistant-test-ui-matrix PRIVATE
     Qt6::Gui
     Qt6::Widgets
     Qt6::Xml
+    Qt6::Concurrent
     Dtk6::Core
     Dtk6::Gui
     Dtk6::Widget
@@ -475,12 +492,12 @@ target_link_libraries(kvm-assistant-test-ui-matrix PRIVATE
 add_test(NAME ui-matrix COMMAND kvm-assistant-test-ui-matrix)
 set_tests_properties(ui-matrix PROPERTIES
     TIMEOUT 30
-    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;M4_SCREENSHOT_DIR=${CMAKE_SOURCE_DIR}/evidence/M4/ui"
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;M4_SCREENSHOT_DIR=${CMAKE_SOURCE_DIR}/evidence/M4/ui;M1_SCREENSHOT_DIR=${CMAKE_SOURCE_DIR}/evidence/M1/ui"
 )
 add_test(NAME ui-matrix-hidpi COMMAND kvm-assistant-test-ui-matrix)
 set_tests_properties(ui-matrix-hidpi PROPERTIES
     TIMEOUT 30
-    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_SCALE_FACTOR=1.75;M4_SCREENSHOT_DIR=${CMAKE_SOURCE_DIR}/evidence/M4/ui"
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_SCALE_FACTOR=1.75;M4_SCREENSHOT_DIR=${CMAKE_SOURCE_DIR}/evidence/M4/ui;M1_SCREENSHOT_DIR=${CMAKE_SOURCE_DIR}/evidence/M1/ui"
 )
 
 add_executable(kvm-assistant-test-vmdetailpage

@@ -2,6 +2,7 @@
 
 #include "base/helperclient.h"
 #include "base/libvirtservice.h"
+#include "ui/envmanagerpage.h"
 #include "ui/isolibrarypage.h"
 #include "ui/storagepage.h"
 #include "ui/vmdetailpage.h"
@@ -87,6 +88,7 @@ int main(int argc, char *argv[])
     auto *vmPage = new VmListPage(&vmModel, &libvirt, &helper);
     auto *storagePage = new StoragePage(&libvirt);
     auto *isoPage = new IsoLibraryPage(&libvirt, &vmModel);
+    auto *envPage = new EnvManagerPage;
 
     QObject::connect(&libvirt, &LibvirtService::snapshotReady,
                      &vmModel, &VmListModel::setSnapshot);
@@ -180,7 +182,7 @@ int main(int argc, char *argv[])
     storageTabs->addTab(storagePage, QObject::tr("存储池"));
     storageTabs->addTab(isoPage, QObject::tr("ISO 库"));
 
-    MainWindow window(vmPage, storageTabs);
+    MainWindow window(envPage, vmPage, storageTabs);
     window.show();
 
     libvirt.start();

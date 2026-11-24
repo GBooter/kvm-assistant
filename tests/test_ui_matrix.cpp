@@ -1,4 +1,5 @@
 #include "base/libvirtservice.h"
+#include "ui/envmanagerpage.h"
 #include "ui/mainwindow.h"
 #include "ui/vmdetailpage.h"
 
@@ -7,8 +8,11 @@
 
 #include <QDateTime>
 #include <QDir>
+#include <QElapsedTimer>
+#include <QFrame>
 #include <QPixmap>
 #include <QStackedWidget>
+#include <QThread>
 
 #include <cstdio>
 
@@ -139,6 +143,28 @@ int main(int argc, char *argv[])
     const QPixmap detail = page.grab();
     check(!detail.isNull() && detail.width() > 0, "detail grab ok");
     saveShot(detail, QStringLiteral("M4_detail_scale%1.png").arg(scale));
+
+    // M1-⑦a 环境管家只读仪表盘：九卡构造 + 异步检测完成后抓图（离屏不看亮暗，只看几何与文案）。
+    EnvManagerPage envPage;
+    envPage.resize(960, 640);
+    envPage.show();
+    app.processEvents();
+    QElapsedTimer detectTimer;
+    detectTimer.start();
+    while (detectTimer.elapsed() < 8000) {
+        app.processEvents();
+        QThread::msleep(50);
+    }
+    check(envPage.findChildren<QFrame *>().size() >= 9, "env page nine cards");
+    const QPixmap envShot = envPage.grab();
+    check(!envShot.isNull() && envShot.width() > 0, "env page grab ok");
+    const QString envDir = qEnvironmentVariable("M1_SCREENSHOT_DIR");
+    if (!envDir.isEmpty()) {
+        QDir().mkpath(envDir);
+        envShot.save(envDir + QStringLiteral("/M1_env_scale%1.png").arg(scale));
+    } else {
+        saveShot(envShot, QStringLiteral("M1_env_scale%1.png").arg(scale));
+    }
 
     std::printf("%s: ui-matrix %d checks, %d failures (scale=%s, dpr=%.2f, "
                 "main=%dx%d, detail=%dx%d)\n",

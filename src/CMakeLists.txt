@@ -46,6 +46,8 @@ set(PROJECT_SOURCES
     base/errorl10n.h
     base/poolpolicy.cpp
     base/poolpolicy.h
+    base/envmanagerlogic.cpp
+    base/envmanagerlogic.h
     ui/configtransaction.cpp
     ui/configtransaction.h
     ui/vmlistmodel.cpp
@@ -58,6 +60,8 @@ set(PROJECT_SOURCES
     ui/storagepage.h
     ui/isolibrarypage.cpp
     ui/isolibrarypage.h
+    ui/envmanagerpage.cpp
+    ui/envmanagerpage.h
     ui/wizard/createwizard.cpp
     ui/wizard/createwizard.h
     ui/mainwindow.cpp
@@ -84,6 +88,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     Qt6::Widgets
     Qt6::DBus
     Qt6::Xml
+    Qt6::Concurrent
     Dtk6::Core
     Dtk6::Gui
     Dtk6::Widget

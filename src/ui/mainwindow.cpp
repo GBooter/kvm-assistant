@@ -21,7 +21,7 @@ static QWidget *createPlaceholderPage(const QString &message)
     return page;
 }
 
-MainWindow::MainWindow(QWidget *vmPage, QWidget *storagePage, QWidget *parent)
+MainWindow::MainWindow(QWidget *envPage, QWidget *vmPage, QWidget *storagePage, QWidget *parent)
     : DMainWindow(parent)
 {
     // 初始尺寸由 DMainWindow 按屏幕给出（show 前的 resize 会被覆盖），这里只约束下限。
@@ -42,7 +42,7 @@ MainWindow::MainWindow(QWidget *vmPage, QWidget *storagePage, QWidget *parent)
     // 三页是随机访问的标签页，用 QStackedWidget；DStackWidget 的 setCurrentIndex
     // 是 protected 且 pop 默认删除 widget，只适合 M2 向导的推进/回退导航。
     auto *pages = new QStackedWidget(this);
-    pages->addWidget(createPlaceholderPage(
+    pages->addWidget(envPage ? envPage : createPlaceholderPage(
         tr("Environment checks will be available in a later release.")));
     pages->addWidget(vmPage ? vmPage : createPlaceholderPage(
         tr("Virtual machine management will be available in a later release.")));
