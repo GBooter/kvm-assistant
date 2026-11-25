@@ -10,6 +10,7 @@
 
 #include <QCoreApplication>
 #include <QProcess>
+#include <QProcessEnvironment>
 #include <QStringList>
 
 #include <pwd.h>
@@ -129,6 +130,18 @@ int main(int argc, char *argv[])
         command = helperguard::purgeConfigArgv();
         target = QStringLiteral("/etc/libvirt");
         break;
+    case helperguard::Operation::AptInstall:
+    case helperguard::Operation::AptRemove: {
+        // apt 兜底：只允许固定 KVM 安装集；参数为空表示整个安装集。
+        QStringList packages;
+        for (int i = 2; i < args.size(); ++i)
+            packages << args.at(i);
+        if (!helperguard::validAptPackages(packages))
+            return reject(opName.toUtf8().constData(), QStringLiteral("package not allowed"), caller);
+        command = helperguard::aptArgv(op == helperguard::Operation::AptInstall, packages);
+        target = packages.isEmpty() ? QStringLiteral("kvm-set") : packages.join(QLatin1Char(','));
+        break;
+    }
     case helperguard::Operation::BridgeCtl:
         // 理论不可达（上面已 isAllowedOperation 拒绝），显式兜底。
         return reject(opName.toUtf8().constData(), QStringLiteral("bridge-ctl is phase 2 only"), caller);
@@ -140,9 +153,17 @@ int main(int argc, char *argv[])
     auditAllow(opName.toUtf8().constData(), target, caller);
 
     // argv 直传，不经 shell：QProcess::start(program, arguments) 内部走 execve。
+    const bool isApt = op == helperguard::Operation::AptInstall
+                       || op == helperguard::Operation::AptRemove;
     QProcess proc;
+    if (isApt) {
+        // apt 非交互（避免 stdebconf 等弹交互），并放宽超时：装包可能持续数分钟。
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        env.insert(QStringLiteral("DEBIAN_FRONTEND"), QStringLiteral("noninteractive"));
+        proc.setProcessEnvironment(env);
+    }
     proc.start(command.at(0), command.mid(1));
-    if (!proc.waitForFinished(60000)) {
+    if (!proc.waitForFinished(isApt ? 900000 : 60000)) {
         proc.kill();
         proc.waitForFinished();
         return 3;

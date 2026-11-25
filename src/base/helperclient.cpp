@@ -103,3 +103,9 @@ bool HelperClient::purgeLibvirtConfig()
 {
     return invoke(QStringLiteral("purge-libvirt-config"), {});
 }
+
+bool HelperClient::aptPackages(bool install, const QStringList &packages)
+{
+    return invoke(install ? QStringLiteral("apt-install") : QStringLiteral("apt-remove"),
+                  packages);
+}

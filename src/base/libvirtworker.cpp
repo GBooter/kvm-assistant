@@ -382,11 +382,13 @@ void LibvirtWorker::executeWrite(const WriteRequest &request)
         if (ok)
             message = QStringLiteral("已接入 NAT（default 网络）");
         break;
-    case WriteRequest::EnsureDefaultNetwork:
-        ok = libvirtwrite::ensureDefaultNetwork(&error);
+    case WriteRequest::EnsureDefaultNetwork: {
+        QString note;
+        ok = libvirtwrite::ensureDefaultNetwork(&error, &note);
         if (ok)
-            message = QStringLiteral("默认网络已就绪");
+            message = note.isEmpty() ? QStringLiteral("默认网络已就绪") : note;
         break;
+    }
     case WriteRequest::EnsureDefaultPool:
         ok = libvirtwrite::ensureDefaultPool(&error);
         if (ok)

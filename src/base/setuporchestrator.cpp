@@ -111,16 +111,34 @@ SetupOrchestrator::SetupOrchestrator(PackageKitService *packageKit, HelperClient
                     onPackageFinished(int(exit), detail);
                 });
         connect(m_packageKit, &PackageKitService::errorOccurred, this,
-                [this](uint, const QString &message) {
+                [this](uint code, const QString &message) {
+                    // code==0 是 D-Bus/事务层失败（服务不可用、CreateTransaction 失败等）；
+                    // 非 0 是事务内 ErrorCode，可能只是单包提示，不能据此改走 apt。
+                    const bool serviceDown = (code == 0);
                     if (m_repairing) {
                         finishRepair(false, message);
                         return;
                     }
                     if (m_uninstalling) {
+                        // 服务不可用发生在 Resolve 阶段（尚未动包）时改走 apt；
+                        // 已在删除事务中则以失败收尾，避免状态不明。
+                        if (serviceDown && m_phase == Phase::Resolve
+                            && tryAptFallback(QStringLiteral("PackageKit 不可用")))
+                            return;
                         finishUninstall(false, message);
                         return;
                     }
-                    if (m_phase == Phase::Resolve || m_phase == Phase::Install) {
+                    if (m_phase == Phase::Resolve) {
+                        m_phase = Phase::Idle;
+                        if (serviceDown
+                            && tryAptFallback(QStringLiteral("PackageKit 不可用")))
+                            return;
+                        m_state.lastError = message;
+                        persist();
+                        emit errorOccurred(message);
+                    } else if (m_phase == Phase::Install) {
+                        // 事务中途失败：先释放 busy，用户可重试或改走修复。
+                        m_phase = Phase::Idle;
                         m_state.lastError = message;
                         persist();
                         emit errorOccurred(message);
@@ -190,6 +208,8 @@ void SetupOrchestrator::beginInstall()
     m_state.packagesDone = false;
     m_state.groupsAdded = false;
     m_libvirtWaitTries = 0;
+    m_aptTried = false;
+    m_configNote.clear();
     setStage(setup::Stage::S1_Installing);
     startDetect(Pending::Install);
 }
@@ -206,6 +226,7 @@ void SetupOrchestrator::beginRepair()
     m_repairPlan.clear();
     m_repairIndex = 0;
     m_repairNotes.clear();
+    m_aptTried = false;
     startDetect(Pending::Repair);
 }
 
@@ -358,13 +379,15 @@ QVector<env::CardResult> SetupOrchestrator::libvirtCardsFromService()
 void SetupOrchestrator::beginResolve()
 {
     if (!m_packageKit) {
-        const QString message = QStringLiteral("PackageKit 不可用，无法安装组件。");
+        if (tryAptFallback(QStringLiteral("PackageKit 不可用")))
+            return;
+        const QString message = QStringLiteral("PackageKit 不可用，且 apt 兜底不可用，无法安装组件。");
         if (m_repairing) {
             finishRepair(false, message);
             return;
         }
         if (m_uninstalling) {
-            finishUninstall(false, QStringLiteral("PackageKit 不可用，无法卸载组件。"));
+            finishUninstall(false, QStringLiteral("PackageKit 不可用，且 apt 兜底不可用，无法卸载组件。"));
             return;
         }
         emit errorOccurred(message);
@@ -387,6 +410,25 @@ void SetupOrchestrator::beginResolve()
         }
         emit errorOccurred(message);
     }
+}
+
+bool SetupOrchestrator::tryAptFallback(const QString &reason)
+{
+    // 只在本轮尚未兜底、且 helper 可用时触发；一键修复的 RepairSystem 不纳入本期兜底。
+    if (m_aptTried || m_repairing || !m_helper)
+        return false;
+    m_aptTried = true;
+    m_aptInstalling = !m_uninstalling;
+    m_phase = Phase::AptPackages;
+    if (!m_uninstalling) {
+        // 卸载进度由 uninstallProgress 驱动，这里只给安装流程补充来源说明。
+        emit progressChanged(-1, QStringLiteral("%1，改用 apt 兜底").arg(reason));
+    }
+    if (!m_helper->aptPackages(m_aptInstalling, {})) {
+        m_phase = Phase::Idle;
+        return false;
+    }
+    return true;
 }
 
 void SetupOrchestrator::onPackage(const QString &packageId, uint info)
@@ -444,6 +486,10 @@ void SetupOrchestrator::onPackageFinished(int exitValue, const QString &detail)
         // 只要解析到包就继续；完全解析不到才视为失败，避免误报「无法解析」。
         if (m_resolvedIds.isEmpty()) {
             m_phase = Phase::Idle;
+            // PackageKit 解析不到任何包：可能是软件源/后端异常，先尝试 apt 兜底，
+            // 仍不行再按原逻辑报错。
+            if (!m_repairing && tryAptFallback(QStringLiteral("PackageKit 无法解析组件包")))
+                return;
             const QString message = detail.isEmpty()
                 ? QStringLiteral("无法解析组件包，请检查软件源后重试。")
                 : detail;
@@ -583,6 +629,63 @@ void SetupOrchestrator::onHelperFinished(int result, const QString &output, cons
         } else {
             finishPrecheck();
         }
+        return;
+    }
+
+    // apt 兜底（PackageKit 不可用）：安装或卸载，终态同样以 dpkg 实况判定。
+    if (m_phase == Phase::AptPackages) {
+        m_phase = Phase::Idle;
+        const bool installing = m_aptInstalling;
+        if (helperResult != HelperClient::Result::Success) {
+            const QString message = helperResult == HelperClient::Result::Cancelled
+                ? QStringLiteral("授权已取消，可重新点击重试。")
+                : (error.isEmpty() ? QStringLiteral("apt 执行失败。") : error);
+            if (m_uninstalling) {
+                finishUninstall(false, message);
+                return;
+            }
+            if (m_repairing) {
+                finishRepair(false, message);
+                return;
+            }
+            m_state.lastError = message;
+            persist();
+            emit errorOccurred(message);
+            return;
+        }
+        const QStringList left = stillInstalledFromSet();
+        QStringList missing;
+        for (const QString &pkg : env::EnvDetector::installSet()) {
+            if (!left.contains(pkg))
+                missing << pkg;
+        }
+        if (installing && !missing.isEmpty()) {
+            const QString message = QStringLiteral("apt 安装后仍缺少组件包：%1")
+                                        .arg(missing.join(QStringLiteral("、")));
+            m_state.lastError = message;
+            persist();
+            emit errorOccurred(message);
+            return;
+        }
+        if (!installing && !left.isEmpty()) {
+            const QString message = QStringLiteral("apt 卸载后仍有组件包安装：%1")
+                                        .arg(left.join(QStringLiteral("、")));
+            finishUninstall(false, message);
+            return;
+        }
+        if (installing) {
+            if (m_repairing) {
+                ++m_repairIndex;
+                startRepairStep();
+                return;
+            }
+            m_state.packagesDone = true;
+            afterPackages(QFileInfo::exists(QLatin1String(REBOOT_MARKER)));
+            return;
+        }
+        m_uninstallNotes << QStringLiteral("PackageKit 不可用，组件已通过 apt 卸载。");
+        ++m_uninstallIndex;
+        startUninstallStep();
         return;
     }
 
@@ -746,6 +849,9 @@ void SetupOrchestrator::onLibvirtOperationFinished(bool ok, const QString &messa
                                     : message);
             return;
         }
+        if (!message.isEmpty() && message != QLatin1String("默认网络已就绪")
+            && message != QLatin1String("默认存储池已就绪"))
+            m_repairNotes << message;   // 例如网段冲突改用备用网段
         ++m_repairIndex;
         startRepairStep();
         return;
@@ -766,6 +872,8 @@ void SetupOrchestrator::onLibvirtOperationFinished(bool ok, const QString &messa
     }
 
     if (m_configStep == 0) {
+        if (!message.isEmpty() && message != QLatin1String("默认网络已就绪"))
+            m_configNote = message;   // 网段冲突说明，成功后随阶段文案展示
         m_configStep = 1;
         m_libvirt->ensureDefaultPool();
         return;
@@ -779,6 +887,10 @@ void SetupOrchestrator::onLibvirtOperationFinished(bool ok, const QString &messa
     if (m_libvirt)
         m_libvirt->refresh();
     emit completed();
+    if (!m_configNote.isEmpty()) {
+        emit setupNotice(m_configNote);
+        m_configNote.clear();
+    }
 }
 
 void SetupOrchestrator::resumeDecide(const QVector<env::CardResult> &cards)
@@ -1039,6 +1151,7 @@ void SetupOrchestrator::beginUninstall(const repair::UninstallOptions &options)
     m_uninstallSteps = repair::uninstallSteps(m_unloadDecision, options);
     m_uninstallIndex = 0;
     m_uninstallNotes.clear();
+    m_aptTried = false;
     m_uninstalling = true;
 
     if (!m_unloadDecision.removePackages) {
@@ -1108,6 +1221,9 @@ void SetupOrchestrator::startUninstallStep()
 
         case repair::UninstallAction::RemovePackages:
             if (!m_packageKit) {
+                // 兜底：helper 侧 apt remove（仅固定安装集），成功后由 AptPackages 分支续跑。
+                if (tryAptFallback(QStringLiteral("PackageKit 不可用")))
+                    return;
                 m_uninstallNotes << QStringLiteral("PackageKit 不可用，未移除组件。");
                 ++m_uninstallIndex;
                 continue;

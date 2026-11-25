@@ -154,6 +154,46 @@ static void testUninstallSupport()
     check(binaryFor(Operation::ListLibvirtClients).isEmpty(), "list op has no external binary");
 }
 
+static void testAptFallback()
+{
+    using namespace helperguard;
+    check(operationName(Operation::AptInstall) == QStringLiteral("apt-install"), "op name apt-install");
+    check(operationName(Operation::AptRemove) == QStringLiteral("apt-remove"), "op name apt-remove");
+    Operation op = Operation::BridgeCtl;
+    check(parseOperation(QStringLiteral("apt-install"), op) && op == Operation::AptInstall,
+          "parse apt-install");
+    check(parseOperation(QStringLiteral("apt-remove"), op) && op == Operation::AptRemove,
+          "parse apt-remove");
+    check(isAllowedOperation(Operation::AptInstall), "allow apt-install");
+    check(isAllowedOperation(Operation::AptRemove), "allow apt-remove");
+    check(binaryFor(Operation::AptInstall) == QStringLiteral("/usr/bin/apt-get"), "apt binary");
+
+    // 白名单必须与 envdetector 的安装集一致（6 个）。
+    const QStringList fixed{QStringLiteral("qemu-system-x86"), QStringLiteral("qemu-utils"),
+                            QStringLiteral("libvirt-daemon-system"), QStringLiteral("libvirt-clients"),
+                            QStringLiteral("ovmf"), QStringLiteral("swtpm")};
+    check(kvmPackageSet() == fixed, "kvm package set matches install set");
+    check(isKvmPackage(QStringLiteral("ovmf")), "ovmf in set");
+    check(!isKvmPackage(QStringLiteral("bash")), "bash not in set");
+    check(validAptPackages({}), "empty list = whole set");
+    check(validAptPackages({QStringLiteral("ovmf")}), "single whitelisted ok");
+    check(!validAptPackages({QStringLiteral("bash")}), "reject non-whitelisted");
+    check(!validAptPackages({QStringLiteral("ovmf"), QStringLiteral("bash")}),
+          "reject mixed list");
+
+    const QStringList install = aptArgv(true, {});
+    check(install.size() == 6 + fixed.size(), "apt install argv length");
+    check(install.at(0) == QStringLiteral("/usr/bin/apt-get") && install.at(1) == QStringLiteral("-y")
+              && install.at(4) == QStringLiteral("install") && install.at(5) == QStringLiteral("--"),
+          "apt install argv prefix");
+    const QStringList remove = aptArgv(false, {QStringLiteral("ovmf")});
+    check(remove.at(4) == QStringLiteral("remove") && remove.last() == QStringLiteral("ovmf")
+              && remove.size() == 7, "apt remove target");
+    // 注入类包名不进入 argv（argv 直传，且双重白名单过滤）。
+    const QStringList injected = aptArgv(true, {QStringLiteral("ovmf;rm -rf /")});
+    check(!injected.contains(QStringLiteral("ovmf;rm -rf /")), "reject injected package");
+}
+
 static void testCountLibvirtClients()
 {
     using namespace helperguard;
@@ -190,6 +230,7 @@ int main(int argc, char *argv[])
     testArgvNoShell();
     testHelperClient();
     testUninstallSupport();
+    testAptFallback();
     testCountLibvirtClients();
     std::printf("%s: helper %d checks, %d failures\n",
                 failures ? "FAIL" : "PASS", checks, failures);

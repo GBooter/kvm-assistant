@@ -455,6 +455,14 @@ target_link_libraries(kvm-assistant-test-nat PRIVATE
 add_test(NAME nat COMMAND kvm-assistant-test-nat)
 set_tests_properties(nat PROPERTIES TIMEOUT 180)
 
+# ---- M1-⑦e 网段选择纯逻辑 ----
+add_executable(kvm-assistant-test-netlogic
+    test_netlogic.cpp
+)
+target_include_directories(kvm-assistant-test-netlogic PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-netlogic PRIVATE Qt6::Core)
+add_test(NAME netlogic COMMAND kvm-assistant-test-netlogic)
+
 add_executable(kvm-assistant-test-ui-matrix
     test_ui_matrix.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/mainwindow.cpp

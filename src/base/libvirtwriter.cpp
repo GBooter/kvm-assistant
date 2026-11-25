@@ -6,6 +6,7 @@
 #include "base/snapshotlogic.h"
 #include "base/vmconfiglogic.h"
 #include "base/xmlbuilder.h"
+#include "base/netlogic.h"
 
 #include <libvirt/libvirt.h>
 #include <libvirt/virterror.h>
@@ -21,11 +22,39 @@
 #include <QTextStream>
 
 #include <cstdlib>
+#include <ifaddrs.h>
+#include <netinet/in.h>
 #include <unistd.h>
 
 namespace libvirtwrite {
 
 namespace {
+
+// 主机上已占用的 IPv4 网段（排除回环与 libvirt 自建的 virbr*）。
+QStringList hostIpv4Cidrs()
+{
+    QStringList cidrs;
+    struct ifaddrs *list = nullptr;
+    if (getifaddrs(&list) != 0)
+        return cidrs;
+    for (struct ifaddrs *it = list; it; it = it->ifa_next) {
+        if (!it->ifa_addr || it->ifa_addr->sa_family != AF_INET)
+            continue;
+        if (!it->ifa_name || !it->ifa_netmask)
+            continue;
+        const QString name = QString::fromUtf8(it->ifa_name);
+        if (name == QLatin1String("lo") || name.startsWith(QLatin1String("virbr")))
+            continue;
+        const quint32 addr = ntohl(reinterpret_cast<struct sockaddr_in *>(it->ifa_addr)->sin_addr.s_addr);
+        const quint32 mask = ntohl(reinterpret_cast<struct sockaddr_in *>(it->ifa_netmask)->sin_addr.s_addr);
+        int prefix = 0;
+        for (quint32 m = mask; m; m <<= 1)
+            ++prefix;
+        cidrs << QStringLiteral("%1/%2").arg(netlogic::uintToIpv4(addr & mask)).arg(prefix);
+    }
+    freeifaddrs(list);
+    return cidrs;
+}
 
 struct ConnectionGuard {
     virConnectPtr conn = nullptr;
@@ -1989,26 +2018,41 @@ bool probeSnapshot(const QString &domainName, QString *error)
     return true;
 }
 
-bool ensureDefaultNetwork(QString *error)
+bool ensureDefaultNetwork(QString *error, QString *note)
 {
     ConnectionGuard conn;
     if (!openRw(conn, error))
         return false;
 
+    const QStringList hostCidrs = hostIpv4Cidrs();
+    const QString standard = QStringLiteral("192.168.122.0/24");
+    bool standardConflict = false;
+    for (const QString &host : hostCidrs) {
+        if (netlogic::cidrOverlaps(standard, host)) {
+            standardConflict = true;
+            break;
+        }
+    }
+
     virResetLastError();
     virNetworkPtr network = virNetworkLookupByName(conn.conn, "default");
     if (!network) {
         // 干净系统可能未预置 default 网络（libvirt-daemon-config-network 未装），按标准 NAT 定义。
-        const QString xml = QStringLiteral(
-            "<network><name>default</name>"
-            "<forward mode='nat'><nat><port start='1024' end='65535'/></nat></forward>"
-            "<bridge name='virbr0' stp='on' delay='0'/>"
-            "<ip address='192.168.122.1' netmask='255.255.255.0'>"
-            "<dhcp><range start='192.168.122.2' end='192.168.122.254'/></dhcp></ip></network>");
+        // 若主机已占用 192.168.122.0/24，则选第一个不冲突的备用网段，避免虚拟机无法联网。
+        const QString cidr = netlogic::pickNatSubnet(hostCidrs);
+        const QString xml = netlogic::natNetworkXml(QStringLiteral("default"), cidr);
         network = virNetworkDefineXML(conn.conn, xml.toUtf8().constData());
         if (!network)
             return fail(error, QStringLiteral("定义默认网络 default 失败：%1")
                                     .arg(libvirtdata::lastErrorText()));
+        if (note && cidr != standard) {
+            *note = QStringLiteral("检测到 %1 与主机网段冲突，default 网络已改用备用网段 %2。")
+                        .arg(standard, cidr);
+        }
+    } else if (note && standardConflict) {
+        // 已存在的网络不擅自改动，只提示冲突与重建方式。
+        *note = QStringLiteral("default 网络使用 192.168.122.0/24，与主机网段冲突："
+                               "虚拟机可能无法联网；可删除并按备用网段重建 default 网络。");
     }
     if (virNetworkIsActive(network) != 1) {
         virResetLastError();

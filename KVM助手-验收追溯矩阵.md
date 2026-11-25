@@ -1,7 +1,7 @@
 # KVM助手 验收追溯矩阵
 
-- 版本：v1.30（v1.0 全量映射；v1.1 按 P0 基线复测更新 §4；v1.2 按用户决策调整 T-38 一期范围；v1.3 记录 M0 验证结果与证据命名口径；v1.4 记录 M1-① EnvDetector 单元层子项通过；v1.5 记录 M1-② PackageKitService 单元层子项通过；v1.6 记录 M1-③ helper 单元层+越权拒绝进程级子项通过；v1.7 记录 M1-④⑤⑥ 状态机/修复计划/F2 消费者检测单元层子项通过；v1.8 按源码与测试实测修正 §0 状态统计；v1.9 记录 M2-A 纯逻辑地基子项通过；v1.10 记录 M2-B 只读 libvirt 连接/枚举与 IP 展示层子项；v1.11 记录 M2-C1~C5 生命周期写操作真实集成子项；v1.12 记录 M2-C6~C12 创建编排/导入/向导构造子项；v1.13 记录 T-08 自定义目录池与 DAC 所有权子项；v1.14 记录 D 批能力回归：T-12/T-21 实测、T-06 安装器进入、T-07 无 Win11 介质；v1.15 记录 M3a-D1/D2 配置中心壳、快照全流程与 F3 门控子项；v1.16 记录 M3a-D3 扩容门控与 discard 在位子项；v1.17 记录 M3a-D4 迁移/克隆与快照元数据重建子项；v1.18 记录 M3a-D5 计算持久化与网卡/引导/自启子项；v1.19 记录 M3a-D6 ISO 库导入/清理与日志展示侧子项；v1.20 记录 M3a-D7 错误本地化与原文折叠子项；v1.21 记录 G4a 内部子门评审为“有条件通过”；v1.22 记录 D8 关闭 3 项 P1，G4a 复评通过；v1.23 记录 M3b NAT 一键接入与 IP 直显子项；v1.24 记录 M4-A 打包/状态兼容/异常 XML/离屏矩阵/i18n 子项；v1.25 记录 G0~G5 阶段门汇总评审；v1.26 记录 V1 测试 VM 内 deb 安装/启动/卸载，T-20 端到端通过，T-04/T-05 仅到包级子项；v1.27 记录 M1-⑦a 环境管家只读九卡落地与真实无 KVM 环境降级验证；v1.28 记录 M1-⑦b 一键安装编排：worker `virConnectClose` 自锁修复，V1 内 S3→S6 端到端（S1 受 PackageKit 不可用阻塞）；v1.29 记录 M1-⑦c 一键修复：计划去重排序与串行执行，V1 内停服务/停网络/删组真实修复通过，RepairSystem 保持降级；v1.30 记录 M1-⑦d 一键卸载：预检/消费者 F2/保留与彻底删除/purge 全链路，V1 内 T-04、T-05 端到端通过，并修复 V1 暴露的 Resolve 空结果误判、i386 候选混入与池目录子目录中止问题）
-- 日期：2026-11-25
+- 版本：v1.31（v1.0 全量映射；v1.1 按 P0 基线复测更新 §4；v1.2 按用户决策调整 T-38 一期范围；v1.3 记录 M0 验证结果与证据命名口径；v1.4 记录 M1-① EnvDetector 单元层子项通过；v1.5 记录 M1-② PackageKitService 单元层子项通过；v1.6 记录 M1-③ helper 单元层+越权拒绝进程级子项通过；v1.7 记录 M1-④⑤⑥ 状态机/修复计划/F2 消费者检测单元层子项通过；v1.8 按源码与测试实测修正 §0 状态统计；v1.9 记录 M2-A 纯逻辑地基子项通过；v1.10 记录 M2-B 只读 libvirt 连接/枚举与 IP 展示层子项；v1.11 记录 M2-C1~C5 生命周期写操作真实集成子项；v1.12 记录 M2-C6~C12 创建编排/导入/向导构造子项；v1.13 记录 T-08 自定义目录池与 DAC 所有权子项；v1.14 记录 D 批能力回归：T-12/T-21 实测、T-06 安装器进入、T-07 无 Win11 介质；v1.15 记录 M3a-D1/D2 配置中心壳、快照全流程与 F3 门控子项；v1.16 记录 M3a-D3 扩容门控与 discard 在位子项；v1.17 记录 M3a-D4 迁移/克隆与快照元数据重建子项；v1.18 记录 M3a-D5 计算持久化与网卡/引导/自启子项；v1.19 记录 M3a-D6 ISO 库导入/清理与日志展示侧子项；v1.20 记录 M3a-D7 错误本地化与原文折叠子项；v1.21 记录 G4a 内部子门评审为“有条件通过”；v1.22 记录 D8 关闭 3 项 P1，G4a 复评通过；v1.23 记录 M3b NAT 一键接入与 IP 直显子项；v1.24 记录 M4-A 打包/状态兼容/异常 XML/离屏矩阵/i18n 子项；v1.25 记录 G0~G5 阶段门汇总评审；v1.26 记录 V1 测试 VM 内 deb 安装/启动/卸载，T-20 端到端通过，T-04/T-05 仅到包级子项；v1.27 记录 M1-⑦a 环境管家只读九卡落地与真实无 KVM 环境降级验证；v1.28 记录 M1-⑦b 一键安装编排：worker `virConnectClose` 自锁修复，V1 内 S3→S6 端到端（S1 受 PackageKit 不可用阻塞）；v1.29 记录 M1-⑦c 一键修复：计划去重排序与串行执行，V1 内停服务/停网络/删组真实修复通过，RepairSystem 保持降级；v1.30 记录 M1-⑦d 一键卸载：预检/消费者 F2/保留与彻底删除/purge 全链路，V1 内 T-04、T-05 端到端通过，并修复 V1 暴露的 Resolve 空结果误判、i386 候选混入与池目录子目录中止问题；**v1.31 记录 M1-⑦e：卸载后 rc 状态按未安装显示红卡，PackageKit 不可用（D-Bus/CreateTransaction 失败）时安装/卸载走 apt 兜底，S5 default 网络冲突提示与备用网段 10.0.122.0/24 创建，V1 端到端复验通过**）
+- 日期：2026-11-26
 - 来源：《KVM助手-详细开发指导方案.md》v4.3 §6（T-01~T-38）、《KVM助手-开发流程.md》v1.1 §3.1（v4.3 仅 D-Bus 签名纠偏，验收项口径未变）
 - 用途：把每条验收项绑定到阶段门、任务、验证层次与证据路径；任务归档时必须填入实际证据路径
 
@@ -11,7 +11,7 @@
 
 **38 条验收项已全量映射到 P0~M4，无孤儿项。** 其中 T-32 按职责拆为 T-32a / T-32b 两个子项（分别归 M1 与 M4），T-36 / T-37 在 M2 主验、M3a 复验配置中心侧，T-38 单列 M3b 作为桥接风险闸门。
 
-**当前状态（2026-11-26 实测核对）**：**4 项端到端「通过」（T-20：测试 VM 内干净安装 → 启动即用 → 卸载无残留；T-03：V1 内停服务/停网络/删组后一键修复恢复；T-04：应用内一键卸载「保留磁盘」全链路；T-05：应用内一键卸载「彻底删除 + 清除配置」全链路）**。其余 35 项有单元/进程/构建级或包级子项证据。**M1-⑦d 在 V1 内打通应用内卸载：预检（消费者/卷快照/超时兜底）→ 停用服务 → 移组 → 卸载组件（PackageKit）→ 可选清 `/etc/libvirt`；并修复三处 V1 暴露的问题（Resolve 空结果误判、i386 候选混入卸载集、池目录子目录导致整体中止）。T-01 仍不记端到端（PackageKit 服务激活与 apt 兜底未决）；RepairSystem 保持降级（T-33）。**
+**当前状态（2026-11-26 实测核对）**：**4 项端到端「通过」（T-20：测试 VM 内干净安装 → 启动即用 → 卸载无残留；T-03：V1 内停服务/停网络/删组后一键修复恢复；T-04：应用内一键卸载「保留磁盘」全链路；T-05：应用内一键卸载「彻底删除 + 清除配置」全链路）**。其余 35 项有单元/进程/构建级或包级子项证据。**M1-⑦d 在 V1 内打通应用内卸载：预检（消费者/卷快照/超时兜底）→ 停用服务 → 移组 → 卸载组件（PackageKit）→ 可选清 `/etc/libvirt`；并修复三处 V1 暴露的问题（Resolve 空结果误判、i386 候选混入卸载集、池目录子目录导致整体中止）。M1-⑦e 进一步修复卸载后 rc 状态文案（按「缺少组件」红卡而非半配置），并在 PackageKit 不可用（D-Bus/CreateTransaction 失败）时提供 apt 兜底，S5 default 网络冲突给出提示/备用网段创建；T-01 的「PackageKit 不可用」阻塞子项已关闭，但 T-01 仍不记端到端（V1 无嵌套虚拟化、九卡无法全绿，需干净环境整机验收）；RepairSystem 保持降级（T-33）。**
 
 | 门 | 未开始 | 有子项证据 | 端到端通过 | 合计 |
 |---|---|---|---|---|
@@ -22,7 +22,7 @@
 | M4 | 0 | 4（T-17、T-18、T-19、T-32b） | 1（T-20） | 5 |
 | 合计 | 0 | 35 | 4 | 39 |
 
-> 统计口径：`未开始` = 该行无任何已归档证据；`有子项证据` = 仅子项（单元/进程/构建级）通过，原项端到端仍未开始，不得记为「通过」。当前 ctest 35/35、断言 1035。
+> 统计口径：`未开始` = 该行无任何已归档证据；`有子项证据` = 仅子项（单元/进程/构建级）通过，原项端到端仍未开始，不得记为「通过」。当前 ctest 36/36、断言 1114（另含 createwizard 冒烟）。
 
 > G4a 内部子门（2026-11-24）：初评有条件通过；**D8 已关闭 3 项 P1**（显示标签可编辑、详情页磁盘增删与光驱换盘、L1 探测入口），复评**通过**，可进入 M3b。guest 级端到端仍留 M4，详见 `evidence/M3a/G4a_门评审记录.md`、`evidence/M3a/M3a-D8_验证记录.md`。
 
@@ -55,10 +55,10 @@ evidence/
 
 | ID | 验收项 | 门 | 关联任务 | 层次 | 证据路径（待填） | 状态 |
 |---|---|---|---|---|---|---|
-| T-01 | 干净环境一键安装，≤2 次授权，九卡全绿 | M1 | M1-①_envdetector、M1-④_orchestrator | 集成 | `evidence/M1/T-01_*`；单元层子项 `evidence/M1/M1-①_envdetector_unit.log`；九卡 UI `evidence/M1/M1-⑦a_验证记录.md`；**编排子项 `evidence/M1/M1-⑦b_验证记录.md`** | 单元层通过（36 check/0 fail，含 F1 两态真实对照）；九卡仪表盘子项通过（宿主全绿；V1 无 KVM 环境如实 1 黄 8 红且 F1 不误判为加组）；**编排子项 V1 通过：helper 加组（`groupsAdded=true`，`id` 见 libvirt/kvm）→ 重登门 → S5 默认网络/池由应用补齐 → S6；关键阻塞 worker `virConnectClose` 自锁已修复**；端到端一键安装仍不通过（S1 PackageKit 服务不可激活，见 §4） |
+| T-01 | 干净环境一键安装，≤2 次授权，九卡全绿 | M1 | M1-①_envdetector、M1-④_orchestrator | 集成 | `evidence/M1/T-01_*`；单元层子项 `evidence/M1/M1-①_envdetector_unit.log`；九卡 UI `evidence/M1/M1-⑦a_验证记录.md`；**编排子项 `evidence/M1/M1-⑦b_验证记录.md`**；**apt 兜底子项 `evidence/M1/M1-⑦e_验证记录.md` §2.1** | 单元层通过（36 check/0 fail，含 F1 两态真实对照）；九卡仪表盘子项通过（宿主全绿；V1 无 KVM 环境如实 1 黄 8 红且 F1 不误判为加组）；**编排子项 V1 通过：helper 加组（`groupsAdded=true`，`id` 见 libvirt/kvm）→ 重登门 → S5 默认网络/池由应用补齐 → S6；关键阻塞 worker `virConnectClose` 自锁已修复**；**PackageKit 不可用时 apt 兜底子项 V1 通过（遮罩 packagekit 后 S1 经 helper apt 完成，重登后续跑 S5→S6）**；端到端一键安装仍不通过（V1 无嵌套虚拟化，九卡无法全绿，需干净环境整机验收） |
 | T-02 | 中途重启 / 注销断点续装幂等 | M1 | M1-④_orchestrator | 集成 | `evidence/M1/T-02_*`；子项已验 `evidence/M1/M1-④⑤⑥_orchestrator_unit.log`、`evidence/M4/watchdog-and-statefile.log`、`evidence/M1/M1-⑦b_验证记录.md` | 状态机转移+状态文件 schema 兼容/原子读写子项通过（orchestrator 69 check，含 QSaveFile 磁盘往返与截断丢弃）；**V1 内状态回退 S5 后多次续跑幂等（失败→修正环境→S6，不重复已完成阶段）**；整机重启/注销的完整往返未做 |
 | T-03 | 一键修复（停服务/停网络/删组） | M1 | M1-⑤_repair | 集成 | `evidence/M1/T-03_*`；**端到端 `evidence/M1/M1-⑦c_验证记录.md`**；子项 `evidence/M1/M1-④⑤⑥_orchestrator_unit.log`、`evidence/M4/watchdog-and-statefile.log` | **V1 端到端通过**：注入停 libvirtd(+socket)/销毁 default 网络/移除 libvirt+kvm 组后，一键修复恢复（服务 active、socket 重建、net/pool 活动+自启、组写入 `/etc/group`），需手动项如实列出；单元层 17 check（计划去重/依赖排序/手动项置后）通过；V1 网段冲突下如实报错不挂起 |
-| T-04 | 卸载-保留磁盘 | M1 | M1-⑥_uninstall | 集成 | `evidence/M1/M1-⑦d_验证记录.md` §2；`evidence/M1/ui/M1_d_round1_success.png`、`M1_d_precheck_keep.png` | **端到端通过（V1 2026-11-26）**：应用内一键卸载（默认保留磁盘）→ 停用 libvirtd、移除 libvirt/kvm 组、卸载 6 个组件包（`dpkg` 0 个 `ii`）、状态回 S0；default 池内卷、池目录、`/etc/libvirt` 与 `~/m1-keep.txt` 全部保留 |
+| T-04 | 卸载-保留磁盘 | M1 | M1-⑥_uninstall | 集成 | `evidence/M1/M1-⑦d_验证记录.md` §2；`evidence/M1/ui/M1_d_round1_success.png`、`M1_d_precheck_keep.png`；**⑦e 复验 `evidence/M1/M1-⑦e_验证记录.md` §1/§2.2、`ui/M1_e_08_apt_uninstall_note.png`** | **端到端通过（V1 2026-11-26）**：应用内一键卸载（默认保留磁盘）→ 停用 libvirtd、移除 libvirt/kvm 组、卸载 6 个组件包（`dpkg` 0 个 `ii`）、状态回 S0；default 池内卷、池目录、`/etc/libvirt` 与 `~/m1-keep.txt` 全部保留；**⑦e 以 apt 兜底再次复验：卸载后 rc 状态显示「缺少 KVM 组件包」红卡而非半配置，磁盘仍保留** |
 | T-05 | 卸载-彻底删除，池目录与无关文件不受影响 | M1 | M1-⑥_uninstall | 故障 | `evidence/M1/M1-⑦d_验证记录.md` §3；`evidence/M1/ui/M1_d_confirm_purge.png`、`M1_d_round2_success.png`、`M1_d_verify_after.png` | **端到端通过（V1 2026-11-26）**：勾选「彻底删除 + 清除 /etc/libvirt」并二次确认 → 删除 default 池内 2 个文件卷、池定义移除、`/etc/libvirt` 不存在；池目录仍在，`m1sub/keep.txt`、池外 `~/m1-keep.txt` 与状态 S0 均符合预期（目录型条目跳过、不递归删池目录） |
 | T-06 | 向导创建 deepin 25（BIOS+virtio），含中文/空格 ISO 路径 | M2 | M2-①_libvirt、M2-④_wizard | 系统 | `evidence/M2/T-06_*`；子项已验 `evidence/M2/M2-A_pure-logic.log`、`evidence/M2/M2-C_wizard-import.log`、`evidence/M2/M2-D_capability-regression.log` | 环境/镜像层通过（deepin 25.3 真 ISO 经中文/空格路径进入图形安装器，截图证据）；应用向导创建未复跑 |
 | T-07 | 向导创建 Win11（UEFI+TPM+SATA/e1000e），显卡定稿 | M2 | M2-④_wizard、M2-⑦_capability | 系统 | `evidence/M2/T-07_*`；子项已验 `evidence/M2/M2-A_pure-logic.log`、`evidence/M2/M2-C_wizard-import.log` | 无 Win11 ISO（仅 Win7/XP 与 tiny11builder 工具 zip），端到端阻塞；UEFI/TPM/第二光驱仅 XML 生成子项 |

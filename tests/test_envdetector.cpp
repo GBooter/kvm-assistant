@@ -64,6 +64,11 @@ static void testPackages()
     check(missing.state == State::Red && missing.guidance == Guidance::InstallPackages, "packages missing red");
     check(missing.detail.contains(QStringLiteral("ovmf")), "packages missing detail names ovmf");
     m = allInstalled();
+    m.insert(QStringLiteral("swtpm"), QStringLiteral("deinstall ok config-files"));
+    const auto removed = EnvDetector::packages(m);
+    check(removed.state == State::Red && removed.guidance == Guidance::InstallPackages,
+          "packages rc (config-files) treated as not installed");
+    m = allInstalled();
     m.insert(QStringLiteral("swtpm"), QStringLiteral("install ok half-configured"));
     const auto broken = EnvDetector::packages(m);
     check(broken.state == State::Yellow && broken.guidance == Guidance::RepairPackages, "packages half-configured yellow+repair");

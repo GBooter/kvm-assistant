@@ -1,0 +1,5 @@
+  <ip address='10.0.122.1' netmask='255.255.255.0'>
+      <range start='10.0.122.2' end='10.0.122.254'/>
+2: enp4s0    inet 192.168.122.195/24 brd 192.168.122.255 scope global dynamic noprefixroute enp4s0\       valid_lft 2402sec preferred_lft 2402sec
+4: virbr0    inet 10.0.122.1/24 brd 10.0.122.255 scope global virbr0\       valid_lft forever preferred_lft forever
+exit=0

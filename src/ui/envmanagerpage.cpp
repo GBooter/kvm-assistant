@@ -345,6 +345,11 @@ void EnvManagerPage::setOrchestrator(SetupOrchestrator *orchestrator)
         updateStageText(tr("环境已就绪"));
         refresh();
     });
+    connect(orchestrator, &SetupOrchestrator::setupNotice, this,
+            [this](const QString &text) {
+                if (!text.isEmpty())
+                    updateStageText(tr("环境已就绪。%1").arg(text));
+            });
 
     connect(orchestrator, &SetupOrchestrator::repairStarted, this, [this](int total) {
         m_stage->setVisible(true);

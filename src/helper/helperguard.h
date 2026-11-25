@@ -16,7 +16,7 @@
 namespace helperguard {
 
 enum class Operation { AddGroups, RemoveGroups, ServiceCtl, ReadVmLog, BridgeCtl,
-                       ListLibvirtClients, PurgeConfig };
+                       ListLibvirtClients, PurgeConfig, AptInstall, AptRemove };
 enum class ServiceAction { Start, Stop, Enable, Disable };
 
 QString operationName(Operation op);
@@ -48,6 +48,15 @@ QStringList serviceCtlArgv(ServiceAction action);
 QStringList readVmLogArgv(const QString &domain);
 // purge：固定删除 /etc/libvirt（无外部参数），用于卸载时清除 libvirt 配置。
 QStringList purgeConfigArgv();
+
+// ---- apt 兜底（PackageKit 不可用时）----
+// 安全约束：只允许操作固定的 KVM 组件安装集，helper 不能变成任意包安装器。
+QStringList kvmPackageSet();
+bool isKvmPackage(const QString &name);
+// 校验调用方传入的包名列表：为空表示整个安装集；任一不在白名单则整体拒绝。
+bool validAptPackages(const QStringList &packages);
+// install=true → apt-get install；false → apt-get remove（保留配置文件，与 PackageKit 行为一致）。
+QStringList aptArgv(bool install, const QStringList &packages);
 
 } // namespace helperguard
 

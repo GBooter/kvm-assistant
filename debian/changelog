@@ -1,3 +1,21 @@
+kvm-assistant (0.5.0-15) unstable; urgency=medium
+
+  * PackageKit 守护进程不可用（D-Bus/CreateTransaction 失败）时也进入 apt 兜底，
+    不再报「无法启动安装事务」并卡在忙碌状态；事务内单包 ErrorCode 仍按原逻辑提示。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Thu, 26 Nov 2026 06:30:00 +0800
+
+kvm-assistant (0.5.0-14) unstable; urgency=medium
+
+  * 卸载后组件包停留在 deinstall ok config-files（rc）时按「未安装」处理：环境管家显示
+    「缺少组件、可一键安装」，不再误报「半配置状态：需修复包系统」。
+  * PackageKit 不可用时新增 apt 兜底（helper 白名单，仅限固定 KVM 安装集）：一键安装/
+    卸载仍可完成，终态以 dpkg 实况校验，并在结果中注明使用了 apt。
+  * default 网络定义时检测主机网段冲突：192.168.122.0/24 被占用则改用备用网段
+    （10.0.122.0/24 → 10.0.123.0/24 → 172.16.122.0/24），已完成时给出冲突说明文案。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Thu, 26 Nov 2026 09:30:00 +0800
+
 kvm-assistant (0.5.0-13) unstable; urgency=medium
 
   * 彻底删除只删文件卷：default 池目录内的子目录（非本应用创建的卷）跳过、不递归删除，

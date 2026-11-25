@@ -51,6 +51,8 @@ signals:
     void rebootRequired();
     void reloginRequired();
     void completed();
+    // 安装/修复成功后的附加说明（如 default 网络因冲突改用备用网段），可选。
+    void setupNotice(const QString &text);
     void stateChanged();
 
     // ---- 一键修复 ----
@@ -66,7 +68,7 @@ signals:
 
 private:
     enum class Phase { Idle, Resolve, Install, Groups, ServiceStart, Configuring,
-                       UninstallHelper, UninstallPackages };
+                       UninstallHelper, UninstallPackages, AptPackages };
     enum class Pending { None, Install, Resume, Repair };
     enum class PrecheckStep { None, Packages, Clients, Pools };
 
@@ -98,6 +100,8 @@ private:
     void finishPrecheck();
     void startUninstallStep();
     void finishUninstall(bool ok, const QString &message);
+    // PackageKit 不可用时改走 helper apt；每轮只尝试一次。
+    bool tryAptFallback(const QString &reason);
     QString uninstallSummary() const;
     // libvirt 三项只能取自服务线程缓存；主线程直接 virConnectOpen 会与 worker 的
     // libvirt 全局锁互锁（实测主线程卡在 futex_wait，窗口不绘制）。
@@ -116,6 +120,7 @@ private:
     Pending m_pending = Pending::None;
     QStringList m_resolvedIds;
     int m_configStep = 0;   // 0=待补网络 1=待补池
+    QString m_configNote;   // 网络/池配置成功后的附加说明（网段冲突等）
     int m_libvirtWaitTries = 0;  // S5 等待服务连接的重试次数（500ms/次，最多 40 次）
 
     // 修复模式：与安装共用 Phase，但完成回调按 m_repairing 分流。
@@ -135,6 +140,8 @@ private:
     QVector<repair::UninstallAction> m_uninstallSteps;
     int m_uninstallIndex = 0;
     QStringList m_uninstallNotes;
+    bool m_aptTried = false;        // 本轮是否已尝试 apt 兜底
+    bool m_aptInstalling = false;   // 兜底方向：true=安装 false=卸载
 
     QFutureWatcher<QVector<env::CardResult>> *m_detect = nullptr;
 };

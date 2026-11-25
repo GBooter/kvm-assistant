@@ -1,0 +1,11 @@
+libvirt-clients config-files
+libvirt-daemon-system config-files
+ovmf not-installed
+qemu-system-x86 config-files
+qemu-utils not-installed
+swtpm not-installed
+----
+ii  kvm-assistant  0.5.0-15     amd64        KVM virtual machine assistant for deepin
+Removed "/etc/systemd/system/packagekit.service".
+static
+exit=0

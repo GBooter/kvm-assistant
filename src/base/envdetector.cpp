@@ -72,11 +72,18 @@ CardResult EnvDetector::devKvm(bool exists, bool readable, bool writable)
 
 CardResult EnvDetector::packages(const QMap<QString, QString> &dpkgStatus)
 {
+    // 卸载（apt remove）后包会停留在 deinstall ok config-files（rc）：只剩配置文件，
+    // 实际已不可用，应视为「未安装」，而不是提示「半配置状态：需修复」。
+    const auto isRemoved = [](const QString &status) {
+        return status == QLatin1String("deinstall ok config-files")
+               || status == QLatin1String("deinstall ok not-installed")
+               || status == QLatin1String("unknown ok not-installed");
+    };
     QStringList missing;
     QStringList broken;
     for (const QString &pkg : installSet()) {
         const QString status = dpkgStatus.value(pkg);
-        if (status.isEmpty())
+        if (status.isEmpty() || isRemoved(status))
             missing << pkg;
         else if (status != QStringLiteral("install ok installed"))
             broken << pkg + QLatin1Char('(') + status + QLatin1Char(')');

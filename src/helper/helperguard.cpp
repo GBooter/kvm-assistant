@@ -32,6 +32,8 @@ QString operationName(Operation op)
     case Operation::BridgeCtl:    return QStringLiteral("bridge-ctl");
     case Operation::ListLibvirtClients: return QStringLiteral("list-libvirt-clients");
     case Operation::PurgeConfig:  return QStringLiteral("purge-libvirt-config");
+    case Operation::AptInstall:   return QStringLiteral("apt-install");
+    case Operation::AptRemove:    return QStringLiteral("apt-remove");
     }
     return QString();
 }
@@ -41,7 +43,8 @@ bool parseOperation(const QString &name, Operation &out)
     const Operation all[] = {Operation::AddGroups, Operation::RemoveGroups,
                              Operation::ServiceCtl, Operation::ReadVmLog,
                              Operation::BridgeCtl, Operation::ListLibvirtClients,
-                             Operation::PurgeConfig};
+                             Operation::PurgeConfig, Operation::AptInstall,
+                             Operation::AptRemove};
     for (Operation op : all) {
         if (operationName(op) == name) {
             out = op;
@@ -60,6 +63,8 @@ bool isAllowedOperation(Operation op)
     case Operation::ReadVmLog:
     case Operation::ListLibvirtClients:
     case Operation::PurgeConfig:
+    case Operation::AptInstall:
+    case Operation::AptRemove:
         return true;
     // v4.2 桥接灰置：一期不实现，任何 bridge-ctl 调用一律拒绝。
     case Operation::BridgeCtl:
@@ -193,6 +198,8 @@ QString binaryFor(Operation op)
     case Operation::ReadVmLog:    return QStringLiteral("/usr/bin/cat");
     case Operation::PurgeConfig:  return QStringLiteral("/usr/bin/rm");
     case Operation::ListLibvirtClients: return QString();   // 内置只读扫描，不执行外部程序
+    case Operation::AptInstall:
+    case Operation::AptRemove:    return QStringLiteral("/usr/bin/apt-get");
     case Operation::BridgeCtl:    return QString();   // 一期不提供二进制
     }
     return QString();
@@ -228,6 +235,44 @@ QStringList purgeConfigArgv()
     // rm -rf -- /etc/libvirt —— 路径固定，无任何外部参数。
     return {binaryFor(Operation::PurgeConfig), QStringLiteral("-rf"), QStringLiteral("--"),
             QStringLiteral("/etc/libvirt")};
+}
+
+QStringList kvmPackageSet()
+{
+    // 与 src/base/envdetector.cpp 的 installSet() 必须一致（tests/test_helper 有断言）。
+    return {QStringLiteral("qemu-system-x86"), QStringLiteral("qemu-utils"),
+            QStringLiteral("libvirt-daemon-system"), QStringLiteral("libvirt-clients"),
+            QStringLiteral("ovmf"), QStringLiteral("swtpm")};
+}
+
+bool isKvmPackage(const QString &name)
+{
+    return kvmPackageSet().contains(name);
+}
+
+bool validAptPackages(const QStringList &packages)
+{
+    for (const QString &pkg : packages) {
+        if (!isKvmPackage(pkg))
+            return false;
+    }
+    return true;
+}
+
+QStringList aptArgv(bool install, const QStringList &packages)
+{
+    // apt-get -y -o DPkg::Lock::Timeout=120 install|remove -- <安装集>
+    QStringList argv{binaryFor(install ? Operation::AptInstall : Operation::AptRemove),
+                     QStringLiteral("-y"), QStringLiteral("-o"),
+                     QStringLiteral("DPkg::Lock::Timeout=120"),
+                     install ? QStringLiteral("install") : QStringLiteral("remove"),
+                     QStringLiteral("--")};
+    const QStringList targets = packages.isEmpty() ? kvmPackageSet() : packages;
+    for (const QString &pkg : targets) {
+        if (isKvmPackage(pkg))   // 双重防御：非白名单包名一律不进入 argv
+            argv << pkg;
+    }
+    return argv;
 }
 
 } // namespace helperguard
