@@ -219,17 +219,56 @@ static void testUnloadConsumers()
     ConsumerCheck none;
     const UnloadDecision d0 = decideUnload(none);
     check(d0.disableService && d0.removeGroups, "no consumer -> disable service + remove groups");
+    check(d0.removePackages, "no consumer -> remove packages");
 
     ConsumerCheck vm;
     vm.virtManagerInstalled = true;
     const UnloadDecision d1 = decideUnload(vm);
     check(!d1.disableService && !d1.removeGroups, "virt-manager installed -> keep service + groups (F2)");
+    check(!d1.removePackages, "virt-manager installed -> keep packages (F2)");
     check(d1.explain.contains(QStringLiteral("virt-manager")), "F2 explain mentions virt-manager");
 
     ConsumerCheck conn;
     conn.activeNonSelfConnections = 1;
     const UnloadDecision d2 = decideUnload(conn);
     check(!d2.disableService && !d2.removeGroups, "active connection -> keep service + groups (F2)");
+}
+
+static void testUninstallSteps()
+{
+    using namespace repair;
+    UnloadDecision full;
+    full.removePackages = true;
+    full.disableService = true;
+    full.removeGroups = true;
+    UninstallOptions keep;
+    const QVector<UninstallAction> plain = uninstallSteps(full, keep);
+    check(plain.first() == UninstallAction::StopService, "stop service first (no data delete)");
+    check(plain.last() == UninstallAction::RemovePackages, "remove packages last");
+    check(plain.contains(UninstallAction::DisableService), "disable service included");
+    check(plain.contains(UninstallAction::RemoveGroupLibvirt)
+              && plain.contains(UninstallAction::RemoveGroupKvm), "both groups removed");
+    check(!plain.contains(UninstallAction::DeleteVolumes), "keep data -> no volume delete");
+    check(!plain.contains(UninstallAction::PurgeConfig), "purge off by default");
+
+    UninstallOptions wipe;
+    wipe.deleteData = true;
+    wipe.purgeConfig = true;
+    const QVector<UninstallAction> withData = uninstallSteps(full, wipe);
+    check(withData.first() == UninstallAction::DeleteVolumes, "delete volumes first");
+    check(withData.last() == UninstallAction::PurgeConfig, "purge config last");
+
+    UnloadDecision keepAll;   // 有消费者：不删包/不停服务/不移组
+    UninstallOptions opts;
+    opts.deleteData = true;
+    opts.purgeConfig = true;
+    check(uninstallSteps(keepAll, opts).isEmpty(), "consumer present -> no destructive steps");
+
+    for (UninstallAction action : {UninstallAction::DeleteVolumes, UninstallAction::StopService,
+                                   UninstallAction::DisableService, UninstallAction::RemoveGroupLibvirt,
+                                   UninstallAction::RemoveGroupKvm, UninstallAction::RemovePackages,
+                                   UninstallAction::PurgeConfig})
+        check(!uninstallActionTitle(action).isEmpty(), "uninstall actionTitle non-empty");
 }
 
 static void testStagePresentation()
@@ -269,6 +308,7 @@ int main(int argc, char *argv[])
     testStateFileIO();
     testRepairPlan();
     testUnloadConsumers();
+    testUninstallSteps();
     testStagePresentation();
     std::printf("%s: orchestrator %d checks, %d failures\n",
                 failures ? "FAIL" : "PASS", checks, failures);

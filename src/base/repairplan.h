@@ -5,6 +5,7 @@
 // 纯逻辑：红卡→修复动作映射、卸载时是否可禁用服务/移除组，全部可单测。
 // 不执行装包/改组/停服务；副作用由 Orchestrator 依本模块给出的计划调用服务层完成。
 
+#include <QMetaType>
 #include <QString>
 #include <QStringList>
 
@@ -54,14 +55,49 @@ struct ConsumerCheck {
 };
 
 struct UnloadDecision {
+    bool removePackages = false;   // 是否可移除 KVM 安装集（有消费者时保留）
     bool disableService = false;   // 是否可 disable libvirtd
     bool removeGroups = false;     // 是否可移除 libvirt/kvm 组成员
     QString explain;
 };
 
-// 纯函数（F2）：仅当无其他消费者时才禁用服务并移除组；有消费者则保留并说明。
+// 纯函数（F2）：仅当无其他消费者时才移除组件/禁用服务/移除组；有消费者则保留并说明。
 UnloadDecision decideUnload(const ConsumerCheck &check);
 
+// ---- ⑦d 一键卸载 ----
+struct UninstallOptions {
+    bool purgeConfig = false;   // 删除 /etc/libvirt（helper 固定路径）
+    bool deleteData = false;    // 彻底删除：仅 default 池内卷，不删池目录
+};
+
+// 预检结果（供确认页展示；运行中域不自动关机）
+struct UninstallPrecheck {
+    bool libvirtAvailable = true;
+    QStringList runningDomains;
+    int volumeCount = 0;          // default 池内卷数
+    qint64 volumeGiB = 0;         // default 池内卷总容量
+    QString defaultPoolPath;
+    ConsumerCheck consumers;
+    UnloadDecision decision;
+};
+
+enum class UninstallAction {
+    DeleteVolumes,      // 仅 default 池内卷
+    StopService,        // systemctl stop libvirtd
+    DisableService,     // systemctl disable libvirtd
+    RemoveGroupLibvirt, // gpasswd -d <user> libvirt
+    RemoveGroupKvm,     // gpasswd -d <user> kvm
+    RemovePackages,     // PackageKit RemovePackages(安装集)
+    PurgeConfig,        // rm -rf /etc/libvirt
+};
+
+QString uninstallActionTitle(UninstallAction action);
+// 纯函数：按 F2 决策与选项给出执行序列（删卷最先，尽量在 libvirt 仍可用时完成）。
+QVector<UninstallAction> uninstallSteps(const UnloadDecision &decision,
+                                        const UninstallOptions &options);
+
 } // namespace repair
+
+Q_DECLARE_METATYPE(repair::UninstallPrecheck)
 
 #endif // REPAIRPLAN_H

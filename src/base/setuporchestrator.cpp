@@ -7,9 +7,11 @@
 
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QDebug>
 #include <QDir>
 #include <QFileInfo>
 #include <QFutureWatcher>
+#include <QProcess>
 #include <QTimer>
 #include <QtConcurrentRun>
 
@@ -28,6 +30,52 @@ QString currentUserName()
     if (const passwd *pw = getpwuid(getuid()))
         return QString::fromLocal8Bit(pw->pw_name);
     return QString();
+}
+
+// F2 降级：dpkg 检测常见 libvirt 客户端，避免卸载把它们一并废掉。
+// 在后台线程执行，dpkg-query 缺失或超时按「未安装」处理。
+bool consumerClientInstalled()
+{
+    const QStringList clients{QStringLiteral("virt-manager"), QStringLiteral("virt-viewer"),
+                              QStringLiteral("gnome-boxes")};
+    for (const QString &pkg : clients) {
+        QProcess proc;
+        proc.start(QStringLiteral("/usr/bin/dpkg-query"),
+                   {QStringLiteral("-W"), QStringLiteral("-f=${db:Status-Status}"), pkg});
+        if (!proc.waitForFinished(3000)) {
+            proc.kill();
+            proc.waitForFinished();
+            continue;
+        }
+        if (proc.exitCode() == 0
+            && QString::fromUtf8(proc.readAllStandardOutput()).trimmed()
+                   == QLatin1String("installed"))
+            return true;
+    }
+    return false;
+}
+
+// dpkg 实况校验：返回安装集里仍处于 installed 状态的包名。
+// V1 实测：deepin 25 的 aptcc 后端事务日志为 success，但客户端可能收到 failed；
+// 反向也可能出现部分失败，因此终态以 dpkg 实况为准，而不是只看事务退出码。
+QStringList stillInstalledFromSet()
+{
+    QStringList left;
+    for (const QString &pkg : env::EnvDetector::installSet()) {
+        QProcess proc;
+        proc.start(QStringLiteral("/usr/bin/dpkg-query"),
+                   {QStringLiteral("-W"), QStringLiteral("-f=${db:Status-Status}"), pkg});
+        if (!proc.waitForFinished(3000)) {
+            proc.kill();
+            proc.waitForFinished();
+            left << pkg;   // 查询失败按「仍在」处理，避免误判成功
+            continue;
+        }
+        if (QString::fromUtf8(proc.readAllStandardOutput()).trimmed()
+                == QLatin1String("installed"))
+            left << pkg;
+    }
+    return left;
 }
 
 } // namespace
@@ -52,7 +100,7 @@ SetupOrchestrator::SetupOrchestrator(PackageKitService *packageKit, HelperClient
 
     if (m_packageKit) {
         connect(m_packageKit, &PackageKitService::package, this,
-                [this](const QString &id) { onPackage(id); });
+                [this](const QString &id, uint info) { onPackage(id, info); });
         connect(m_packageKit, &PackageKitService::progressChanged, this,
                 [this](const PackageKitService::Progress &p) {
                     if (m_phase == Phase::Install)
@@ -66,6 +114,10 @@ SetupOrchestrator::SetupOrchestrator(PackageKitService *packageKit, HelperClient
                 [this](uint, const QString &message) {
                     if (m_repairing) {
                         finishRepair(false, message);
+                        return;
+                    }
+                    if (m_uninstalling) {
+                        finishUninstall(false, message);
                         return;
                     }
                     if (m_phase == Phase::Resolve || m_phase == Phase::Install) {
@@ -90,13 +142,44 @@ SetupOrchestrator::SetupOrchestrator(PackageKitService *packageKit, HelperClient
 
     connect(m_detect, &QFutureWatcher<QVector<env::CardResult>>::finished,
             this, &SetupOrchestrator::onDetectFinished);
+
+    m_consumerWatch = new QFutureWatcher<bool>(this);
+    connect(m_consumerWatch, &QFutureWatcher<bool>::finished,
+            this, &SetupOrchestrator::continuePrecheck);
+
+    if (m_libvirt) {
+        connect(m_libvirt, &LibvirtService::poolsReady, this,
+                [this](const QVector<libvirtdata::PoolDetail> &pools) {
+                    if (m_precheckStep != PrecheckStep::Pools)
+                        return;
+                    for (const libvirtdata::PoolDetail &pool : pools) {
+                        if (pool.name != QLatin1String("default"))
+                            continue;
+                        m_precheck.defaultPoolPath = pool.path;
+                        // 目录型条目（池目录内的子目录）不参与删除，也不计入可删卷数：
+                        // 彻底删除只删文件卷，绝不递归删池目录（V1 实测 m1sub/ 会顶住删除）。
+                        qint64 total = 0;
+                        int count = 0;
+                        for (const libvirtdata::PoolVolumeInfo &volume : pool.volumes) {
+                            if (QFileInfo(volume.path).isDir())
+                                continue;
+                            ++count;
+                            total += volume.capacityGiB;
+                        }
+                        m_precheck.volumeCount = count;
+                        m_precheck.volumeGiB = total;
+                    }
+                    finishPrecheck();
+                });
+    }
 }
 
 SetupOrchestrator::~SetupOrchestrator() = default;
 
 bool SetupOrchestrator::busy() const
 {
-    return m_repairing || setup::stageActive(m_state.stage) || m_phase != Phase::Idle;
+    return m_repairing || m_uninstalling || m_precheckStep != PrecheckStep::None
+           || setup::stageActive(m_state.stage) || m_phase != Phase::Idle;
 }
 
 void SetupOrchestrator::beginInstall()
@@ -280,12 +363,16 @@ void SetupOrchestrator::beginResolve()
             finishRepair(false, message);
             return;
         }
+        if (m_uninstalling) {
+            finishUninstall(false, QStringLiteral("PackageKit 不可用，无法卸载组件。"));
+            return;
+        }
         emit errorOccurred(message);
         return;
     }
     m_phase = Phase::Resolve;
     m_resolvedIds.clear();
-    // PackageKit Resolve 的 package_id 形如 name;version;arch;repo，InstallPackages 需要完整 id。
+    // PackageKit Resolve 的 package_id 形如 name;version;arch;repo，Install/RemovePackages 需要完整 id。
     if (!m_packageKit->beginTransaction(PackageKitService::Method::Resolve,
                                         env::EnvDetector::installSet())) {
         m_phase = Phase::Idle;
@@ -294,28 +381,68 @@ void SetupOrchestrator::beginResolve()
             finishRepair(false, message);
             return;
         }
+        if (m_uninstalling) {
+            finishUninstall(false, QStringLiteral("无法启动卸载事务（PackageKit 忙）。"));
+            return;
+        }
         emit errorOccurred(message);
     }
 }
 
-void SetupOrchestrator::onPackage(const QString &packageId)
+void SetupOrchestrator::onPackage(const QString &packageId, uint info)
 {
     if (m_phase != Phase::Resolve || packageId.isEmpty())
         return;
-    const QString name = packageId.section(QLatin1Char(';'), 0, 0);
-    for (const QString &id : m_resolvedIds) {
-        if (id.section(QLatin1Char(';'), 0, 0) == name)
-            return;
-    }
-    m_resolvedIds << packageId;
+    // PkInfoEnum：installed=1，available=2。Resolve 会同时返回本机架构与 i386 候选，
+    // 若按包名去重会保留首个 i386 结果，把未安装的 i386 包塞进 RemovePackages 导致事务失败（V1 实测）。
+    const QStringList parts = packageId.split(QLatin1Char(';'));
+    if (parts.size() >= 3 && parts.at(2) == QLatin1String("i386"))
+        return;
+    const bool installed = (info == 1);
+    if (m_uninstalling != installed)   // 卸载只取已安装；安装只取待安装候选
+        return;
+    if (!m_resolvedIds.contains(packageId))
+        m_resolvedIds << packageId;
 }
 
 void SetupOrchestrator::onPackageFinished(int exitValue, const QString &detail)
 {
     const auto exit = PackageKitService::Exit(exitValue);
 
+    if (m_phase == Phase::UninstallPackages) {
+        m_phase = Phase::Idle;
+        if (exit == PackageKitService::Exit::Success
+            || exit == PackageKitService::Exit::NeedRestart) {
+            ++m_uninstallIndex;
+            startUninstallStep();
+        } else {
+            // 事务退出码与实况不符时以 dpkg 为准：全部移除即视为成功，避免谎报失败。
+            const QStringList left = stillInstalledFromSet();
+            qWarning("uninstall packages exit=%d left=%d detail=%s",
+                     int(exit), int(left.size()), qPrintable(detail));
+            if (left.isEmpty()) {
+                m_uninstallNotes << QStringLiteral(
+                    "PackageKit 事务返回异常，但 dpkg 校验显示组件已移除，按成功继续。");
+                ++m_uninstallIndex;
+                startUninstallStep();
+                return;
+            }
+            const QString message = exit == PackageKitService::Exit::Cancelled
+                ? QStringLiteral("卸载已取消。")
+                : (detail.isEmpty()
+                       ? QStringLiteral("卸载组件失败，以下包仍处于安装状态：%1")
+                             .arg(left.join(QStringLiteral("、")))
+                       : detail);
+            finishUninstall(false, message);
+        }
+        return;
+    }
+
     if (m_phase == Phase::Resolve) {
-        if (exit != PackageKitService::Exit::Success || m_resolvedIds.isEmpty()) {
+        // 判定依据是「解析到多少包」而不是事务退出码：deepin 25 的 PackageKit(aptcc)
+        // 在 Resolve 末尾常以 failed 结束，但 Package 信号已完整送达（V1 实测）。
+        // 只要解析到包就继续；完全解析不到才视为失败，避免误报「无法解析」。
+        if (m_resolvedIds.isEmpty()) {
             m_phase = Phase::Idle;
             const QString message = detail.isEmpty()
                 ? QStringLiteral("无法解析组件包，请检查软件源后重试。")
@@ -324,18 +451,30 @@ void SetupOrchestrator::onPackageFinished(int exitValue, const QString &detail)
                 finishRepair(false, message);
                 return;
             }
+            if (m_uninstalling) {
+                finishUninstall(false, message);
+                return;
+            }
             m_state.lastError = message;
             persist();
             emit errorOccurred(message);
             return;
         }
-        m_phase = Phase::Install;
-        if (!m_packageKit->beginTransaction(PackageKitService::Method::InstallPackages,
-                                            m_resolvedIds)) {
+        // 卸载也复用 Resolve：RemovePackages 同样需要完整 package_id。
+        const bool forUninstall = m_uninstalling;
+        m_phase = forUninstall ? Phase::UninstallPackages : Phase::Install;
+        const PackageKitService::Method nextMethod = forUninstall
+            ? PackageKitService::Method::RemovePackages
+            : PackageKitService::Method::InstallPackages;
+        if (!m_packageKit->beginTransaction(nextMethod, m_resolvedIds)) {
             m_phase = Phase::Idle;
             const QString message = QStringLiteral("无法启动安装事务（PackageKit 忙）。");
             if (m_repairing) {
                 finishRepair(false, message);
+                return;
+            }
+            if (forUninstall) {
+                finishUninstall(false, QStringLiteral("无法启动卸载事务（PackageKit 忙）。"));
                 return;
             }
             emit errorOccurred(message);
@@ -357,6 +496,21 @@ void SetupOrchestrator::onPackageFinished(int exitValue, const QString &detail)
         m_state.packagesDone = true;
         const bool marker = QFileInfo::exists(QLatin1String(REBOOT_MARKER));
         afterPackages(exit == PackageKitService::Exit::NeedRestart || marker);
+        return;
+    }
+
+    // 同上：事务退出码不可靠时以 dpkg 实况为准（安装集全部就位即视为成功）。
+    if (exit != PackageKitService::Exit::Cancelled
+        && stillInstalledFromSet().size() == env::EnvDetector::installSet().size()) {
+        qWarning("install packages exit=%d, but dpkg shows all installed", int(exit));
+        if (m_repairing) {
+            ++m_repairIndex;
+            startRepairStep();
+            return;
+        }
+        m_state.packagesDone = true;
+        afterPackages(exit == PackageKitService::Exit::NeedRestart
+                      || QFileInfo::exists(QLatin1String(REBOOT_MARKER)));
         return;
     }
 
@@ -404,10 +558,63 @@ void SetupOrchestrator::doAddGroups()
 
 void SetupOrchestrator::onHelperFinished(int result, const QString &output, const QString &error)
 {
+    const auto helperResult = HelperClient::Result(result);
+
+    // ⑦d 预检：只读枚举其他 libvirt 连接。
+    if (m_precheckStep == PrecheckStep::Clients) {
+        if (helperResult == HelperClient::Result::Success) {
+            bool ok = false;
+            const int count = output.trimmed().toInt(&ok);
+            m_precheck.consumers.activeNonSelfConnections = ok ? count : 0;
+            if (!ok)
+                m_consumerCheckFailed = true;
+        } else {
+            // 取消/失败：无法确认是否有其他客户端，保守按“有消费者”处理。
+            m_precheck.consumers.activeNonSelfConnections = 1;
+            m_consumerCheckFailed = true;
+        }
+        m_precheckStep = PrecheckStep::Pools;
+        if (m_libvirt && m_libvirt->isConnected()) {
+            m_libvirt->requestPools();
+            QTimer::singleShot(3000, this, [this] {
+                if (m_precheckStep == PrecheckStep::Pools)
+                    finishPrecheck();
+            });
+        } else {
+            finishPrecheck();
+        }
+        return;
+    }
+
+    // ⑦d 执行：停/禁用服务、移组、清配置。
+    if (m_uninstalling) {
+        if (m_phase != Phase::UninstallHelper)
+            return;
+        m_phase = Phase::Idle;
+        if (helperResult != HelperClient::Result::Success) {
+            if (helperResult == HelperClient::Result::Cancelled) {
+                finishUninstall(false, QStringLiteral("授权已取消，可重新点击一键卸载。"));
+                return;
+            }
+            // 组本就不存在时 gpasswd 会失败（中英文两套文案），不应视为卸载失败。
+            if (error.contains(QLatin1String("not a member"))
+                || (error.contains(QStringLiteral("不是"))
+                    && error.contains(QStringLiteral("成员")))) {
+                m_uninstallNotes << QStringLiteral("用户本不在该组，已跳过。");
+                ++m_uninstallIndex;
+                startUninstallStep();
+                return;
+            }
+            finishUninstall(false, error.isEmpty() ? QStringLiteral("卸载步骤失败。") : error);
+            return;
+        }
+        ++m_uninstallIndex;
+        startUninstallStep();
+        return;
+    }
+
     if (m_phase != Phase::Groups && m_phase != Phase::ServiceStart)
         return;
-
-    const auto helperResult = HelperClient::Result(result);
 
     if (m_phase == Phase::Groups) {
         if (helperResult != HelperClient::Result::Success) {
@@ -518,6 +725,18 @@ void SetupOrchestrator::doConfigureLibvirt()
 
 void SetupOrchestrator::onLibvirtOperationFinished(bool ok, const QString &message)
 {
+    if (m_uninstalling) {
+        if (!ok) {
+            finishUninstall(false, message.isEmpty()
+                                       ? QStringLiteral("删除 default 池内卷失败。")
+                                       : message);
+            return;
+        }
+        ++m_uninstallIndex;
+        startUninstallStep();
+        return;
+    }
+
     if (m_repairing) {
         if (m_phase != Phase::Configuring)
             return;
@@ -743,4 +962,197 @@ void SetupOrchestrator::finishRepair(bool ok, const QString &message)
     if (ok && m_libvirt)
         m_libvirt->refresh();
     emit repairFinished(ok, message, m_repairNotes);
+}
+
+// ---- 一键卸载（⑦d）----
+
+void SetupOrchestrator::requestUninstallPrecheck()
+{
+    if (busy() || m_precheckStep != PrecheckStep::None)
+        return;
+    m_precheck = repair::UninstallPrecheck{};
+    m_consumerCheckFailed = false;
+
+    // 运行域与池路径取自只读快照（主线程缓存，不直接调 libvirt）。
+    if (m_libvirt && m_libvirt->hasSnapshot()) {
+        const libvirtdata::Snapshot snap = m_libvirt->snapshot();
+        for (const libvirtdata::DomainInfo &domain : snap.domains) {
+            if (domain.state == vmstate::PowerState::Running
+                || domain.state == vmstate::PowerState::Paused
+                || domain.state == vmstate::PowerState::Pmsuspended)
+                m_precheck.runningDomains << domain.name;
+        }
+        for (const libvirtdata::PoolInfo &pool : snap.pools) {
+            if (pool.name == QLatin1String("default"))
+                m_precheck.defaultPoolPath = pool.path;
+        }
+        m_precheck.libvirtAvailable = true;
+    } else {
+        m_precheck.libvirtAvailable = false;
+    }
+
+    m_precheckStep = PrecheckStep::Packages;
+    m_consumerWatch->setFuture(QtConcurrent::run(consumerClientInstalled));
+}
+
+void SetupOrchestrator::continuePrecheck()
+{
+    if (m_precheckStep != PrecheckStep::Packages)
+        return;
+    m_precheck.consumers.virtManagerInstalled = m_consumerWatch->result();
+
+    m_precheckStep = PrecheckStep::Clients;
+    if (m_helper && !m_helper->isRunning()
+        && m_helper->listLibvirtClients(static_cast<int>(::getpid())))
+        return;   // 结果由 onHelperFinished 继续
+
+    m_precheckStep = PrecheckStep::Pools;
+    if (m_libvirt && m_libvirt->isConnected()) {
+        m_libvirt->requestPools();
+        QTimer::singleShot(3000, this, [this] {
+            if (m_precheckStep == PrecheckStep::Pools)
+                finishPrecheck();
+        });
+    } else {
+        finishPrecheck();
+    }
+}
+
+void SetupOrchestrator::finishPrecheck()
+{
+    m_precheckStep = PrecheckStep::None;
+    m_precheck.decision = repair::decideUnload(m_precheck.consumers);
+    if (m_consumerCheckFailed) {
+        m_precheck.decision.explain +=
+            QStringLiteral("（其他 libvirt 连接未能枚举，已按保守策略保留服务与组）");
+    }
+    m_consumerCheckFailed = false;
+    emit uninstallPrecheckReady(m_precheck);
+}
+
+void SetupOrchestrator::beginUninstall(const repair::UninstallOptions &options)
+{
+    if (busy())
+        return;
+    m_uninstallOptions = options;
+    m_unloadDecision = m_precheck.decision;
+    m_uninstallSteps = repair::uninstallSteps(m_unloadDecision, options);
+    m_uninstallIndex = 0;
+    m_uninstallNotes.clear();
+    m_uninstalling = true;
+
+    if (!m_unloadDecision.removePackages) {
+        m_uninstallNotes << m_unloadDecision.explain;
+    } else if (!options.deleteData) {
+        m_uninstallNotes << QStringLiteral("已保留虚拟机定义与 default 池内磁盘（池目录未改动）。");
+    }
+
+    emit uninstallStarted(m_uninstallSteps.size());
+    startUninstallStep();
+}
+
+void SetupOrchestrator::startUninstallStep()
+{
+    m_phase = Phase::Idle;
+    while (m_uninstallIndex < m_uninstallSteps.size()) {
+        const repair::UninstallAction action = m_uninstallSteps.at(m_uninstallIndex);
+        emit uninstallProgress(m_uninstallIndex + 1, m_uninstallSteps.size(),
+                               repair::uninstallActionTitle(action));
+
+        switch (action) {
+        case repair::UninstallAction::DeleteVolumes:
+            if (!m_libvirt) {
+                m_uninstallNotes << QStringLiteral("libvirt 不可用，未删除池内卷。");
+                ++m_uninstallIndex;
+                continue;
+            }
+            // 仅删 default 池内卷 + 池定义；池目录与其它池不受影响（libvirtwriter 不递归删目录）。
+            m_phase = Phase::Configuring;
+            m_libvirt->deletePool(QStringLiteral("default"), true);
+            return;
+
+        case repair::UninstallAction::StopService:
+        case repair::UninstallAction::DisableService:
+        case repair::UninstallAction::RemoveGroupLibvirt:
+        case repair::UninstallAction::RemoveGroupKvm:
+        case repair::UninstallAction::PurgeConfig: {
+            if (!m_helper) {
+                m_uninstallNotes << QStringLiteral("特权助手不可用，跳过：%1。")
+                                        .arg(repair::uninstallActionTitle(action));
+                ++m_uninstallIndex;
+                continue;
+            }
+            bool started = false;
+            if (action == repair::UninstallAction::StopService) {
+                started = m_helper->serviceCtl(QStringLiteral("stop"));
+            } else if (action == repair::UninstallAction::DisableService) {
+                started = m_helper->serviceCtl(QStringLiteral("disable"));
+            } else if (action == repair::UninstallAction::RemoveGroupLibvirt) {
+                started = !m_user.isEmpty()
+                          && m_helper->removeGroups(m_user, QStringLiteral("libvirt"));
+            } else if (action == repair::UninstallAction::RemoveGroupKvm) {
+                started = !m_user.isEmpty()
+                          && m_helper->removeGroups(m_user, QStringLiteral("kvm"));
+            } else {
+                started = m_helper->purgeLibvirtConfig();
+            }
+            if (!started) {
+                m_uninstallNotes << QStringLiteral("另一个特权操作正在进行，跳过：%1。")
+                                        .arg(repair::uninstallActionTitle(action));
+                ++m_uninstallIndex;
+                continue;
+            }
+            m_phase = Phase::UninstallHelper;
+            return;
+        }
+
+        case repair::UninstallAction::RemovePackages:
+            if (!m_packageKit) {
+                m_uninstallNotes << QStringLiteral("PackageKit 不可用，未移除组件。");
+                ++m_uninstallIndex;
+                continue;
+            }
+            // RemovePackages 需要完整 package_id：复用 Resolve（onPackageFinished 会转 RemovePackages）。
+            beginResolve();
+            return;
+        }
+    }
+    finishUninstall(true, uninstallSummary());
+}
+
+QString SetupOrchestrator::uninstallSummary() const
+{
+    if (!m_unloadDecision.removePackages)
+        return QStringLiteral("已清理本应用安装状态；检测到其他消费者，libvirt 组件与服务保持不变。");
+    return QStringLiteral("环境卸载完成。");
+}
+
+void SetupOrchestrator::finishUninstall(bool ok, const QString &message)
+{
+    m_phase = Phase::Idle;
+    m_uninstalling = false;
+
+    if (!ok) {
+        emit uninstallFinished(false, message, m_uninstallNotes);
+        return;
+    }
+
+    if (m_uninstallOptions.deleteData) {
+        m_uninstallNotes << QStringLiteral(
+                                "已删除 default 池内 %1 个卷（约 %2 GiB）；池目录与其它存储池未改动。")
+                                .arg(m_precheck.volumeCount)
+                                .arg(m_precheck.volumeGiB);
+    }
+
+    // 清理安装状态（无论是否有消费者）：回到 S0。
+    setup::SetupState cleared;
+    cleared.stage = setup::Stage::S0_NotInstalled;
+    cleared.appVersion = QCoreApplication::applicationVersion();
+    m_state = cleared;
+    persist();
+
+    if (m_libvirt)
+        m_libvirt->refresh();
+    emit stageChanged(m_state.stage, setup::stageTitle(m_state.stage));
+    emit uninstallFinished(true, message, m_uninstallNotes);
 }

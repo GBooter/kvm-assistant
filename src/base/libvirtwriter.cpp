@@ -1153,6 +1153,15 @@ bool deletePool(const QString &poolName, bool deleteVolumes, QString *error)
             for (int i = 0; i < count; ++i) {
                 if (!volumes[i])
                     continue;
+                // 目录型条目（池目录内的子目录）不是本应用创建的卷：跳过，绝不递归删除。
+                if (char *rawPath = virStorageVolGetPath(volumes[i])) {
+                    const QString volumePath = QString::fromUtf8(rawPath);
+                    free(rawPath);
+                    if (QFileInfo(volumePath).isDir()) {
+                        virStorageVolFree(volumes[i]);
+                        continue;
+                    }
+                }
                 virResetLastError();
                 if (virStorageVolDelete(volumes[i], 0) < 0)
                     failures << libvirtdata::lastErrorText();

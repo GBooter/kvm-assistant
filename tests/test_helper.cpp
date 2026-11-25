@@ -2,6 +2,9 @@
 #include "base/helperclient.h"
 
 #include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QTemporaryDir>
 
 #include <cstdio>
 
@@ -121,6 +124,62 @@ static void testHelperClient()
           "default helper path");
 }
 
+static void testUninstallSupport()
+{
+    using namespace helperguard;
+    check(operationName(Operation::ListLibvirtClients) == QStringLiteral("list-libvirt-clients"),
+          "op name list-libvirt-clients");
+    check(operationName(Operation::PurgeConfig) == QStringLiteral("purge-libvirt-config"),
+          "op name purge");
+    Operation op = Operation::BridgeCtl;
+    check(parseOperation(QStringLiteral("list-libvirt-clients"), op)
+              && op == Operation::ListLibvirtClients, "parse list-libvirt-clients");
+    check(parseOperation(QStringLiteral("purge-libvirt-config"), op)
+              && op == Operation::PurgeConfig, "parse purge");
+    check(isAllowedOperation(Operation::ListLibvirtClients), "allow list-libvirt-clients");
+    check(isAllowedOperation(Operation::PurgeConfig), "allow purge-libvirt-config");
+
+    qint64 pid = 0;
+    check(validPidArg(QStringLiteral("1234"), pid) && pid == 1234, "valid pid");
+    check(!validPidArg(QStringLiteral("0"), pid), "reject pid 0");
+    check(!validPidArg(QStringLiteral("-5"), pid), "reject negative pid");
+    check(!validPidArg(QStringLiteral("12a"), pid), "reject non-numeric pid");
+    check(!validPidArg(QString(), pid), "reject empty pid");
+
+    const QStringList purge = purgeConfigArgv();
+    check(purge.size() == 4 && purge.at(0) == QStringLiteral("/usr/bin/rm")
+              && purge.at(1) == QStringLiteral("-rf")
+              && purge.at(2) == QStringLiteral("--")
+              && purge.at(3) == QStringLiteral("/etc/libvirt"), "purge argv fixed path");
+    check(binaryFor(Operation::ListLibvirtClients).isEmpty(), "list op has no external binary");
+}
+
+static void testCountLibvirtClients()
+{
+    using namespace helperguard;
+    // 假 proc 树：2 个连接（其中一个是待排除 PID），1 个非 libvirt fd。
+    QTemporaryDir root;
+    check(root.isValid(), "temp proc root");
+    const QString base = root.path();
+
+    auto makeProc = [&base](const QString &pid, const QStringList &targets) {
+        QDir().mkpath(base + QLatin1Char('/') + pid + QStringLiteral("/fd"));
+        int i = 3;
+        for (const QString &target : targets) {
+            const QString path = QStringLiteral("%1/%2/fd/%3").arg(base, pid).arg(i++);
+            QFile::link(target, path);   // 目标可不存在，readlink 仍返回字符串
+        }
+    };
+    makeProc(QStringLiteral("100"), {QStringLiteral("/run/libvirt/libvirt-sock"),
+                                     QStringLiteral("/dev/null")});
+    makeProc(QStringLiteral("200"), {QStringLiteral("/run/libvirt/libvirt-sock-ro")});
+    makeProc(QStringLiteral("300"), {QStringLiteral("/var/lib/libvirt/images/a.qcow2")});
+
+    check(countLibvirtClients(base, 0) == 2, "counts libvirt sockets only");
+    check(countLibvirtClients(base, 200) == 1, "excludes caller pid");
+    check(countLibvirtClients(base + QStringLiteral("/missing"), 0) == 0, "missing proc root -> 0");
+}
+
 int main(int argc, char *argv[])
 {
     QCoreApplication app(argc, argv);
@@ -130,6 +189,8 @@ int main(int argc, char *argv[])
     testServiceCtl();
     testArgvNoShell();
     testHelperClient();
+    testUninstallSupport();
+    testCountLibvirtClients();
     std::printf("%s: helper %d checks, %d failures\n",
                 failures ? "FAIL" : "PASS", checks, failures);
     return failures ? 1 : 0;

@@ -37,6 +37,9 @@ public:
     void beginInstall();
     // 用户点击“一键修复”：检测 → 计划 → 逐项执行（不自动重启/注销）。
     void beginRepair();
+    // ⑦d：预检（运行域/消费者/default 卷）与执行。
+    void requestUninstallPrecheck();
+    void beginUninstall(const repair::UninstallOptions &options);
     // 启动/重登后继续未完成流程；S0/S6 不动作。
     void resume();
     void cancel();
@@ -55,9 +58,17 @@ signals:
     void repairProgress(int index, int totalSteps, const QString &text);
     void repairFinished(bool ok, const QString &summary, const QStringList &notes);
 
+    // ---- 一键卸载 ----
+    void uninstallPrecheckReady(repair::UninstallPrecheck precheck);
+    void uninstallStarted(int totalSteps);
+    void uninstallProgress(int index, int totalSteps, const QString &text);
+    void uninstallFinished(bool ok, const QString &summary, const QStringList &notes);
+
 private:
-    enum class Phase { Idle, Resolve, Install, Groups, ServiceStart, Configuring };
+    enum class Phase { Idle, Resolve, Install, Groups, ServiceStart, Configuring,
+                       UninstallHelper, UninstallPackages };
     enum class Pending { None, Install, Resume, Repair };
+    enum class PrecheckStep { None, Packages, Clients, Pools };
 
     void persist();
     void setStage(setup::Stage stage);
@@ -66,7 +77,7 @@ private:
     void onLibvirtOperationFinished(bool ok, const QString &message);
 
     void beginResolve();
-    void onPackage(const QString &packageId);
+    void onPackage(const QString &packageId, uint info);
     void onPackageFinished(int exitValue, const QString &detail);
     void afterPackages(bool rebootNeeded);
     void doAddGroups();
@@ -81,6 +92,13 @@ private:
     void startRepairStep();
     void finishRepair(bool ok, const QString &message);
     QString repairSummary() const;
+
+    // ---- 一键卸载（⑦d）----
+    void continuePrecheck();
+    void finishPrecheck();
+    void startUninstallStep();
+    void finishUninstall(bool ok, const QString &message);
+    QString uninstallSummary() const;
     // libvirt 三项只能取自服务线程缓存；主线程直接 virConnectOpen 会与 worker 的
     // libvirt 全局锁互锁（实测主线程卡在 futex_wait，窗口不绘制）。
     QVector<env::CardResult> libvirtCardsFromService();
@@ -105,6 +123,18 @@ private:
     QVector<repair::RepairStep> m_repairPlan;
     int m_repairIndex = 0;
     QStringList m_repairNotes;
+
+    // 卸载预检与执行
+    PrecheckStep m_precheckStep = PrecheckStep::None;
+    repair::UninstallPrecheck m_precheck;
+    QFutureWatcher<bool> *m_consumerWatch = nullptr;
+    bool m_consumerCheckFailed = false;
+    bool m_uninstalling = false;
+    repair::UninstallOptions m_uninstallOptions;
+    repair::UnloadDecision m_unloadDecision;
+    QVector<repair::UninstallAction> m_uninstallSteps;
+    int m_uninstallIndex = 0;
+    QStringList m_uninstallNotes;
 
     QFutureWatcher<QVector<env::CardResult>> *m_detect = nullptr;
 };

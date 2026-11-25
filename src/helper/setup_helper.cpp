@@ -112,6 +112,23 @@ int main(int argc, char *argv[])
         target = domain;
         break;
     }
+    case helperguard::Operation::ListLibvirtClients: {
+        // 只读枚举（F2）：内置扫描，不执行外部程序；输出仅一个整数。
+        qint64 excludePid = 0;
+        if (args.size() >= 3 && !helperguard::validPidArg(args.at(2), excludePid))
+            return reject(opName.toUtf8().constData(), QStringLiteral("invalid pid"), caller);
+        auditAllow(opName.toUtf8().constData(),
+                   QStringLiteral("exclude_pid=%1").arg(excludePid), caller);
+        const int clients = helperguard::countLibvirtClients(QStringLiteral("/proc"), excludePid);
+        std::printf("%d\n", clients);
+        std::fflush(stdout);
+        closelog();
+        return 0;
+    }
+    case helperguard::Operation::PurgeConfig:
+        command = helperguard::purgeConfigArgv();
+        target = QStringLiteral("/etc/libvirt");
+        break;
     case helperguard::Operation::BridgeCtl:
         // 理论不可达（上面已 isAllowedOperation 拒绝），显式兜底。
         return reject(opName.toUtf8().constData(), QStringLiteral("bridge-ctl is phase 2 only"), caller);

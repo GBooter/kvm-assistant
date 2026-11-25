@@ -1,3 +1,44 @@
+kvm-assistant (0.5.0-13) unstable; urgency=medium
+
+  * 彻底删除只删文件卷：default 池目录内的子目录（非本应用创建的卷）跳过、不递归删除，
+    也不计入可删卷数与容量；避免一个子目录导致整个卸载中止（V1 实测）。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Thu, 26 Nov 2026 00:25:00 +0800
+
+kvm-assistant (0.5.0-12) unstable; urgency=medium
+
+  * 安装/卸载终态改以 dpkg 实况校验为准：PackageKit 事务退出码与实际结果不一致时
+    （V1 实测 aptcc 事务日志 success 但客户端收到 failed），按 dpkg 结果决定成功与否，
+    卸载失败提示中列出仍安装的包名。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Wed, 25 Nov 2026 23:50:00 +0800
+
+kvm-assistant (0.5.0-11) unstable; urgency=medium
+
+  * Resolve 结果按 PkInfoEnum 与架构筛选：卸载只取已安装包、安装只取待安装包，
+    并排除 Resolve 一并返回的 i386 候选；避免把未安装的 i386 包塞进卸载事务。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Wed, 25 Nov 2026 23:40:00 +0800
+
+kvm-assistant (0.5.0-10) unstable; urgency=medium
+
+  * Resolve 结果判定改为「是否解析到包」而非事务退出码：deepin 25 的
+    PackageKit(aptcc) 在 Resolve 末尾常以 failed 结束但 Package 信号已完整送达，
+    旧逻辑会误报「无法解析组件包」并阻塞安装/卸载。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Wed, 25 Nov 2026 23:15:00 +0800
+
+kvm-assistant (0.5.0-9) unstable; urgency=medium
+
+  * M1-⑦d one-click uninstall: precheck (running VMs/consumers/default volumes),
+    keep-or-wipe data, optional purge, F2 keeps packages/service/groups when
+    other libvirt consumers exist; helper adds read-only client enumeration
+    and fixed-path config purge.
+  * Retry-safe uninstall: already-absent group membership is treated as a note
+    (gpasswd zh/en messages), so a partially completed uninstall can be rerun.
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Wed, 25 Nov 2026 09:20:00 +0800
+
 kvm-assistant (0.5.0-5) unstable; urgency=medium
 
   * M1-⑦c refinements: repair define-network/pool no longer waits on the

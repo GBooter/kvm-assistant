@@ -8,6 +8,7 @@
 #include <QDBusPendingCall>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
+#include <QDebug>
 #include <QFileInfo>
 #include <QTimer>
 
@@ -327,7 +328,7 @@ void PackageKitService::onTxSignal(const QDBusMessage &message)
         emit progressChanged(p);
     } else if (member == QLatin1String("Package")) {
         // Package(u info, s package_id, s summary)
-        emit package(argStr(1));
+        emit package(argStr(1), argUInt(0));
     } else if (member == QLatin1String("ErrorCode")) {
         // ErrorCode(u code, s detail)
         const uint code = argUInt(0);

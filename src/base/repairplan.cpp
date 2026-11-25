@@ -155,15 +155,57 @@ UnloadDecision decideUnload(const ConsumerCheck &check)
     UnloadDecision d;
     const bool hasConsumer = check.virtManagerInstalled || check.activeNonSelfConnections > 0;
     if (hasConsumer) {
+        d.removePackages = false;
         d.disableService = false;
         d.removeGroups = false;
-        d.explain = QStringLiteral("检测到 virt-manager 等其他消费者或活跃连接，已保留 libvirtd 服务与组权限。");
+        d.explain = QStringLiteral("检测到 virt-manager 等其他消费者或活跃连接，"
+                                   "已保留 libvirt/qemu 组件、libvirtd 服务与组权限。");
     } else {
+        d.removePackages = true;
         d.disableService = true;
         d.removeGroups = true;
-        d.explain = QStringLiteral("未检测到其他消费者，可停用 libvirtd 并移除 libvirt/kvm 组成员。");
+        d.explain = QStringLiteral("未检测到其他消费者，可移除组件、停用 libvirtd 并移除 libvirt/kvm 组成员。");
     }
     return d;
+}
+
+QString uninstallActionTitle(UninstallAction action)
+{
+    switch (action) {
+    case UninstallAction::DeleteVolumes:     return QStringLiteral("删除 default 池内卷");
+    case UninstallAction::StopService:       return QStringLiteral("停止 libvirtd 服务");
+    case UninstallAction::DisableService:    return QStringLiteral("禁用 libvirtd 开机自启");
+    case UninstallAction::RemoveGroupLibvirt: return QStringLiteral("移除 libvirt 用户组");
+    case UninstallAction::RemoveGroupKvm:    return QStringLiteral("移除 kvm 用户组");
+    case UninstallAction::RemovePackages:    return QStringLiteral("卸载 KVM 组件");
+    case UninstallAction::PurgeConfig:       return QStringLiteral("清除 libvirt 配置（/etc/libvirt）");
+    }
+    return QString();
+}
+
+QVector<UninstallAction> uninstallSteps(const UnloadDecision &decision,
+                                        const UninstallOptions &options)
+{
+    QVector<UninstallAction> steps;
+    // 删卷必须最先：此时 libvirt 仍可用；且只针对 default 池。
+    // 有消费者时连数据也不动（否则可能删掉 virt-manager 管理等 VM 的磁盘）。
+    if (options.deleteData && decision.removePackages)
+        steps << UninstallAction::DeleteVolumes;
+
+    // 有消费者时不停止服务、不移组、不卸包，避免连带废掉 virt-manager。
+    if (decision.removePackages) {
+        steps << UninstallAction::StopService;
+        if (decision.disableService)
+            steps << UninstallAction::DisableService;
+        if (decision.removeGroups) {
+            steps << UninstallAction::RemoveGroupLibvirt;
+            steps << UninstallAction::RemoveGroupKvm;
+        }
+        steps << UninstallAction::RemovePackages;
+        if (options.purgeConfig)
+            steps << UninstallAction::PurgeConfig;
+    }
+    return steps;
 }
 
 } // namespace repair

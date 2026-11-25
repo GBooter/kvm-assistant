@@ -92,3 +92,14 @@ bool HelperClient::readVmLog(const QString &domain)
 {
     return invoke(QStringLiteral("read-vm-log"), {domain});
 }
+
+bool HelperClient::listLibvirtClients(int excludePid)
+{
+    return invoke(QStringLiteral("list-libvirt-clients"),
+                  {QString::number(excludePid)});
+}
+
+bool HelperClient::purgeLibvirtConfig()
+{
+    return invoke(QStringLiteral("purge-libvirt-config"), {});
+}

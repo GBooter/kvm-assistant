@@ -6,11 +6,14 @@
 #include "base/setuporchestrator.h"
 
 #include <QDateTime>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QFont>
 #include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QCheckBox>
 #include <QMessageBox>
 #include <QProgressBar>
 #include <QPushButton>
@@ -137,7 +140,7 @@ EnvManagerPage::EnvManagerPage(LibvirtService *libvirt, QWidget *parent)
         button->setEnabled(false);
     m_install->setToolTip(tr("安装 KVM 组件并完成后续配置（最多两次授权）。"));
     m_repair->setToolTip(tr("检测缺失项并自动补齐；不会自动重启或注销。"));
-    m_uninstall->setToolTip(tr("一键卸载将在后续批次提供。"));
+    m_uninstall->setToolTip(tr("卸载 KVM 组件与服务；可选择保留或彻底删除 default 池内磁盘。"));
 
     m_updated = new QLabel(this);
     QFont smallFont = m_updated->font();
@@ -165,6 +168,15 @@ EnvManagerPage::EnvManagerPage(LibvirtService *libvirt, QWidget *parent)
     connect(m_cancel, &QPushButton::clicked, this, [this] {
         if (m_orchestrator)
             m_orchestrator->cancel();
+    });
+    connect(m_uninstall, &QPushButton::clicked, this, [this] {
+        if (!m_orchestrator)
+            return;
+        m_stage->setVisible(true);
+        m_progress->hide();
+        m_cancel->hide();
+        updateStageText(tr("正在检查可卸载项…"));
+        m_orchestrator->requestUninstallPrecheck();
     });
     connect(m_repair, &QPushButton::clicked, this, [this] {
         if (!m_orchestrator)
@@ -267,6 +279,7 @@ void EnvManagerPage::setOrchestrator(SetupOrchestrator *orchestrator)
 
     m_install->setEnabled(true);
     m_repair->setEnabled(true);
+    m_uninstall->setEnabled(true);
 
     connect(orchestrator, &SetupOrchestrator::stageChanged, this,
             [this](setup::Stage stage, const QString &text) {
@@ -368,6 +381,113 @@ void EnvManagerPage::setOrchestrator(SetupOrchestrator *orchestrator)
         } else {
             updateStageText(tr("修复失败：%1").arg(summary), true);
             QMessageBox::warning(this, tr("一键修复"), text);
+        }
+        refresh();
+    });
+
+    // ---- 一键卸载（⑦d）----
+    connect(orchestrator, &SetupOrchestrator::uninstallPrecheckReady, this,
+            [this](const repair::UninstallPrecheck &pre) {
+        if (!pre.libvirtAvailable) {
+            updateStageText(QString());
+            QMessageBox::warning(this, tr("卸载环境"),
+                                 tr("libvirt 连接不可用，无法预检虚拟机与存储池。\n"
+                                    "请确认环境状态后重试。"));
+            return;
+        }
+        if (!pre.runningDomains.isEmpty()) {
+            updateStageText(QString());
+            QMessageBox::warning(this, tr("卸载环境"),
+                                 tr("以下虚拟机正在运行，请先关机后再卸载：\n%1")
+                                     .arg(pre.runningDomains.join(QLatin1Char('\n'))));
+            return;
+        }
+
+        QDialog dialog(this);
+        dialog.setWindowTitle(tr("卸载环境"));
+        auto *layout = new QVBoxLayout(&dialog);
+        auto *head = new QLabel(tr("将卸载 KVM 组件并停止 libvirtd。"), &dialog);
+        head->setWordWrap(true);
+        layout->addWidget(head);
+        auto *explain = new QLabel(pre.decision.explain, &dialog);
+        explain->setWordWrap(true);
+        layout->addWidget(explain);
+
+        auto *deleteData = new QCheckBox(
+            tr("彻底删除 default 池内全部卷（%1 个，共 %2 GiB；池目录保留）")
+                .arg(pre.volumeCount)
+                .arg(pre.volumeGiB),
+            &dialog);
+        auto *purge = new QCheckBox(tr("同时清除 libvirt 配置（/etc/libvirt）"), &dialog);
+        // 有消费者时保留组件与服务，删除数据与清配置都不应发生。
+        const bool full = pre.decision.removePackages;
+        deleteData->setEnabled(full);
+        purge->setEnabled(full);
+        layout->addWidget(deleteData);
+        layout->addWidget(purge);
+
+        auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel,
+                                             &dialog);
+        buttons->button(QDialogButtonBox::Ok)->setText(tr("卸载"));
+        buttons->button(QDialogButtonBox::Cancel)->setText(tr("取消"));
+        connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        layout->addWidget(buttons);
+        if (dialog.exec() != QDialog::Accepted)
+            return;
+
+        repair::UninstallOptions options;
+        options.deleteData = deleteData->isChecked();
+        options.purgeConfig = purge->isChecked();
+        if (options.deleteData) {
+            const auto answer = QMessageBox::warning(
+                this, tr("彻底删除确认"),
+                tr("将删除 default 池内 %1 个卷（共 %2 GiB），其中可能包含虚拟机磁盘。\n"
+                   "该操作不可恢复；池目录与其它存储池不受影响。是否继续？")
+                    .arg(pre.volumeCount)
+                    .arg(pre.volumeGiB),
+                QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
+            if (answer != QMessageBox::Yes)
+                return;
+        }
+        m_orchestrator->beginUninstall(options);
+    });
+    connect(orchestrator, &SetupOrchestrator::uninstallStarted, this, [this](int total) {
+        m_stage->setVisible(true);
+        m_progress->setVisible(total > 0);
+        m_progress->setRange(0, qMax(1, total));
+        m_progress->setValue(0);
+        m_cancel->hide();
+        m_install->setEnabled(false);
+        m_repair->setEnabled(false);
+        m_uninstall->setEnabled(false);
+        updateStageText(tr("正在卸载环境…"));
+    });
+    connect(orchestrator, &SetupOrchestrator::uninstallProgress, this,
+            [this](int index, int total, const QString &text) {
+        m_progress->setVisible(true);
+        m_progress->setRange(0, qMax(1, total));
+        m_progress->setValue(qMax(0, index - 1));
+        updateStageText(tr("正在卸载（%1/%2）：%3")
+                            .arg(index)
+                            .arg(total)
+                            .arg(text));
+    });
+    connect(orchestrator, &SetupOrchestrator::uninstallFinished, this,
+            [this](bool ok, const QString &summary, const QStringList &notes) {
+        m_progress->hide();
+        m_install->setEnabled(true);
+        m_repair->setEnabled(true);
+        m_uninstall->setEnabled(true);
+        QString text = summary;
+        if (!notes.isEmpty())
+            text += QStringLiteral("\n\n") + notes.join(QLatin1Char('\n'));
+        if (ok) {
+            updateStageText(tr("环境已卸载"));
+            QMessageBox::information(this, tr("卸载环境"), text);
+        } else {
+            updateStageText(tr("卸载失败：%1").arg(summary), true);
+            QMessageBox::warning(this, tr("卸载环境"), text);
         }
         refresh();
     });

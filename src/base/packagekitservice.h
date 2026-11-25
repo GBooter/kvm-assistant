@@ -66,7 +66,9 @@ public:
 
 signals:
     void progressChanged(const PackageKitService::Progress &progress);
-    void package(const QString &packageName);
+    // 第二参是 PkInfoEnum（installed=1 / available=2）：安装与卸载必须按安装状态筛选，
+    // 否则会把 Resolve 一并返回的未安装 i386 候选塞进安装/卸载事务（V1 实测会导致失败）。
+    void package(const QString &packageId, uint info);
     void finished(PackageKitService::Exit exit, const QString &detail);
     void errorOccurred(uint errorCode, const QString &message);
 

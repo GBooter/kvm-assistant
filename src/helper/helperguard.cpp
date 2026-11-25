@@ -1,5 +1,7 @@
 #include "helperguard.h"
 
+#include <QDir>
+#include <QFileInfo>
 #include <QRegularExpression>
 
 namespace helperguard {
@@ -8,6 +10,7 @@ namespace {
 
 constexpr char LOG_PREFIX[] = "/var/log/libvirt/qemu/";
 constexpr char SERVICE[] = "libvirtd";
+constexpr char LIBVIRT_SOCK_PREFIX[] = "/run/libvirt/libvirt-sock";
 
 bool isSafeToken(const QString &s, int maxLen)
 {
@@ -27,6 +30,8 @@ QString operationName(Operation op)
     case Operation::ServiceCtl:   return QStringLiteral("service-ctl");
     case Operation::ReadVmLog:    return QStringLiteral("read-vm-log");
     case Operation::BridgeCtl:    return QStringLiteral("bridge-ctl");
+    case Operation::ListLibvirtClients: return QStringLiteral("list-libvirt-clients");
+    case Operation::PurgeConfig:  return QStringLiteral("purge-libvirt-config");
     }
     return QString();
 }
@@ -35,7 +40,8 @@ bool parseOperation(const QString &name, Operation &out)
 {
     const Operation all[] = {Operation::AddGroups, Operation::RemoveGroups,
                              Operation::ServiceCtl, Operation::ReadVmLog,
-                             Operation::BridgeCtl};
+                             Operation::BridgeCtl, Operation::ListLibvirtClients,
+                             Operation::PurgeConfig};
     for (Operation op : all) {
         if (operationName(op) == name) {
             out = op;
@@ -52,6 +58,8 @@ bool isAllowedOperation(Operation op)
     case Operation::RemoveGroups:
     case Operation::ServiceCtl:
     case Operation::ReadVmLog:
+    case Operation::ListLibvirtClients:
+    case Operation::PurgeConfig:
         return true;
     // v4.2 桥接灰置：一期不实现，任何 bridge-ctl 调用一律拒绝。
     case Operation::BridgeCtl:
@@ -96,6 +104,42 @@ QString safeLogPath(const QString &domain)
     if (!validDomainName(domain))
         return QString();
     return QString::fromLatin1(LOG_PREFIX) + domain + QStringLiteral(".log");
+}
+
+bool validPidArg(const QString &text, qint64 &out)
+{
+    if (text.isEmpty() || text.size() > 7)
+        return false;
+    static const QRegularExpression re(QStringLiteral("^[1-9][0-9]*$"));
+    if (!re.match(text).hasMatch())
+        return false;
+    bool ok = false;
+    const qint64 value = text.toLongLong(&ok);
+    if (!ok || value < 1 || value > 4194304)
+        return false;
+    out = value;
+    return true;
+}
+
+int countLibvirtClients(const QString &procRoot, qint64 excludePid)
+{
+    int count = 0;
+    const QDir proc(procRoot);
+    const QStringList pids = proc.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    for (const QString &pidText : pids) {
+        bool ok = false;
+        const qint64 pid = pidText.toLongLong(&ok);
+        if (!ok || pid == excludePid)
+            continue;
+        const QDir fdDir(proc.filePath(pidText + QStringLiteral("/fd")));
+        const QStringList fds = fdDir.entryList(QDir::Files | QDir::System | QDir::NoDotAndDotDot);
+        for (const QString &fd : fds) {
+            const QString target = QFileInfo(fdDir.filePath(fd)).symLinkTarget();
+            if (target.startsWith(QLatin1String(LIBVIRT_SOCK_PREFIX)))
+                ++count;
+        }
+    }
+    return count;
 }
 
 QString serviceActionName(ServiceAction action)
@@ -147,6 +191,8 @@ QString binaryFor(Operation op)
     case Operation::RemoveGroups: return QStringLiteral("/usr/bin/gpasswd");
     case Operation::ServiceCtl:   return QStringLiteral("/usr/bin/systemctl");
     case Operation::ReadVmLog:    return QStringLiteral("/usr/bin/cat");
+    case Operation::PurgeConfig:  return QStringLiteral("/usr/bin/rm");
+    case Operation::ListLibvirtClients: return QString();   // 内置只读扫描，不执行外部程序
     case Operation::BridgeCtl:    return QString();   // 一期不提供二进制
     }
     return QString();
@@ -175,6 +221,13 @@ QStringList readVmLogArgv(const QString &domain)
 {
     // cat <white-listed-path> —— 路径内部拼接，外部只传域名
     return {binaryFor(Operation::ReadVmLog), safeLogPath(domain)};
+}
+
+QStringList purgeConfigArgv()
+{
+    // rm -rf -- /etc/libvirt —— 路径固定，无任何外部参数。
+    return {binaryFor(Operation::PurgeConfig), QStringLiteral("-rf"), QStringLiteral("--"),
+            QStringLiteral("/etc/libvirt")};
 }
 
 } // namespace helperguard

@@ -15,7 +15,8 @@
 
 namespace helperguard {
 
-enum class Operation { AddGroups, RemoveGroups, ServiceCtl, ReadVmLog, BridgeCtl };
+enum class Operation { AddGroups, RemoveGroups, ServiceCtl, ReadVmLog, BridgeCtl,
+                       ListLibvirtClients, PurgeConfig };
 enum class ServiceAction { Start, Stop, Enable, Disable };
 
 QString operationName(Operation op);
@@ -28,6 +29,11 @@ bool uidAtLeast1000(uid_t uid);
 bool validGroupName(const QString &name);       // 仅 libvirt / kvm
 bool validDomainName(const QString &name);      // 拒绝路径分隔符、.、..、空串、超长
 QString safeLogPath(const QString &domain);     // 校验通过后拼白名单路径；失败返回空串
+bool validPidArg(const QString &text, qint64 &out);   // 只接受 1..4194304 的十进制 PID
+
+// 只读枚举（F2）：统计 <procRoot>/<pid>/fd/* 中指向 libvirt 系统 socket 的打开项，
+// 排除 excludePid（调用者自身）。普通用户仅能看到自己的进程；helper 以 root 运行可看全部。
+int countLibvirtClients(const QString &procRoot, qint64 excludePid);
 
 QString serviceActionName(ServiceAction action);
 bool parseServiceAction(const QString &name, ServiceAction &out);
@@ -40,6 +46,8 @@ QStringList addGroupsArgv(const QString &user);
 QStringList removeGroupsArgv(const QString &user, const QString &group);
 QStringList serviceCtlArgv(ServiceAction action);
 QStringList readVmLogArgv(const QString &domain);
+// purge：固定删除 /etc/libvirt（无外部参数），用于卸载时清除 libvirt 配置。
+QStringList purgeConfigArgv();
 
 } // namespace helperguard
 

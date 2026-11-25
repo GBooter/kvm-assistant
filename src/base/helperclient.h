@@ -33,6 +33,10 @@ public:
     bool removeGroups(const QString &user, const QString &group);
     bool serviceCtl(const QString &action);
     bool readVmLog(const QString &domain);
+    // F2 只读枚举：统计除 excludePid 外指向 libvirt socket 的打开连接数。
+    bool listLibvirtClients(int excludePid);
+    // 卸载可选：删除 /etc/libvirt（helper 内固定路径）。
+    bool purgeLibvirtConfig();
 
     // 纯函数：退出码 → 结果（126/127 = pkexec 授权取消）。
     static Result resultFromExitCode(int exitCode);
