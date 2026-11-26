@@ -419,6 +419,14 @@ void CreateWizard::previousStep()
     }
 }
 
+void CreateWizard::setAppConfig(AppConfig *config)
+{
+    m_appConfig = config;
+    // 「创建后自动开机并打开显示」默认值跟随全局设置；用户仍可在本页临时改。
+    if (m_autoStart)
+        m_autoStart->setChecked(!config || config->autoOpenViewer());
+}
+
 void CreateWizard::chooseIso()
 {
     const QString start = settingslogic::isoStartDir(

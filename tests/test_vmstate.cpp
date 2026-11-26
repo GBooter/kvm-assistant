@@ -42,6 +42,9 @@ static void testActions()
     check(canPause(PowerState::Running) && !canPause(PowerState::Paused), "pause only running");
     check(canSave(PowerState::Running) && canSave(PowerState::Paused)
           && !canSave(PowerState::Shutoff), "save running/paused");
+    check(canOpenDisplay(PowerState::Running) && canOpenDisplay(PowerState::Paused)
+          && !canOpenDisplay(PowerState::Shutoff)
+          && !canOpenDisplay(PowerState::Crashed), "open display running/paused only");
 }
 
 static void testBatchTargets()

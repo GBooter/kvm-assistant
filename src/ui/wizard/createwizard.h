@@ -30,7 +30,7 @@ public:
                           QWidget *parent = nullptr);
 
     // 为空时使用主目录与 default 池（旧行为）。
-    void setAppConfig(AppConfig *config) { m_appConfig = config; }
+    void setAppConfig(AppConfig *config);
 
 protected:
     void dragEnterEvent(QDragEnterEvent *event) override;

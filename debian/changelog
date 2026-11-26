@@ -1,3 +1,10 @@
+kvm-assistant (0.5.0-17) unstable; urgency=medium
+
+  * 虚拟机列表与详情页新增「打开显示」，运行中双击列表直接打开 virt-viewer；
+    启动虚拟机与创建向导按设置自动打开显示；补齐 vmstate 状态判定单测。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Thu, 26 Nov 2026 13:30:00 +0800
+
 kvm-assistant (0.5.0-16) unstable; urgency=medium
 
   * 新增设置对话框（ISO 浏览/扫描目录、自动打开显示、强制断电确认、自动续装、默认存储池），

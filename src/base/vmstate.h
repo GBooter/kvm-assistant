@@ -26,6 +26,8 @@ bool canStart(PowerState state);
 bool canShutdown(PowerState state);
 bool canPause(PowerState state);
 bool canSave(PowerState state);
+// 打开显示：运行中/已暂停的域仍有图形通道；其余需先启动。
+bool canOpenDisplay(PowerState state);
 
 enum class BatchAction {
     Start,

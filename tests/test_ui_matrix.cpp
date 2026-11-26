@@ -11,7 +11,9 @@
 #include <QElapsedTimer>
 #include <QFrame>
 #include <QPixmap>
+#include <QPushButton>
 #include <QStackedWidget>
+#include <QTabBar>
 #include <QThread>
 
 #include <cstdio>
@@ -143,6 +145,27 @@ int main(int argc, char *argv[])
     const QPixmap detail = page.grab();
     check(!detail.isNull() && detail.width() > 0, "detail grab ok");
     saveShot(detail, QStringLiteral("M4_detail_scale%1.png").arg(scale));
+
+    // M2-⑧：显示标签的「打开显示」入口截图。
+    auto *detailTabs = page.findChild<QTabBar *>();
+    check(detailTabs && detailTabs->count() == 6, "detail tab bar constructed");
+    if (detailTabs && detailTabs->count() == 6) {
+        detailTabs->setCurrentIndex(5);
+        app.processEvents();
+        auto *displayButton = page.findChild<QPushButton *>(QStringLiteral("openDisplay"));
+        check(displayButton && displayButton->isVisible(), "open display button visible");
+        const QPixmap display = page.grab();
+        check(!display.isNull() && display.width() > 0, "display tab grab ok");
+        const QString m2Dir = qEnvironmentVariable("M2_SCREENSHOT_DIR");
+        if (!m2Dir.isEmpty()) {
+            QDir().mkpath(m2Dir);
+            display.save(m2Dir + QStringLiteral("/M2_8_detail_display_scale%1.png").arg(scale));
+        } else {
+            saveShot(display, QStringLiteral("M2_8_detail_display_scale%1.png").arg(scale));
+        }
+        detailTabs->setCurrentIndex(0);
+        app.processEvents();
+    }
 
     // M1-⑦a 环境管家只读仪表盘：九卡构造 + 异步检测完成后抓图（离屏不看亮暗，只看几何与文案）。
     EnvManagerPage envPage;

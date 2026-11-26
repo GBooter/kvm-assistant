@@ -48,6 +48,11 @@ bool canSave(PowerState state)
     return state == PowerState::Running || state == PowerState::Paused;
 }
 
+bool canOpenDisplay(PowerState state)
+{
+    return state == PowerState::Running || state == PowerState::Paused;
+}
+
 QVector<int> batchTargets(const QVector<PowerState> &states, BatchAction action)
 {
     QVector<int> targets;

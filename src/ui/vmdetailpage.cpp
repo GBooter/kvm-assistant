@@ -5,6 +5,7 @@
 #include "base/errorl10n.h"
 #include "base/vmconfiglogic.h"
 #include "base/vmstate.h"
+#include "base/viewerlauncher.h"
 
 #include <QAbstractItemView>
 #include <QCheckBox>
@@ -469,7 +470,13 @@ QWidget *VmDetailPage::buildDisplayTab()
     layout->addLayout(form);
 
     m_applyVideoButton = new QPushButton(tr("保存显卡（重启后生效）"), page);
-    layout->addWidget(m_applyVideoButton);
+    m_openDisplayButton = new QPushButton(tr("打开显示"), page);
+    m_openDisplayButton->setObjectName(QStringLiteral("openDisplay"));
+    auto *actions = new QHBoxLayout;
+    actions->addWidget(m_openDisplayButton);
+    actions->addWidget(m_applyVideoButton);
+    actions->addStretch();
+    layout->addLayout(actions);
 
     auto *guidance = new QLabel(
         tr("剪贴板、自动分辨率与声音需要 guest 内安装 vdagent（Linux）或 virtio-win 工具"
@@ -480,6 +487,7 @@ QWidget *VmDetailPage::buildDisplayTab()
     layout->addStretch();
 
     connect(m_applyVideoButton, &QPushButton::clicked, this, &VmDetailPage::applyVideo);
+    connect(m_openDisplayButton, &QPushButton::clicked, this, &VmDetailPage::openDisplay);
     return page;
 }
 
@@ -1360,6 +1368,18 @@ void VmDetailPage::insertMedia()
         this, tr("选择 ISO"), QString(), tr("ISO 镜像 (*.iso);;所有文件 (*)"));
     if (!iso.isEmpty())
         m_service->changeMedia(m_domainName, iso);
+}
+
+void VmDetailPage::openDisplay()
+{
+    if (!vmstate::canOpenDisplay(m_detail.state)) {
+        QMessageBox::information(this, tr("打开显示"), tr("请先启动虚拟机。"));
+        return;
+    }
+
+    QString error;
+    if (!viewer::launch(m_domainName, false, &error))
+        QMessageBox::warning(this, tr("打开显示"), tr("无法打开显示：%1").arg(error));
 }
 
 void VmDetailPage::probeSnapshot()

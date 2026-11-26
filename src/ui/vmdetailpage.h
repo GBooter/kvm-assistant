@@ -68,6 +68,7 @@ private slots:
     void removeDisk();
     void ejectMedia();
     void insertMedia();
+    void openDisplay();
     void probeSnapshot();
     void connectNat();
 
@@ -136,6 +137,7 @@ private:
     QComboBox *m_videoCombo = nullptr;
     QLabel *m_spiceInfo = nullptr;
     QPushButton *m_applyVideoButton = nullptr;
+    QPushButton *m_openDisplayButton = nullptr;
 
     // 快照探测（L1）
     QPushButton *m_probeButton = nullptr;

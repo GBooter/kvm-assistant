@@ -44,6 +44,7 @@ private:
     QStringList selectedNames() const;
     QString singleSelectedName();
     const libvirtdata::DomainInfo *selectedInfo() const;
+    void openDisplay(const QString &name);
     void updateEmptyState();
 
     VmListModel *m_model = nullptr;
@@ -72,6 +73,7 @@ private:
     QAction *m_sendKeyAction = nullptr;
     QAction *m_configureAction = nullptr;
     QAction *m_logAction = nullptr;
+    QAction *m_viewAction = nullptr;
     QToolButton *m_moreButton = nullptr;
 
     bool m_connected = false;

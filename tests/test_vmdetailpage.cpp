@@ -215,6 +215,12 @@ int main(int argc, char *argv[])
     check(videoCombo && probe && addDiskButton && removeDiskButton && ejectButton
               && insertButton,
           "display/disk/probe widgets constructed");
+
+    // ---- M2-⑧：详情页显示标签「打开显示」入口 ----
+    auto *openDisplay = page.findChild<QPushButton *>(QStringLiteral("openDisplay"));
+    check(openDisplay && openDisplay->text() == QStringLiteral("打开显示"),
+          "open display button constructed");
+    check(openDisplay && openDisplay->isEnabled(), "open display button enabled");
     check(videoCombo && videoCombo->currentText() == QLatin1String("qxl"),
           "video combo reflects detail");
     check(probe && probe->isEnabled(), "probe enabled when shutoff");

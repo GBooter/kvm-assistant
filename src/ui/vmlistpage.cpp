@@ -5,6 +5,7 @@
 #include "base/helperclient.h"
 #include "base/libvirtservice.h"
 #include "base/vmstate.h"
+#include "base/viewerlauncher.h"
 #include "vmlistmodel.h"
 
 #include <QAbstractButton>
@@ -88,8 +89,10 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     m_sendKeyAction = new QAction(tr("发送 Ctrl+Alt+Del"), this);
     m_configureAction = new QAction(tr("配置…"), this);
     m_logAction = new QAction(tr("查看日志"), this);
+    m_viewAction = new QAction(tr("打开显示"), this);
 
     auto *moreMenu = new QMenu(this);
+    moreMenu->addAction(m_viewAction);
     moreMenu->addAction(m_configureAction);
     moreMenu->addAction(m_logAction);
     moreMenu->addSeparator();
@@ -147,8 +150,20 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     connect(m_createAction, &QAction::triggered, this, &VmListPage::createRequested);
     connect(m_startAction, &QAction::triggered, this, [this] {
         const QStringList names = selectedNames();
-        if (!names.isEmpty())
-            m_service->startDomains(names);
+        if (names.isEmpty())
+            return;
+        m_service->startDomains(names);
+        if (!m_appConfig || !m_appConfig->autoOpenViewer())
+            return;
+        // --wait 让 virt-viewer 等到域真正启动；批量启动只提示首条错误。
+        QString firstError;
+        for (const QString &name : names) {
+            QString error;
+            if (!viewer::launch(name, true, &error) && firstError.isEmpty())
+                firstError = error;
+        }
+        if (!firstError.isEmpty())
+            showOperationResult(false, tr("启动后打开显示失败：%1").arg(firstError));
     });
     connect(m_shutdownAction, &QAction::triggered, this, [this] {
         const QStringList names = selectedNames();
@@ -246,6 +261,11 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
         if (!name.isEmpty())
             emit configureRequested(name);
     });
+    connect(m_viewAction, &QAction::triggered, this, [this] {
+        const QString name = singleSelectedName();
+        if (!name.isEmpty())
+            openDisplay(name);
+    });
     connect(m_logAction, &QAction::triggered, this, [this] {
         const QString name = singleSelectedName();
         if (name.isEmpty() || !m_helper)
@@ -286,7 +306,12 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     }
     connect(m_view, &QTableView::doubleClicked, this, [this](const QModelIndex &index) {
         const auto *info = m_model->domainAt(index.row());
-        if (info)
+        if (!info)
+            return;
+        // D1：运行中/暂停双击打开显示，其余仍进入配置。
+        if (vmstate::canOpenDisplay(info->state))
+            openDisplay(info->name);
+        else
             emit configureRequested(info->name);
     });
     connect(m_deleteAction, &QAction::triggered, this, [this] {
@@ -414,8 +439,31 @@ void VmListPage::updateActions()
     m_mediaAction->setEnabled(enabled && one);
     m_sendKeyAction->setEnabled(enabled && one && state == vmstate::PowerState::Running);
     m_configureAction->setEnabled(enabled && one);
+    m_viewAction->setEnabled(enabled && one);
     m_logAction->setEnabled(enabled && one);
     m_moreButton->setEnabled(enabled && one);
+}
+
+void VmListPage::openDisplay(const QString &name)
+{
+    const libvirtdata::DomainInfo *info = nullptr;
+    for (int row = 0; row < m_model->rowCount(); ++row) {
+        const auto *candidate = m_model->domainAt(row);
+        if (candidate && candidate->name == name) {
+            info = candidate;
+            break;
+        }
+    }
+    if (!info)
+        return;
+    if (!vmstate::canOpenDisplay(info->state)) {
+        QMessageBox::information(this, tr("打开显示"), tr("请先启动「%1」。").arg(name));
+        return;
+    }
+
+    QString error;
+    if (!viewer::launch(name, false, &error))
+        showOperationResult(false, tr("打开显示失败：%1").arg(error));
 }
 
 void VmListPage::updateEmptyState()

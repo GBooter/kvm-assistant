@@ -500,6 +500,7 @@ add_executable(kvm-assistant-test-ui-matrix
     ${CMAKE_SOURCE_DIR}/src/base/vmstate.cpp
     ${CMAKE_SOURCE_DIR}/src/base/appconfig.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/settingsdialog.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/viewerlauncher.cpp
 )
 target_include_directories(kvm-assistant-test-ui-matrix PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(kvm-assistant-test-ui-matrix PRIVATE
@@ -517,12 +518,12 @@ target_link_libraries(kvm-assistant-test-ui-matrix PRIVATE
 add_test(NAME ui-matrix COMMAND kvm-assistant-test-ui-matrix)
 set_tests_properties(ui-matrix PROPERTIES
     TIMEOUT 30
-    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;M4_SCREENSHOT_DIR=${CMAKE_SOURCE_DIR}/evidence/M4/ui;M1_SCREENSHOT_DIR=${CMAKE_SOURCE_DIR}/evidence/M1/ui"
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;M4_SCREENSHOT_DIR=${CMAKE_SOURCE_DIR}/evidence/M4/ui;M1_SCREENSHOT_DIR=${CMAKE_SOURCE_DIR}/evidence/M1/ui;M2_SCREENSHOT_DIR=${CMAKE_SOURCE_DIR}/evidence/M2/ui"
 )
 add_test(NAME ui-matrix-hidpi COMMAND kvm-assistant-test-ui-matrix)
 set_tests_properties(ui-matrix-hidpi PROPERTIES
     TIMEOUT 30
-    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_SCALE_FACTOR=1.75;M4_SCREENSHOT_DIR=${CMAKE_SOURCE_DIR}/evidence/M4/ui;M1_SCREENSHOT_DIR=${CMAKE_SOURCE_DIR}/evidence/M1/ui"
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_SCALE_FACTOR=1.75;M4_SCREENSHOT_DIR=${CMAKE_SOURCE_DIR}/evidence/M4/ui;M1_SCREENSHOT_DIR=${CMAKE_SOURCE_DIR}/evidence/M1/ui;M2_SCREENSHOT_DIR=${CMAKE_SOURCE_DIR}/evidence/M2/ui"
 )
 
 add_executable(kvm-assistant-test-vmdetailpage
@@ -542,6 +543,7 @@ add_executable(kvm-assistant-test-vmdetailpage
     ${CMAKE_SOURCE_DIR}/src/base/isolibrary.cpp
     ${CMAKE_SOURCE_DIR}/src/base/errorl10n.cpp
     ${CMAKE_SOURCE_DIR}/src/base/vmstate.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/viewerlauncher.cpp
 )
 target_include_directories(kvm-assistant-test-vmdetailpage PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(kvm-assistant-test-vmdetailpage PRIVATE
