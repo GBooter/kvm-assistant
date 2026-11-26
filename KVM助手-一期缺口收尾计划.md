@@ -1,0 +1,197 @@
+# KVM助手 一期功能缺口收尾计划
+
+- 版本：v1.0（2026-11-26）
+- 依据：《KVM助手-详细开发指导方案.md》v4.3（§2.1.4、§2.2.2、§2.4.5、§2.4.8、§2.5、§3.1）、《KVM助手-验收追溯矩阵.md》v1.31
+- 范围：一期已声明但**尚未落地或仅部分落地**的功能项；二期内容（桥接、链接克隆、端口转发、固件切换等）不在本计划内。
+- 工作方式沿用现有微循环：**提案 → 影响分析 → 审计确认 → 明确授权 → 实施 → 全量 ctest → V1 证据 → 矩阵/计划更新 → git 提交**。
+- 硬约束不变：不在宿主安装/卸载 KVM 组件；不触碰宿主生产域 `linux2022` 与既有池；不改宿主网络；子项证据不记为端到端通过；仅测试环境（V1）内改 guest。
+
+---
+
+## 1. 缺口 → 批次映射
+
+| # | 缺口 | 方案条目 | 现状 | 批次 | 主要验收 |
+|---|---|---|---|---|---|
+| 1 | 设置模块未接线（AppConfig 有类无实例）、标题栏无设置/帮助/关于/退出 | §2.5、§3.1 | AppConfig 6 键无调用方；mainwindow 仅三页签 | **M1-⑧** | 无直接 T；回归 T-03/T-04/T-17/T-18 |
+| 2 | 已有虚拟机无「打开显示」入口；`autoOpenViewer` 未生效 | §2.2.2、§2.4.8 | ViewerLauncher 仅创建向导调用一次 | **M2-⑧** | T-06/T-07 自动打开子项；T-27 仍受 guest 限制 |
+| 3 | 配置中心不能拖拽挂载 ISO（U2 仅在向导） | §2.3 第 1 步、§2.4.3 | 详情页换盘只有文件对话框 | **M3a-⑨** | T-37 收口、T-22 |
+| 4 | 无备份导出（卷流下载到用户目录） | §2.4.5 | 只有克隆与池间迁移 | **M3a-⑩** | 方案条目（无 T 编号） |
+| 5 | 无版本检测与「升级 KVM 组件」 | §2.1.4 | PackageKit 有 GetUpdates 枚举但无 UI/事务 | **M1-⑨** | 方案条目；T-32a 相邻 |
+| 6 | RepairSystem 包系统修复维持降级，未做真实修复实测 | §2.1.3、F4 | `repairSystemText(false)` 恒输出手动指引 | **M1-⑩** | T-33、T-32a |
+| 7 | 35 项验收未端到端闭环 | 矩阵 §0 | 4 项通过、35 项仅子项证据 | **Track V** | T-01~T-38 剩余项 |
+
+> 说明：第 1/4/5 项在 T-01~T-38 中无独立编号，完成后在矩阵 §0 增补「方案一期功能条目覆盖」注记，**不新增 T 编号、不改变 39 行统计口径**。
+
+---
+
+## 2. 批次明细
+
+### M1-⑧ 应用外壳与设置（优先）
+
+**目标**：落地 §3.1 标题栏右侧「设置 + 菜单（帮助/关于/退出）」与 §2.5 六个 DConfig 键，并让每个键都有真实行为。
+
+**改动点**
+- `src/main.cpp`：实例化 `AppConfig`，注入 `MainWindow`、`VmListPage`、`CreateWizard`、`IsoLibraryPage`、`EnvManagerPage`，转发配置变更。
+- `src/ui/mainwindow.{h,cpp}`：`DTitlebar` 右侧设置按钮（打开设置对话框）+ 菜单：帮助（打开帮助手册/项目文档）、关于（`DAboutDialog`：版本、GPL-3.0、主页、非官方声明）、退出。
+- 新增 `src/ui/settingsdialog.{h,cpp}`：`DSettings` + `DSettingsDConfigBackend` + `DSettingsWidgetFactory` 生成 6 项（ISO 浏览目录、扫描目录列表、自动打开显示、强制断电确认、自动续装、默认存储池）。
+- 接线：
+  - `confirmForceOff=false` → 强制断电不再弹确认；
+  - `isoDirectory` → 向导/换盘文件对话框起始目录；`isoScanDirs` → ISO 库默认扫描目录；
+  - `poolDefault` → 向导默认池（缺省回退 `default`）；
+  - `autoResumeSetup=false` → 启动不自动 `orchestrator->resume()`，改为显示「继续安装」横幅供手动触发；
+  - `autoOpenViewer` 由 M2-⑧ 消费。
+- `resources/config/io.github.kvmassistant.settings.json` 保持既有键与默认值，不新增键。
+
+**测试**
+- 扩展 `tests/test_appconfig.cpp`（默认值、类型、回退）。
+- 新增设置纯逻辑测试：扫描目录规范化/去重、默认池回退、`autoResume` 决策。
+- 离屏构造冒烟：设置对话框可创建、6 项齐全。
+
+**V1 验证**：改设置 → 重启应用仍生效；关闭强制断电确认后无弹框；新增扫描目录后 ISO 库可见；关闭自动续装后需手动点「继续安装」。
+
+**风险**：R1 —— DTK6 的 `DSettingsDialog`/`DSettingsDConfigBackend` 实际接口需先做 30 行级探针；不匹配则降级为自绘 `DDialog` + `AppConfig` 直读写（行为不变，仅样式差异），并在证据中记录。
+
+---
+
+### M2-⑧ 打开显示入口与自动打开
+
+**目标**：任何已存在虚拟机都能打开显示；`autoOpenViewer` 真正控制创建/开机后的自动打开。
+
+**改动点**
+- `src/ui/vmlistpage.{h,cpp}`：更多菜单新增「打开显示」；双击行为按 D1 结论（**运行中双击=打开显示，关机态双击=配置**）；关机态经菜单点击则提示先开机。
+- `src/ui/vmdetailpage.{h,cpp}`：概览/显示区新增「打开显示」按钮（§2.4.8）。
+- `src/main.cpp`：开机成功信号 + `autoOpenViewer` → `viewer::launch`；创建向导的「创建后自动开机并打开显示」默认值改读设置，不再硬编码勾选。
+- 新增纯函数：`canOpenViewer(state)` / `shouldAutoOpen(config, trigger)`，便于单测。
+
+**测试**：`tests/test_viewerlauncher.cpp` 扩展参数构造（`-c qemu:///system`、`--connect`、域名校验）；新增判定纯函数测试；离屏冒烟菜单项启用态。
+
+**V1 验证**：运行域双击/菜单可拉起 virt-viewer（V1 若未装 virt-viewer，则验证「未找到 virt-viewer」提示与不崩溃）；关闭设置后开机不再自动打开。**guest 内实际画面属 T-27，仍单独受限。**
+
+---
+
+### M3a-⑨ 配置中心拖拽挂载 ISO（U2 收口）
+
+**目标**：详情页光驱区接受拖入单个 ISO；私有权限 ISO 静默导入池后直接挂载，失败保留原文件。
+
+**改动点**
+- `src/ui/vmdetailpage.{h,cpp}`：光驱卡 `setAcceptDrops(true)`，`dragEnterEvent/dropEvent` 仅接受单个 `*.iso`；按 `wizardlogic::needsImportForQemu()` 判断是否先 `importIsoToPool()`（复用现有流上传），再 `changeMedia()`；导入期显示「正在准备安装镜像…」，失败提示可重试且不删源文件。
+- `src/ui/isolibrarypage.{h,cpp}`：ISO 库列表接受拖拽导入（同一路径，便于用户先入库）。
+- 非 ISO、多文件、目录一律拒绝并给出原因（不静默忽略）。
+
+**测试**：拖拽路径过滤纯函数（扩展名、单文件、目录）；`needsImport` 与既有用例复用；导入失败回滚不影响原光驱。
+
+**V1 验证**：`~/Downloads` 下 0600 的 deepin ISO 拖入 → 池内出现卷、光驱 XML 指向池卷、安装器可引导（T-37 收口）；清理入口只删池卷、原文件保留（M3a-D6 已验，复跑确认）。
+
+---
+
+### M3a-⑩ 备份导出
+
+**目标**：把指定虚拟机的全部磁盘卷流下载到用户目录，附 `domain.xml` 与恢复说明；支持进度与取消。
+
+**改动点**
+- `src/base/libvirtwriter.{h,cpp}`：新增 `exportDomainDisks(name, destDir, progress, cancelled, &error)`：关机前置；逐盘 `virStorageVolDownload` → `<域>-<盘序>.qcow2`（重名自动后缀）；写 `domain.xml`（`virDomainGetXMLDesc`）与 `README.txt`（恢复步骤、固件/nvram 说明）；取消/失败清理半成品。
+- 空间预检：目标目录剩余空间 < 卷 allocation 之和时拒绝并提示。
+- `src/base/libvirtworker.{h,cpp}`：`WriteRequest::ExportDisks` + `importProgress` 复用 + 结果消息。
+- `src/base/libvirtservice.{h,cpp}`：对外 API 与信号。
+- `src/ui/vmdetailpage.{h,cpp}`：「备份导出…」按钮 → `QFileDialog::getExistingDirectory` → 进度对话框（可取消）。
+
+**测试**：新增 `tests/test_exportlogic.cpp`（磁盘枚举顺序、文件名与重名、空间预检、取消清理决策）；V1 集成：小容量测试域导出后比对文件大小与 `qcow2` 头，二次导出重名后缀正确。
+
+**说明**：导出为「目录 + 原始 qcow2 + XML」，不打包 tar（可取消、避免双倍临时占用）；链接克隆仍归二期。
+
+---
+
+### M1-⑨ 版本检测与升级
+
+**目标**：环境管家显示已装版本与仓库候选，提供受控的「升级 KVM 组件」；不做全系统升级、不自动升级。
+
+**改动点**
+- 新增 `src/base/versioninfo.{h,cpp}`（或并入 envdetector）：从 dpkg 数据库读取安装集 6 包版本；经 PackageKit `GetUpdates` 过滤出安装集候选（白名单与卸载一致）。
+- `src/base/packagekitservice.{h,cpp}`：补 `GetUpdates` 结果建模与 `UpdatePackages` 事务（仅白名单包），复用现有进度/错误映射与超时。
+- `src/helper/`：新增 `apt-upgrade`（`apt-get install --only-upgrade -- <白名单>`，`DPkg::Lock::Timeout=120`），仅 PackageKit 不可用时兜底；非白名单拒绝。
+- `src/ui/envmanagerpage.{h,cpp}`：版本行「QEMU x / libvirt y（以 deepin 官方仓库为准）」+「检查升级」；结果对话框列出包名/当前→候选/大小，确认后执行并展示进度；无更新、无仓库、PackageKit 不可用三类文案分开。
+
+**测试**：白名单过滤、版本展示、升级可用性判定纯函数；helper argv 注入拒绝；PackageKit 事务状态机扩展。
+
+**V1 验证**：只读「检查升级」展示真实仓库结果；若需执行升级，仅在 V1 内对 6 包执行并可回滚，宿主一律只读。风险：升级可能改变 V1 内 libvirt 版本，需先做 V1 快照/留证。
+
+---
+
+### M1-⑩ RepairSystem 实测与决策（T-33）
+
+**目标**：用真实故障判定 RepairSystem 能否修复 dpkg 半配置，据此决定保留/继续降级。
+
+**步骤**
+1. 在 V1 内制造半配置（截断一次组件包安装或 `dpkg` 中断），记录 `dpkg -l` 状态。
+2. 启用 PackageKit（此前 ⑦e 已 mask，需在 V1 内 unmask 并确认可创建事务）。
+3. 调用 RepairSystem，比对修复前后 `dpkg` 状态与包可用性。
+4. 通过 → `repairSystemText(true)` 并在环境管家开放「修复包系统状态」入口；不通过/环境不可用 → 维持 `dpkg --configure -a` 降级，并把「实测不可行」写入证据。
+5. 更新 `evidence/M1/M1-⑩_*` 与矩阵 T-33/T-32a。
+
+**风险**：若 V1 的 PackageKit 仍无法创建事务（历史已遇），本批结论即为「维持降级」，不改产品行为，仅补证据。
+
+---
+
+### Track V 验收闭环（非代码批次，按环境排期）
+
+| 依赖 | 待闭环项 |
+|---|---|
+| 干净宿主整机 | T-01（一键安装九卡全绿）、T-02（重启/注销往返） |
+| Win11 ISO | T-07（UEFI+TPM 创建） |
+| UEFI 测试域 | T-12、T-21（nvram 重命名）、T-24（UEFI 保存状态） |
+| guest 内配合 | T-22/T-23/T-26/T-27/T-28/T-36/T-37/T-38 |
+| 故障注入 | T-16（apt 忙）、T-19（断线重连）、T-33、T-34、T-35（有消费者） |
+| 四组合视觉 | T-17、T-18（X11×Wayland × 亮×暗） |
+
+Track V 不承诺在功能批次内完成；每完成一项即补证据、更新矩阵、单独提交。
+
+---
+
+## 3. 顺序与依赖
+
+```
+M1-⑧ 设置与外壳
+   ├─→ M2-⑧ 打开显示（消费 autoOpenViewer）
+   ├─→ M3a-⑨ 拖拽 ISO（消费 isoDirectory/isoScanDirs）
+   └─→ M3a-⑩ 备份导出（独立）
+M1-⑨ 版本升级（依赖 M1-⑧ 的设置页承载偏好，可与 M3a-⑩ 并行）
+M1-⑩ RepairSystem 实测（独立，可随时插入；无代码前置）
+Track V 验收（环境就绪即做，可与上述并行）
+```
+
+建议执行顺序：**M1-⑧ → M2-⑧ → M3a-⑨ → M3a-⑩ → M1-⑨ → M1-⑩**，Track V 见缝插针。
+
+---
+
+## 4. 待决策项（影响实现细节，可在对应批次提案时确认）
+
+| ID | 事项 | 建议默认 |
+|---|---|---|
+| D1 | 虚拟机列表双击行为 | **已定**：双击=「打开显示」（运行中）；关机态双击=配置。更多菜单保留「配置…」 |
+| D2 | 备份导出形态 | 目录内：每盘 `.qcow2` + `domain.xml` + `README.txt`；不打包、不压缩 |
+| D3 | 版本升级交互 | 只读检查 + 显式「升级 KVM 组件」按钮；仅 6 包；不自动升级 |
+| D4 | 关闭自动续装后的续装入口 | 环境管家顶部「继续安装」横幅（保留手动触发） |
+
+---
+
+## 5. 完成定义（每批）
+
+1. 代码合并后 `ctest` 全量通过（当前 36 项，新增测试同步注册）；
+2. 对应单测/集成/V1 证据归档到 `evidence/<门>/<批次>_*`，UI 截图入 `evidence/<门>/ui/`；
+3. 追溯矩阵补注记（不新增 T 编号），计划文件更新批次状态；
+4. `git commit` 一条，消息含批次编号与一句话范围；
+5. 未验证部分明确写「受限/未验」，不以子项证据冒充端到端。
+
+---
+
+## 6. 批次状态
+
+| 批次 | 状态 | 证据 |
+|---|---|---|
+| M1-⑧ 设置与外壳 | 已完成（3 个行为子项受 V1 环境限制未端到端） | `evidence/M1/M1-⑧_影响分析.md`、`M1-⑧_验证记录.md`、`ui/M1_8_*.png` |
+| M2-⑧ 打开显示 | 待授权 | — |
+| M3a-⑨ 拖拽 ISO | 待授权 | — |
+| M3a-⑩ 备份导出 | 待授权 | — |
+| M1-⑨ 版本升级 | 待授权 | — |
+| M1-⑩ RepairSystem 实测 | 待授权 | — |
+| Track V 验收闭环 | 按环境推进 | — |

@@ -1,5 +1,6 @@
 #include "envmanagerpage.h"
 
+#include "base/appconfig.h"
 #include "base/envmanagerlogic.h"
 #include "base/libvirtservice.h"
 #include "base/repairplan.h"
@@ -68,6 +69,19 @@ EnvManagerPage::EnvManagerPage(LibvirtService *libvirt, QWidget *parent)
     header->addWidget(m_summary, 1);
     header->addWidget(m_refresh);
     layout->addLayout(header);
+
+    // ---- 继续安装横幅（方案 §2.1.2；自动续装关闭时作为手动入口）----
+    m_banner = new QFrame(this);
+    m_banner->setFrameShape(QFrame::StyledPanel);
+    auto *bannerLayout = new QHBoxLayout(m_banner);
+    bannerLayout->setContentsMargins(10, 6, 10, 6);
+    m_bannerText = new QLabel(m_banner);
+    m_bannerText->setWordWrap(true);
+    m_resumeButton = new QPushButton(tr("继续安装"), m_banner);
+    bannerLayout->addWidget(m_bannerText, 1);
+    bannerLayout->addWidget(m_resumeButton);
+    m_banner->hide();
+    layout->addWidget(m_banner);
 
     // ---- 宿主资源 ----
     m_host = new QLabel(tr("宿主资源读取中…"), this);
@@ -168,6 +182,13 @@ EnvManagerPage::EnvManagerPage(LibvirtService *libvirt, QWidget *parent)
     connect(m_cancel, &QPushButton::clicked, this, [this] {
         if (m_orchestrator)
             m_orchestrator->cancel();
+    });
+    connect(m_resumeButton, &QPushButton::clicked, this, [this] {
+        if (!m_orchestrator)
+            return;
+        m_resumePending = true;
+        m_banner->hide();
+        m_orchestrator->resume();
     });
     connect(m_uninstall, &QPushButton::clicked, this, [this] {
         if (!m_orchestrator)
@@ -497,13 +518,53 @@ void EnvManagerPage::setOrchestrator(SetupOrchestrator *orchestrator)
         refresh();
     });
 
-    orchestrator->resume();
+    connect(orchestrator, &SetupOrchestrator::stateChanged,
+            this, &EnvManagerPage::updateResumeBanner);
+    connect(orchestrator, &SetupOrchestrator::stageChanged,
+            this, &EnvManagerPage::updateResumeBanner);
+    connect(orchestrator, &SetupOrchestrator::progressChanged,
+            this, &EnvManagerPage::updateResumeBanner);
+    connect(orchestrator, &SetupOrchestrator::errorOccurred, this,
+            [this](const QString &) {
+                m_resumePending = false;
+                updateResumeBanner();
+            });
+    connect(orchestrator, &SetupOrchestrator::completed, this, [this] {
+        m_resumePending = false;
+        updateResumeBanner();
+    });
+
+    if (!m_appConfig || m_appConfig->autoResumeSetup()) {
+        m_resumePending = true;
+        orchestrator->resume();
+    }
+    updateResumeBanner();
 }
 
 void EnvManagerPage::updateStageText(const QString &text, bool error)
 {
     m_stage->setText(text);
     m_stage->setStyleSheet(error ? QStringLiteral("color: #c43e3e;") : QString());
+}
+
+void EnvManagerPage::updateResumeBanner()
+{
+    if (!m_banner)
+        return;
+    if (!m_orchestrator) {
+        m_banner->hide();
+        return;
+    }
+
+    const setup::SetupState state = m_orchestrator->state();
+    const bool show = setup::isIncomplete(state) && !m_orchestrator->inProgress()
+                      && !m_resumePending;
+    if (!show) {
+        m_banner->hide();
+        return;
+    }
+    m_bannerText->setText(tr("上次环境配置未完成（%1）。").arg(setup::stageTitle(state.stage)));
+    m_banner->show();
 }
 
 void EnvManagerPage::showEvent(QShowEvent *event)

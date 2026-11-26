@@ -8,6 +8,9 @@ AppConfig::AppConfig(QObject *parent)
     : QObject(parent)
 {
     m_config = DConfig::create(appId(), configId(), QString(), this);
+    if (m_config) {
+        connect(m_config, &DConfig::valueChanged, this, &AppConfig::changed);
+    }
 }
 
 QString AppConfig::appId()
@@ -58,4 +61,42 @@ bool AppConfig::autoResumeSetup() const
 QString AppConfig::poolDefault() const
 {
     return value(QStringLiteral("poolDefault"), QStringLiteral("default")).toString();
+}
+
+bool AppConfig::setValue(const QString &key, const QVariant &value)
+{
+    if (!available() || m_config->isReadOnly(key))
+        return false;
+    m_config->setValue(key, value);
+    return true;
+}
+
+bool AppConfig::setIsoDirectory(const QString &value)
+{
+    return setValue(QStringLiteral("isoDirectory"), value);
+}
+
+bool AppConfig::setIsoScanDirs(const QStringList &value)
+{
+    return setValue(QStringLiteral("isoScanDirs"), value);
+}
+
+bool AppConfig::setAutoOpenViewer(bool value)
+{
+    return setValue(QStringLiteral("autoOpenViewer"), value);
+}
+
+bool AppConfig::setConfirmForceOff(bool value)
+{
+    return setValue(QStringLiteral("confirmForceOff"), value);
+}
+
+bool AppConfig::setAutoResumeSetup(bool value)
+{
+    return setValue(QStringLiteral("autoResumeSetup"), value);
+}
+
+bool AppConfig::setPoolDefault(const QString &value)
+{
+    return setValue(QStringLiteral("poolDefault"), value);
 }

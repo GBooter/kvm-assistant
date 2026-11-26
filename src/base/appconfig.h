@@ -32,8 +32,20 @@ public:
     bool autoResumeSetup() const;
     QString poolDefault() const;
 
+    // 写入失败（后端不可用/只读）返回 false；成功时 DConfig 的 valueChanged 会触发 changed()。
+    bool setIsoDirectory(const QString &value);
+    bool setIsoScanDirs(const QStringList &value);
+    bool setAutoOpenViewer(bool value);
+    bool setConfirmForceOff(bool value);
+    bool setAutoResumeSetup(bool value);
+    bool setPoolDefault(const QString &value);
+
+signals:
+    void changed(const QString &key);
+
 private:
     QVariant value(const QString &key, const QVariant &fallback) const;
+    bool setValue(const QString &key, const QVariant &value);
 
     Dtk::Core::DConfig *m_config = nullptr;
 };

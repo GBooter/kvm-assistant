@@ -200,6 +200,12 @@ bool SetupOrchestrator::busy() const
            || setup::stageActive(m_state.stage) || m_phase != Phase::Idle;
 }
 
+bool SetupOrchestrator::inProgress() const
+{
+    return m_repairing || m_uninstalling || m_precheckStep != PrecheckStep::None
+           || m_phase != Phase::Idle;
+}
+
 void SetupOrchestrator::beginInstall()
 {
     if (busy())

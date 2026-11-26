@@ -11,6 +11,7 @@
 #include <QWidget>
 
 class LibvirtService;
+class AppConfig;
 class QComboBox;
 class QLabel;
 class QProgressDialog;
@@ -25,6 +26,9 @@ class IsoLibraryPage : public QWidget
 public:
     explicit IsoLibraryPage(LibvirtService *service, VmListModel *vmModel,
                             QWidget *parent = nullptr);
+
+    // 为空时退回旧 QSettings 行为。
+    void setAppConfig(AppConfig *config);
 
 public slots:
     void setPools(const QVector<libvirtdata::PoolDetail> &pools);
@@ -51,6 +55,7 @@ private:
 
     LibvirtService *m_service = nullptr;
     VmListModel *m_vmModel = nullptr;
+    AppConfig *m_appConfig = nullptr;
     QVector<libvirtdata::PoolDetail> m_pools;
     QVector<isolibrary::IsoEntry> m_entries;
 

@@ -1,6 +1,7 @@
 #include "ui/mainwindow.h"
 
 #include "base/helperclient.h"
+#include "base/appconfig.h"
 #include "base/libvirtservice.h"
 #include "base/packagekitservice.h"
 #include "base/setuporchestrator.h"
@@ -92,11 +93,15 @@ int main(int argc, char *argv[])
     const QString setupStateDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     QDir().mkpath(setupStateDir);
     SetupOrchestrator orchestrator(&packageKit, &helper, &libvirt, setupStateDir);
+    AppConfig appConfig;
     VmListModel vmModel;
     auto *vmPage = new VmListPage(&vmModel, &libvirt, &helper);
     auto *storagePage = new StoragePage(&libvirt);
     auto *isoPage = new IsoLibraryPage(&libvirt, &vmModel);
     auto *envPage = new EnvManagerPage(&libvirt);
+    vmPage->setAppConfig(&appConfig);
+    isoPage->setAppConfig(&appConfig);
+    envPage->setAppConfig(&appConfig);
     envPage->setOrchestrator(&orchestrator);
 
     QObject::connect(&libvirt, &LibvirtService::snapshotReady,
@@ -108,8 +113,9 @@ int main(int argc, char *argv[])
     QObject::connect(vmPage, &VmListPage::refreshRequested,
                      &libvirt, &LibvirtService::refresh);
     QObject::connect(vmPage, &VmListPage::createRequested,
-                     [&libvirt, &vmModel, vmPage] {
+                     [&libvirt, &vmModel, &appConfig, vmPage] {
                          auto *wizard = new CreateWizard(&libvirt, vmModel.domainNames(), vmPage);
+                         wizard->setAppConfig(&appConfig);
                          wizard->setAttribute(Qt::WA_DeleteOnClose);
                          wizard->show();
                      });
@@ -191,7 +197,7 @@ int main(int argc, char *argv[])
     storageTabs->addTab(storagePage, QObject::tr("存储池"));
     storageTabs->addTab(isoPage, QObject::tr("ISO 库"));
 
-    MainWindow window(envPage, vmPage, storageTabs);
+    MainWindow window(envPage, vmPage, storageTabs, &appConfig);
     window.show();
 
     libvirt.start();

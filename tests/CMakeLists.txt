@@ -12,6 +12,13 @@ target_link_libraries(kvm-assistant-test-appconfig PRIVATE
 )
 add_test(NAME appconfig COMMAND kvm-assistant-test-appconfig)
 
+add_executable(kvm-assistant-test-settingslogic
+    test_settingslogic.cpp
+)
+target_include_directories(kvm-assistant-test-settingslogic PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-settingslogic PRIVATE Qt6::Core)
+add_test(NAME settingslogic COMMAND kvm-assistant-test-settingslogic)
+
 add_executable(kvm-assistant-test-envdetector
     test_envdetector.cpp
     ${CMAKE_SOURCE_DIR}/src/base/envdetector.cpp
@@ -222,6 +229,7 @@ add_executable(kvm-assistant-test-createwizard
     ${CMAKE_SOURCE_DIR}/src/base/domaincopy.cpp
     ${CMAKE_SOURCE_DIR}/src/base/vmconfiglogic.cpp
     ${CMAKE_SOURCE_DIR}/src/base/isolibrary.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/appconfig.cpp
 )
 target_include_directories(kvm-assistant-test-createwizard PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(kvm-assistant-test-createwizard PRIVATE
@@ -229,6 +237,7 @@ target_link_libraries(kvm-assistant-test-createwizard PRIVATE
     Qt6::Gui
     Qt6::Widgets
     Qt6::Xml
+    Dtk6::Core
     PkgConfig::LIBVIRT
     PkgConfig::LIBOSINFO
 )
@@ -489,6 +498,8 @@ add_executable(kvm-assistant-test-ui-matrix
     ${CMAKE_SOURCE_DIR}/src/base/isolibrary.cpp
     ${CMAKE_SOURCE_DIR}/src/base/errorl10n.cpp
     ${CMAKE_SOURCE_DIR}/src/base/vmstate.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/appconfig.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/settingsdialog.cpp
 )
 target_include_directories(kvm-assistant-test-ui-matrix PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(kvm-assistant-test-ui-matrix PRIVATE

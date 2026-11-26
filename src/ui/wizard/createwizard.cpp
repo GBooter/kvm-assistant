@@ -1,7 +1,9 @@
 #include "createwizard.h"
 
+#include "base/appconfig.h"
 #include "base/libvirtservice.h"
 #include "base/osidentity.h"
+#include "base/settingslogic.h"
 #include "base/viewerlauncher.h"
 #include "base/vmstate.h"
 #include "base/wizardlogic.h"
@@ -419,16 +421,23 @@ void CreateWizard::previousStep()
 
 void CreateWizard::chooseIso()
 {
+    const QString start = settingslogic::isoStartDir(
+        m_appConfig ? m_appConfig->isoDirectory() : QString(), QDir::homePath());
     const QString path = QFileDialog::getOpenFileName(
-        this, tr("选择 ISO"), QDir::homePath(), tr("ISO 镜像 (*.iso);;所有文件 (*)"));
-    if (!path.isEmpty())
-        setIso(path);
+        this, tr("选择 ISO"), start, tr("ISO 镜像 (*.iso);;所有文件 (*)"));
+    if (path.isEmpty())
+        return;
+    if (m_appConfig)
+        m_appConfig->setIsoDirectory(QFileInfo(path).absolutePath());
+    setIso(path);
 }
 
 void CreateWizard::chooseExtraIso()
 {
+    const QString start = settingslogic::isoStartDir(
+        m_appConfig ? m_appConfig->isoDirectory() : QString(), QDir::homePath());
     const QString path = QFileDialog::getOpenFileName(
-        this, tr("选择 virtio-win ISO"), QDir::homePath(), tr("ISO 镜像 (*.iso);;所有文件 (*)"));
+        this, tr("选择 virtio-win ISO"), start, tr("ISO 镜像 (*.iso);;所有文件 (*)"));
     if (!path.isEmpty())
         setExtraIso(path);
 }
@@ -523,8 +532,15 @@ void CreateWizard::onSnapshot(const libvirtdata::Snapshot &snapshot)
                              pool.name);
     }
     int index = m_poolCombo->findData(previous);
-    if (index < 0)
-        index = m_poolCombo->findData(QStringLiteral("default"));
+    if (index < 0) {
+        QStringList names;
+        names.reserve(m_pools.size());
+        for (const libvirtdata::PoolInfo &pool : m_pools)
+            names << pool.name;
+        const QString preferred = settingslogic::resolveDefaultPool(
+            m_appConfig ? m_appConfig->poolDefault() : QStringLiteral("default"), names);
+        index = m_poolCombo->findData(preferred);
+    }
     if (index < 0 && m_poolCombo->count() > 0)
         index = 0;
     if (index >= 0)

@@ -74,6 +74,7 @@ static void testStateFile()
     check(ok, "state round-trip ok");
     check(r.stage == setup::Stage::S3_AddingGroups && r.packagesDone && r.groupsAdded, "state fields round-trip");
     check(setup::isIncomplete(r), "S3 incomplete");
+    check(!setup::isIncomplete(setup::SetupState{}), "S0 is not incomplete");
 
     setup::SetupState done;
     done.stage = setup::Stage::S6_Done;

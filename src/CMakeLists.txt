@@ -64,6 +64,8 @@ set(PROJECT_SOURCES
     ui/isolibrarypage.h
     ui/envmanagerpage.cpp
     ui/envmanagerpage.h
+    ui/settingsdialog.cpp
+    ui/settingsdialog.h
     ui/wizard/createwizard.cpp
     ui/wizard/createwizard.h
     ui/mainwindow.cpp

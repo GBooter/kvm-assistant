@@ -17,6 +17,7 @@ class QLabel;
 class QProgressBar;
 class QPushButton;
 class QFrame;
+class AppConfig;
 class LibvirtService;
 class SetupOrchestrator;
 
@@ -30,6 +31,9 @@ public:
 
     // 注入编排器后启用一键安装入口；为空时保持只读（⑦a 行为）。
     void setOrchestrator(SetupOrchestrator *orchestrator);
+
+    // 为空时保持旧行为（启动自动续装）。
+    void setAppConfig(AppConfig *config) { m_appConfig = config; }
 
     // 立即发起一次检测；已有检测在跑时忽略。
     void refresh();
@@ -56,8 +60,15 @@ private:
     void applyMerged();
     void setBusy(bool busy);
     void updateStageText(const QString &text, bool error = false);
+    void updateResumeBanner();
 
     QVector<CardUi> m_cards;
+    QFrame *m_banner = nullptr;
+    QLabel *m_bannerText = nullptr;
+    QPushButton *m_resumeButton = nullptr;
+    AppConfig *m_appConfig = nullptr;
+    // 已请求续装（等待/执行中）：期间即使阶段信号到达也不再显示横幅。
+    bool m_resumePending = false;
     QLabel *m_summary = nullptr;
     QLabel *m_host = nullptr;
     QLabel *m_updated = nullptr;

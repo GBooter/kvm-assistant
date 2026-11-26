@@ -1,5 +1,6 @@
 #include "vmlistpage.h"
 
+#include "base/appconfig.h"
 #include "base/errorl10n.h"
 #include "base/helperclient.h"
 #include "base/libvirtservice.h"
@@ -169,13 +170,15 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
         const QString name = singleSelectedName();
         if (name.isEmpty())
             return;
-        if (QMessageBox::warning(this, tr("强制断电"),
-                                 tr("强制断电可能导致数据丢失，确定继续？"),
-                                 QMessageBox::Yes | QMessageBox::No)
-            == QMessageBox::Yes) {
-            m_service->forceOffDomain(name);
+        const bool needConfirm = !m_appConfig || m_appConfig->confirmForceOff();
+        if (needConfirm
+            && QMessageBox::warning(this, tr("强制断电"),
+                                    tr("强制断电可能导致数据丢失，确定继续？"),
+                                    QMessageBox::Yes | QMessageBox::No)
+                != QMessageBox::Yes) {
+            return;
         }
-    });
+        m_service->forceOffDomain(name);    });
     connect(m_rebootAction, &QAction::triggered, this, [this] {
         const QString name = singleSelectedName();
         if (name.isEmpty())

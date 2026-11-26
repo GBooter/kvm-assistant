@@ -10,6 +10,7 @@
 #include <QDialog>
 
 class LibvirtService;
+class AppConfig;
 class QCheckBox;
 class QComboBox;
 class QLabel;
@@ -27,6 +28,9 @@ class CreateWizard : public QDialog
 public:
     explicit CreateWizard(LibvirtService *service, const QStringList &existingNames,
                           QWidget *parent = nullptr);
+
+    // 为空时使用主目录与 default 池（旧行为）。
+    void setAppConfig(AppConfig *config) { m_appConfig = config; }
 
 protected:
     void dragEnterEvent(QDragEnterEvent *event) override;
@@ -62,6 +66,7 @@ private:
     bool customStorage() const;
 
     LibvirtService *m_service = nullptr;
+    AppConfig *m_appConfig = nullptr;
     QStringList m_existingNames;
     xmlbuilder::DomainSpec m_spec;
     QString m_isoPath;

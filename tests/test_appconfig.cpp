@@ -72,6 +72,14 @@ static void checkAppConfigDefaults()
     check(config.poolDefault() == QLatin1String("default"), "AppConfig poolDefault");
     check(AppConfig::appId() == QLatin1String(APP_ID), "AppConfig appId");
     check(AppConfig::configId() == QLatin1String(APP_CONFIG_ID), "AppConfig configId");
+
+    // 后端不可用时写入必须失败，避免“看起来保存成功、重启丢失”。
+    if (!config.available()) {
+        check(!config.setPoolDefault(QStringLiteral("other")),
+              "AppConfig setter fails when backend unavailable");
+        check(!config.setAutoOpenViewer(false),
+              "AppConfig bool setter fails when backend unavailable");
+    }
 }
 
 int main(int argc, char *argv[])

@@ -1,3 +1,11 @@
+kvm-assistant (0.5.0-16) unstable; urgency=medium
+
+  * 新增设置对话框（ISO 浏览/扫描目录、自动打开显示、强制断电确认、自动续装、默认存储池），
+    标题栏增加设置入口与帮助/关于/退出菜单；补齐未完成安装的「继续安装」横幅，
+    扫描目录改由 DConfig 持久化并兼容旧 QSettings 条目。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Thu, 26 Nov 2026 12:00:00 +0800
+
 kvm-assistant (0.5.0-15) unstable; urgency=medium
 
   * PackageKit 守护进程不可用（D-Bus/CreateTransaction 失败）时也进入 apt 兜底，

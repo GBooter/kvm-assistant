@@ -7,6 +7,7 @@
 
 #include <QWidget>
 
+class AppConfig;
 class LibvirtService;
 class HelperClient;
 class VmListModel;
@@ -23,6 +24,9 @@ class VmListPage : public QWidget
 public:
     explicit VmListPage(VmListModel *model, LibvirtService *service,
                         HelperClient *helper = nullptr, QWidget *parent = nullptr);
+
+    // 为空时保持默认行为（强制断电仍二次确认）。
+    void setAppConfig(AppConfig *config) { m_appConfig = config; }
 
 public slots:
     void setConnectionState(bool connected, const QString &message);
@@ -45,6 +49,7 @@ private:
     VmListModel *m_model = nullptr;
     LibvirtService *m_service = nullptr;
     HelperClient *m_helper = nullptr;
+    AppConfig *m_appConfig = nullptr;
     QString m_pendingLogName;
     QLabel *m_status = nullptr;
     QStackedWidget *m_stack = nullptr;

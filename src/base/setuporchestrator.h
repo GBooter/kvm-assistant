@@ -31,6 +31,9 @@ public:
 
     setup::SetupState state() const { return m_state; }
     bool busy() const;
+    // 仅表示当前确有操作在执行（不含“处于 S1/S3/S5 阶段”这类持久状态），
+    // 用于「继续安装」横幅判断，避免重启后停在 S5 时永远不显示。
+    bool inProgress() const;
     QString lastError() const { return m_state.lastError; }
 
     // 用户点击“一键安装”。已在进行中时忽略。

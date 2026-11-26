@@ -1,7 +1,9 @@
 #include "isolibrarypage.h"
 
+#include "base/appconfig.h"
 #include "base/errorl10n.h"
 #include "base/libvirtservice.h"
+#include "base/settingslogic.h"
 #include "ui/vmlistmodel.h"
 
 #include <QAbstractItemView>
@@ -116,7 +118,15 @@ IsoLibraryPage::IsoLibraryPage(LibvirtService *service, VmListModel *vmModel, QW
 QStringList IsoLibraryPage::extraScanDirs() const
 {
     QSettings settings;
-    return settings.value(QLatin1String(EXTRA_DIRS_KEY)).toStringList();
+    const QStringList legacy = settings.value(QLatin1String(EXTRA_DIRS_KEY)).toStringList();
+    const QStringList configured = m_appConfig ? m_appConfig->isoScanDirs() : QStringList();
+    return settingslogic::mergeScanDirs(QStringList(), configured, legacy);
+}
+
+void IsoLibraryPage::setAppConfig(AppConfig *config)
+{
+    m_appConfig = config;
+    rebuildEntries();
 }
 
 void IsoLibraryPage::setPools(const QVector<libvirtdata::PoolDetail> &pools)
@@ -136,8 +146,10 @@ void IsoLibraryPage::addScanDir()
     if (dir.isEmpty())
         return;
     QStringList dirs = extraScanDirs();
-    if (!dirs.contains(dir)) {
+    if (!dirs.contains(dir))
         dirs << dir;
+    const bool stored = m_appConfig && m_appConfig->setIsoScanDirs(dirs);
+    if (!stored) {
         QSettings settings;
         settings.setValue(QLatin1String(EXTRA_DIRS_KEY), dirs);
     }

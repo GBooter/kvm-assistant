@@ -210,7 +210,8 @@ SetupState fromJson(const QJsonObject &obj, bool &ok)
 
 bool isIncomplete(const SetupState &state)
 {
-    return state.stage != Stage::S6_Done;
+    // S0 是「从未开始」，不是未完成的安装；只有开始过且未到 S6 才需要续装提示。
+    return state.stage != Stage::S0_NotInstalled && state.stage != Stage::S6_Done;
 }
 
 QString stateFileName()
