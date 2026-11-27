@@ -66,6 +66,8 @@ public slots:
                       bool deleteOld);
     void cloneDomain(const QString &sourceName, const QString &newName,
                      const QString &targetPoolName);
+    void cloneDomainLinked(const QString &sourceName, const QString &newName,
+                           const QString &targetPoolName);
     void cancelCopy();
     void applyComputeConfig(const QString &domainName, int vcpu, int memoryMiB, bool reboot);
     void setAutostart(const QString &domainName, bool enabled);

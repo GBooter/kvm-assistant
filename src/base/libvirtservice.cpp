@@ -360,6 +360,17 @@ void LibvirtService::deleteIsoVolume(const QString &poolName, const QString &vol
     m_worker->postWrite(value);
 }
 
+void LibvirtService::cloneDomainLinked(const QString &sourceName, const QString &newName,
+                                       const QString &targetPoolName)
+{
+    LibvirtWorker::WriteRequest value;
+    value.type = LibvirtWorker::WriteRequest::CloneLinked;
+    value.name = sourceName;
+    value.arg = newName;
+    value.description = targetPoolName;
+    m_worker->postWrite(value);
+}
+
 void LibvirtService::exportDomainDisks(const QString &domainName, const QString &destDir)
 {
     LibvirtWorker::WriteRequest value;

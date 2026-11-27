@@ -57,6 +57,7 @@ public:
             ResizeDisk,
             MigrateDisks,
             CloneDomain,
+            CloneLinked,
             SetCompute,
             SetAutostart,
             SetBootOrder,

@@ -1,6 +1,7 @@
 #include "vmdetailpage.h"
 
 #include "base/libvirtservice.h"
+#include "base/clonelogic.h"
 #include "base/domaincopy.h"
 #include "base/errorl10n.h"
 #include "base/appconfig.h"
@@ -1015,6 +1016,8 @@ void VmDetailPage::cloneDomain()
     }
     form->addRow(tr("新名称"), nameEdit);
     form->addRow(tr("目标存储池"), poolCombo);
+    auto *linked = new QCheckBox(tr("链接克隆（快速，不复制磁盘）"), &dialog);
+    form->addRow(QString(), linked);
     layout->addLayout(form);
     auto *note = new QLabel(
         tr("克隆会完整复制磁盘（保留内部快照），新域使用新 UUID、MAC 与磁盘路径；"
@@ -1022,6 +1025,11 @@ void VmDetailPage::cloneDomain()
         &dialog);
     note->setWordWrap(true);
     layout->addWidget(note);
+    connect(linked, &QCheckBox::toggled, note, [this, note](bool on) {
+        note->setText(on ? clonelogic::dependencyNote(m_domainName)
+                         : tr("克隆会完整复制磁盘（保留内部快照），新域使用新 UUID、MAC "
+                              "与磁盘路径；克隆后需手动开机。"));
+    });
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel,
                                          &dialog);
     layout->addWidget(buttons);
@@ -1035,6 +1043,13 @@ void VmDetailPage::cloneDomain()
     const QString problem = domaincopy::nameError(newName, QStringList{m_domainName});
     if (!problem.isEmpty()) {
         QMessageBox::warning(this, tr("克隆"), problem);
+        return;
+    }
+
+    if (linked->isChecked()) {
+        beginCopy(tr("正在创建链接克隆…"));
+        m_service->cloneDomainLinked(m_domainName, newName,
+                                     poolCombo->currentData().toString());
         return;
     }
 

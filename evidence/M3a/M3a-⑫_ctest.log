@@ -1,0 +1,86 @@
+Internal ctest changing into directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build
+Test project /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build
+      Start  1: appconfig
+ 1/40 Test  #1: appconfig ........................   Passed    0.01 sec
+      Start  2: settingslogic
+ 2/40 Test  #2: settingslogic ....................   Passed    0.00 sec
+      Start  3: envdetector
+ 3/40 Test  #3: envdetector ......................   Passed    0.04 sec
+      Start  4: packagekitservice
+ 4/40 Test  #4: packagekitservice ................   Passed    0.02 sec
+      Start  5: helper
+ 5/40 Test  #5: helper ...........................   Passed    0.00 sec
+      Start  6: orchestrator
+ 6/40 Test  #6: orchestrator .....................   Passed    0.02 sec
+      Start  7: xmlbuilder
+ 7/40 Test  #7: xmlbuilder .......................   Passed    0.01 sec
+      Start  8: capabilitytable
+ 8/40 Test  #8: capabilitytable ..................   Passed    0.01 sec
+      Start  9: viewerlauncher
+ 9/40 Test  #9: viewerlauncher ...................   Passed    0.00 sec
+      Start 10: wizardlogic
+10/40 Test #10: wizardlogic ......................   Passed    0.01 sec
+      Start 11: vmstate
+11/40 Test #11: vmstate ..........................   Passed    0.00 sec
+      Start 12: libvirtmapping
+12/40 Test #12: libvirtmapping ...................   Passed    0.01 sec
+      Start 13: libvirtreader
+13/40 Test #13: libvirtreader ....................   Passed    0.04 sec
+      Start 14: vmlistmodel
+14/40 Test #14: vmlistmodel ......................   Passed    0.00 sec
+      Start 15: libvirtservice
+15/40 Test #15: libvirtservice ...................   Passed    0.02 sec
+      Start 16: libvirtwriter
+16/40 Test #16: libvirtwriter ....................   Passed    0.02 sec
+      Start 17: libvirtwrite
+17/40 Test #17: libvirtwrite .....................   Passed    3.26 sec
+      Start 18: osidentity
+18/40 Test #18: osidentity .......................   Passed    0.01 sec
+      Start 19: createwizard
+19/40 Test #19: createwizard .....................   Passed    0.22 sec
+      Start 20: snapshotlogic
+20/40 Test #20: snapshotlogic ....................   Passed    0.01 sec
+      Start 21: configtransaction
+21/40 Test #21: configtransaction ................   Passed    0.00 sec
+      Start 22: poolpolicy
+22/40 Test #22: poolpolicy .......................   Passed    0.01 sec
+      Start 23: envmanagerlogic
+23/40 Test #23: envmanagerlogic ..................   Passed    0.01 sec
+      Start 24: snapshotwrite
+24/40 Test #24: snapshotwrite ....................   Passed    0.20 sec
+      Start 25: resize
+25/40 Test #25: resize ...........................   Passed    0.71 sec
+      Start 26: domaincopy
+26/40 Test #26: domaincopy .......................   Passed    0.01 sec
+      Start 27: clone-migrate
+27/40 Test #27: clone-migrate ....................   Passed    0.85 sec
+      Start 28: vmconfiglogic
+28/40 Test #28: vmconfiglogic ....................   Passed    0.01 sec
+      Start 29: compute-network
+29/40 Test #29: compute-network ..................   Passed    5.94 sec
+      Start 30: isolibrary
+30/40 Test #30: isolibrary .......................   Passed    0.00 sec
+      Start 31: exportlogic
+31/40 Test #31: exportlogic ......................   Passed    0.01 sec
+      Start 32: importlogic
+32/40 Test #32: importlogic ......................   Passed    0.00 sec
+      Start 33: clonelogic
+33/40 Test #33: clonelogic .......................   Passed    0.01 sec
+      Start 34: isoimport
+34/40 Test #34: isoimport ........................   Passed    0.09 sec
+      Start 35: errorl10n
+35/40 Test #35: errorl10n ........................   Passed    0.01 sec
+      Start 36: nat
+36/40 Test #36: nat ..............................   Passed    0.71 sec
+      Start 37: netlogic
+37/40 Test #37: netlogic .........................   Passed    0.00 sec
+      Start 38: ui-matrix
+38/40 Test #38: ui-matrix ........................   Passed    8.32 sec
+      Start 39: ui-matrix-hidpi
+39/40 Test #39: ui-matrix-hidpi ..................   Passed    8.46 sec
+      Start 40: vmdetailpage
+40/40 Test #40: vmdetailpage .....................   Passed    0.06 sec
+
+100% tests passed, 0 tests failed out of 40
+
+Total Test time (real) =  29.17 sec

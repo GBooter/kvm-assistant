@@ -305,6 +305,18 @@ void LibvirtWorker::executeWrite(const WriteRequest &request)
             message = QStringLiteral("已克隆：%1").arg(request.arg);
         break;
     }
+    case WriteRequest::CloneLinked: {
+        m_cancelCopy.store(false);
+        const auto progress = [this](int percent, const QString &progressMessage) {
+            emit importProgress(percent, progressMessage);
+        };
+        const auto cancelled = [this] { return m_cancelCopy.load(); };
+        ok = libvirtwrite::cloneDomainLinked(request.name, request.arg, request.description,
+                                             progress, cancelled, &error);
+        if (ok)
+            message = QStringLiteral("已创建链接克隆：%1").arg(request.arg);
+        break;
+    }
     case WriteRequest::SetCompute:
         ok = libvirtwrite::applyComputeConfig(request.name, request.vcpu, request.memoryMiB,
                                               request.reboot, &error);

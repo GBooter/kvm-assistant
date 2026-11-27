@@ -1,5 +1,6 @@
 #include "libvirtwriter.h"
 
+#include "base/clonelogic.h"
 #include "base/libvirtreader.h"
 #include "base/domaincopy.h"
 #include "base/exportlogic.h"
@@ -1473,6 +1474,144 @@ bool cloneDomain(const QString &sourceName, const QString &newName,
 
     if (progress)
         progress(100, QStringLiteral("克隆完成"));
+    return true;
+}
+
+bool cloneDomainLinked(const QString &sourceName, const QString &newName,
+                       const QString &targetPoolName, const ProgressCallback &progress,
+                       const CancelCheck &cancelled, QString *error)
+{
+    const QString nameProblem = domaincopy::nameError(newName, QStringList());
+    if (!nameProblem.isEmpty())
+        return fail(error, nameProblem);
+
+    ConnectionGuard conn;
+    if (!openRw(conn, error))
+        return false;
+    DomainGuard source{lookup(conn.conn, sourceName, error)};
+    if (!source.domain)
+        return false;
+
+    if (virDomainIsActive(source.domain) == 1)
+        return fail(error, QStringLiteral("请先关机再链接克隆"));
+
+    const QString trimmedName = newName.trimmed();
+    virResetLastError();
+    DomainGuard existing{lookup(conn.conn, trimmedName, nullptr)};
+    if (existing.domain)
+        return fail(error, QStringLiteral("虚拟机名称已存在：%1").arg(trimmedName));
+    virResetLastError();
+
+    const QString xml = domainXml(source.domain, VIR_DOMAIN_XML_INACTIVE);
+    const QVector<SourceDisk> disks = fileDisks(xml);
+    if (disks.isEmpty())
+        return fail(error, QStringLiteral("该虚拟机没有可克隆的本地磁盘"));
+
+    PoolGuard target{virStoragePoolLookupByName(conn.conn, targetPoolName.toUtf8().constData())};
+    if (!target.pool)
+        return fail(error, QStringLiteral("存储池不存在：%1").arg(targetPoolName));
+    if (virStoragePoolIsActive(target.pool) != 1 && virStoragePoolCreate(target.pool, 0) < 0)
+        return fail(error, QStringLiteral("无法启动目标池：%1").arg(libvirtdata::lastErrorText()));
+    virStoragePoolRefresh(target.pool, 0);
+
+    QStringList existingVolumes;
+    virStorageVolPtr *volumes = nullptr;
+    const int count = virStoragePoolListAllVolumes(target.pool, &volumes, 0);
+    if (count >= 0) {
+        for (int i = 0; i < count; ++i) {
+            if (!volumes[i])
+                continue;
+            if (const char *name = virStorageVolGetName(volumes[i]))
+                existingVolumes << QString::fromUtf8(name);
+            virStorageVolFree(volumes[i]);
+        }
+        free(volumes);
+    } else {
+        virResetLastError();
+    }
+
+    QHash<QString, QString> pathMap;
+    QStringList newPaths;
+    const auto cleanup = [&] {
+        for (const QString &path : newPaths)
+            deleteVolumeByPath(conn.conn, path, nullptr);
+    };
+    const auto failWithCleanup = [&](const QString &message) {
+        cleanup();
+        return fail(error, message);
+    };
+    const auto cancelledNow = [&cancelled] { return cancelled && cancelled(); };
+
+    if (progress)
+        progress(0, QStringLiteral("正在准备链接克隆…"));
+
+    for (int i = 0; i < disks.size(); ++i) {
+        if (cancelledNow())
+            return failWithCleanup(QStringLiteral("已取消"));
+
+        const SourceDisk &disk = disks.at(i);
+        VolGuard base{virStorageVolLookupByPath(conn.conn, disk.path.toUtf8().constData())};
+        if (!base.vol)
+            return failWithCleanup(QStringLiteral("找不到源磁盘卷：%1").arg(disk.path));
+
+        virStorageVolInfo baseInfo;
+        if (virStorageVolGetInfo(base.vol, &baseInfo) < 0)
+            return failWithCleanup(libvirtdata::lastErrorText());
+
+        const QString format = volumeFormat(base.vol);
+        const QString formatProblem = clonelogic::formatError(format);
+        if (!formatProblem.isEmpty())
+            return failWithCleanup(formatProblem);
+
+        const QString volumeName =
+            importlogic::volumeName(trimmedName, i + 1, existingVolumes);
+        existingVolumes << volumeName;
+
+        const QString volumeXml = clonelogic::linkedVolumeXml(
+            volumeName, qint64(baseInfo.capacity), disk.path, format);
+        virResetLastError();
+        VolGuard overlay{
+            virStorageVolCreateXML(target.pool, volumeXml.toUtf8().constData(), 0)};
+        if (!overlay.vol)
+            return failWithCleanup(QStringLiteral("创建链接磁盘失败：%1")
+                                       .arg(libvirtdata::lastErrorText()));
+
+        char *path = virStorageVolGetPath(overlay.vol);
+        if (!path) {
+            const QString detail = libvirtdata::lastErrorText();
+            virStorageVolDelete(overlay.vol, 0);
+            return failWithCleanup(detail);
+        }
+        const QString newPath = QString::fromUtf8(path);
+        free(path);
+        newPaths << newPath;
+        pathMap.insert(disk.path, newPath);
+
+        if (progress) {
+            progress((i + 1) * 90 / disks.size(),
+                     QStringLiteral("已创建链接磁盘 %1/%2…")
+                         .arg(i + 1).arg(disks.size()));
+        }
+    }
+
+    QString rewriteError;
+    const QString newXml =
+        domaincopy::rewriteForClone(xml, trimmedName, domaincopy::newUuid(), pathMap,
+                                    QRandomGenerator::global()->generate(), &rewriteError);
+    if (newXml.isEmpty())
+        return failWithCleanup(rewriteError);
+
+    virResetLastError();
+    virDomainPtr cloned = virDomainDefineXML(conn.conn, newXml.toUtf8().constData());
+    if (!cloned) {
+        const QString detail = libvirtdata::lastErrorText();
+        return failWithCleanup(QStringLiteral("定义链接克隆虚拟机失败：%1").arg(detail));
+    }
+    virDomainFree(cloned);
+    virStoragePoolRefresh(target.pool, 0);
+
+    if (progress)
+        progress(100, QStringLiteral("链接克隆完成"));
     return true;
 }
 

@@ -435,6 +435,14 @@ target_link_libraries(kvm-assistant-test-importlogic PRIVATE
 )
 add_test(NAME importlogic COMMAND kvm-assistant-test-importlogic)
 
+# ---- M3a-⑫ 链接克隆纯逻辑 ----
+add_executable(kvm-assistant-test-clonelogic
+    test_clonelogic.cpp
+)
+target_include_directories(kvm-assistant-test-clonelogic PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-clonelogic PRIVATE Qt6::Core)
+add_test(NAME clonelogic COMMAND kvm-assistant-test-clonelogic)
+
 add_executable(kvm-assistant-test-isoimport
     test_isoimport.cpp
     ${CMAKE_SOURCE_DIR}/src/base/libvirtwriter.cpp

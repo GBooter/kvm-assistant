@@ -79,6 +79,13 @@ bool cloneDomain(const QString &sourceName, const QString &newName,
                  const QString &targetPoolName, const ProgressCallback &progress,
                  const CancelCheck &cancelled, QString *error);
 
+// ---- 链接克隆（M3a-⑫，二期项经用户决策纳入）----
+// 为每个本地磁盘创建 qcow2 叠加卷（backingStore 指向源卷），不复制数据；
+// 新域使用新名称/UUID/MAC/nvram/磁盘路径。源域须关机，源磁盘须保留。
+bool cloneDomainLinked(const QString &sourceName, const QString &newName,
+                       const QString &targetPoolName, const ProgressCallback &progress,
+                       const CancelCheck &cancelled, QString *error);
+
 // ---- 计算 / 网络 / 引导（M3a-D5 / T-14、T-15）----
 bool applyComputeConfig(const QString &domainName, int vcpu, int memoryMiB, bool rebootNow,
                         QString *error);
