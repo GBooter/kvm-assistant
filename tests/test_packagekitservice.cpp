@@ -76,10 +76,13 @@ static void testErrorMapping()
 
 static void testExitMapping()
 {
-    check(PackageKitService::exitFromFinished(0) == PackageKitService::Exit::Success, "exit success");
-    check(PackageKitService::exitFromFinished(1) == PackageKitService::Exit::Failed, "exit failed");
-    check(PackageKitService::exitFromFinished(2) == PackageKitService::Exit::Cancelled, "exit cancelled");
-    check(PackageKitService::exitFromFinished(3) == PackageKitService::Exit::NeedRestart, "exit need-reboot");
+    // PkExitEnum：unknown=0, success=1, failed=2, cancelled=3, key-required=4,
+    // eula-required=5, need-reboot=6（M1-⑫ 修正，旧用例按错位枚举写成 success=0）。
+    check(PackageKitService::exitFromFinished(1) == PackageKitService::Exit::Success, "exit success");
+    check(PackageKitService::exitFromFinished(2) == PackageKitService::Exit::Failed, "exit failed");
+    check(PackageKitService::exitFromFinished(3) == PackageKitService::Exit::Cancelled, "exit cancelled");
+    check(PackageKitService::exitFromFinished(6) == PackageKitService::Exit::NeedRestart, "exit need-reboot");
+    check(PackageKitService::exitFromFinished(0) == PackageKitService::Exit::Failed, "exit unknown failed");
     check(PackageKitService::exitFromFinished(99) == PackageKitService::Exit::Failed, "unknown exit conservative failed");
 }
 

@@ -1,3 +1,13 @@
+kvm-assistant (0.5.0-25) unstable; urgency=medium
+
+  * M1-⑫：修复应用内「升级 KVM 组件」的两处真实缺陷。其一，PackageKit 事务
+    创建后显式设置 interactive=true 提示，使需要管理员授权时能够弹窗，而不是
+    直接返回 “Failed to obtain authentication”。其二，修正 PkExitEnum 常量
+    错位（success 实为 1，原实现按 0 处理），避免事务成功后误报「升级失败」。
+    V1 内通过环境管家「检查升级 → 升级组件」完成 qemu-utils 真实升级。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Fri, 27 Nov 2026 23:58:00 +0800
+
 kvm-assistant (0.5.0-24) unstable; urgency=medium
 
   * M1-⑪：在 V1 内完成真实版本升级验证（无代码变更）。先将 qemu-utils

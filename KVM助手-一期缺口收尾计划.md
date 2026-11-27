@@ -18,7 +18,7 @@
 | 4 | 无备份导出（卷流下载到用户目录） | §2.4.5 | 只有克隆与池间迁移 | **M3a-⑩** | 方案条目（无 T 编号） |
 | 5 | 备份无法直接恢复（仅有导出，需手工 virsh define） | §M3a-⑩ | 导出目录需手工改路径/注册 | **M3a-⑪** | 方案条目（无 T 编号） |
 | 6 | 克隆仅有全量复制，无链接克隆（快速、共享基础盘） | §2.4.5 / 二期 | 仅 `cloneDomain` 字节级复制 | **M3a-⑫**（二期项纳入） | 方案条目（无 T 编号） |
-| 7 | 无版本检测与「升级 KVM 组件」 | §2.1.4 | PackageKit 有 GetUpdates 枚举但无 UI/事务；真实升级未执行 | **M1-⑨**（检测/入口）；**M1-⑪**（真实升级） | 方案条目；T-32a 相邻 |
+| 7 | 无版本检测与「升级 KVM 组件」 | §2.1.4 | PackageKit 有 GetUpdates 枚举但无 UI/事务；真实升级未执行 | **M1-⑨**（检测/入口）；**M1-⑪**（真实升级）；**M1-⑫**（应用内升级与缺陷修复） | 方案条目；T-32a 相邻 |
 | 8 | RepairSystem 包系统修复维持降级，未做真实修复实测 | §2.1.3、F4 | `repairSystemText(false)` 恒输出手动指引 | **M1-⑩** | T-33、T-32a |
 | 9 | 35 项验收未端到端闭环 | 矩阵 §0 | 4 项通过、35 项仅子项证据 | **Track V** | T-01~T-38 剩余项 |
 
@@ -194,6 +194,23 @@
 
 ---
 
+### M1-⑫ 应用内真实升级（M1-⑨/⑪ 后续，含缺陷修复）
+
+**目标**：在 V1 内从环境管家 UI 完成「检查升级 → 升级组件」，并修复实测暴露的两处产品缺陷（交互式事务、`PkExitEnum` 错位）。
+
+**步骤**
+1. 安装含修复的 0.5.0-25；`apt-get install -y --allow-downgrades qemu-utils=1:8.2.0+ds-1deepin15` 制造基线。
+2. 桌面终端启动应用，点击「检查升级」→「升级组件」→ polkit 密码框授权。
+3. 以界面结果、apt history、`dpkg-query` 版本回读判定。
+
+**结果（2026-11-28）**：**通过**。对话框列出 `qemu-utils` deepin15 → deepin26；polkit 密码框正常弹出；事务结束后界面显示「KVM 组件升级完成。」（修复前同路径显示「升级失败」）；apt history 记录 `packagekit role='update-packages'`，版本回读 deepin26。全量 ctest 41/41、断言 1295。详见 `evidence/M1/M1-⑫_验证记录.md`。
+
+**修复**：`onCreateFinished()` 增加 `Transaction.SetHints(["interactive=true"])`；`PK_EXIT_*` 常量按真实 `PkExitEnum`（success=1/failed=2/cancelled=3/need-reboot=6）修正，未知码仍按失败。
+
+**限制**：只升级 `qemu-utils` 单包（V1 其余 5 包未安装）；polkit 依赖图形会话代理，纯 SSH 会话无法弹窗；未添加持久 polkit 规则。
+
+---
+
 ### Track V 验收闭环（非代码批次，按环境排期）
 
 | 依赖 | 待闭环项 |
@@ -259,4 +276,5 @@ Track V 验收（环境就绪即做，可与上述并行）
 | M1-⑨ 版本升级 | 已完成（单元+真实只读检查；真实升级受 V1 快照/回滚前置限制未执行） | `evidence/M1/M1-⑨_影响分析.md`、`M1-⑨_验证记录.md`、`M1-⑨_ctest.log`、`M1-⑨_readonly-check.log`、`ui/M1_9_env_scale1*.png` |
 | M1-⑩ RepairSystem 实测 | 已完成（V1 能力层实测通过并接入产品；应用内按钮未在 V1 点击） | `evidence/M1/M1-⑩_影响分析.md`、`M1-⑩_验证记录.md`、`M1-⑩_*.log` |
 | M1-⑪ 版本真实升级 | 已完成（V1 内 `qemu-utils` deepin15→deepin26 真实升级通过；仅单包，未走应用 UI） | `evidence/M1/M1-⑪_影响分析.md`、`M1-⑪_验证记录.md`、`M1-⑪_*.log` |
+| M1-⑫ 应用内真实升级 | 已完成（UI 全链路通过：检查升级→polkit 授权→升级完成；修复 interactive 与 PkExitEnum 两处缺陷） | `evidence/M1/M1-⑫_影响分析.md`、`M1-⑫_验证记录.md`、`M1-⑫_*.log`、`ui/M1_12_*.png` |
 | Track V 验收闭环 | 按环境推进 | — |

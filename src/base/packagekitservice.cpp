@@ -38,11 +38,13 @@ constexpr char PK_IFACE[] = "org.freedesktop.PackageKit";
 constexpr char PK_TX_IFACE[] = "org.freedesktop.PackageKit.Transaction";
 constexpr char REBOOT_MARKER[] = "/var/run/reboot-required";
 
-// PackageKit PkExitEnum（公开稳定枚举）：success=0, failed=1, cancelled=2, need-reboot=3。
-constexpr uint PK_EXIT_SUCCESS = 0;
-constexpr uint PK_EXIT_FAILED = 1;
-constexpr uint PK_EXIT_CANCELLED = 2;
-constexpr uint PK_EXIT_NEED_REBOOT = 3;
+// PackageKit PkExitEnum（公开稳定枚举）：unknown=0, success=1, failed=2,
+// cancelled=3, key-required=4, eula-required=5, need-reboot=6。
+// 注意：旧实现整体错位（success=0），会把成功事务判为失败（M1-⑫ 实测）。
+constexpr uint PK_EXIT_SUCCESS = 1;
+constexpr uint PK_EXIT_FAILED = 2;
+constexpr uint PK_EXIT_CANCELLED = 3;
+constexpr uint PK_EXIT_NEED_REBOOT = 6;
 
 bool containsAny(const QString &text, const QStringList &keywords)
 {
@@ -281,6 +283,12 @@ void PackageKitService::onCreateFinished(QDBusPendingCallWatcher *watcher)
     cleanupTransaction();   // 防御旧事务残留；正常路径此时为空
     d->tx = new QDBusInterface(PK_SERVICE, path, PK_TX_IFACE, QDBusConnection::systemBus(), this);
     d->txPath = path;
+
+    // M1-⑫：显式声明交互式事务，允许 polkit 在需要授权时弹窗。
+    // 缺省为非交互，PackageKit 会直接返回 “Failed to obtain authentication”，
+    // 导致升级路径在需要管理员授权时必然失败（V1 实测）。
+    d->tx->asyncCall(QStringLiteral("SetHints"),
+                     QStringList{QStringLiteral("interactive=true")});
 
     // 关键（M4 审阅修复）：QDBusInterface 的 SIGNAL() 字符串连接依赖接口内省生成 metaObject；
     // 服务未激活/内省失败时静默返回 false，所有信号都收不到。改用 QDBusConnection 按名连接，

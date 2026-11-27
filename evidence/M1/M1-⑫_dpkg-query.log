@@ -1,0 +1,19 @@
+WARN `--no-project` was provided, but no project was found
+INFO add_decision: Id::<PubGrubPackage>(0) @ 0a0.dev0 without checking dependencies    
+INFO add_decision: Id::<PubGrubPackage>(1) @ 5.1.0 without checking dependencies    
+INFO add_decision: Id::<PubGrubPackage>(2) @ 5.0.0 without checking dependencies    
+INFO add_decision: Id::<PubGrubPackage>(3) @ 50.0.2 without checking dependencies    
+INFO add_decision: Id::<PubGrubPackage>(4) @ 3.0.3 without checking dependencies    
+INFO add_decision: Id::<PubGrubPackage>(5) @ 1.6.2 without checking dependencies    
+INFO add_decision: Id::<PubGrubPackage>(6) @ 2.1.1 without checking dependencies    
+INFO add_decision: Id::<PubGrubPackage>(7) @ 2.1.1 without checking dependencies    
+INFO add_decision: Id::<PubGrubPackage>(9) @ 2.1.1 without checking dependencies    
+INFO add_decision: Id::<PubGrubPackage>(8) @ 2.1.1 without checking dependencies    
+INFO add_decision: Id::<PubGrubPackage>(12) @ 2.1.1 without checking dependencies    
+INFO add_decision: Id::<PubGrubPackage>(10) @ 3.12 without checking dependencies    
+INFO add_decision: Id::<PubGrubPackage>(11) @ 3.12 without checking dependencies    
+INFO add_decision: Id::<PubGrubPackage>(13) @ 3.12 without checking dependencies    
+kvm-assistant install ok installed 0.5.0-25
+qemu-utils install ok installed 1:8.2.0+ds-1deepin26
+
+[rc=0]
