@@ -2,7 +2,9 @@
 
 #include "base/appconfig.h"
 #include "base/envmanagerlogic.h"
+#include "base/helperclient.h"
 #include "base/libvirtservice.h"
+#include "base/packagekitservice.h"
 #include "base/repairplan.h"
 #include "base/setuporchestrator.h"
 
@@ -48,6 +50,7 @@ EnvManagerPage::EnvManagerPage(LibvirtService *libvirt, QWidget *parent)
     : QWidget(parent)
     , m_libvirt(libvirt)
     , m_watcher(new QFutureWatcher<DetectResult>(this))
+    , m_aptWatcher(new QFutureWatcher<QVector<versioninfo::UpdateItem>>(this))
 {
     updateLibvirtCards();
     auto *layout = new QVBoxLayout(this);
@@ -87,6 +90,14 @@ EnvManagerPage::EnvManagerPage(LibvirtService *libvirt, QWidget *parent)
     m_host = new QLabel(tr("宿主资源读取中…"), this);
     m_host->setWordWrap(true);
     layout->addWidget(m_host);
+
+    // ---- M1-⑨ 组件版本（异步检测线程内读取 dpkg，不阻塞界面）----
+    m_versions = new QLabel(tr("组件版本读取中…"), this);
+    m_versions->setWordWrap(true);
+    QFont versionFont = m_versions->font();
+    versionFont.setPointSizeF(versionFont.pointSizeF() - 0.5);
+    m_versions->setFont(versionFont);
+    layout->addWidget(m_versions);
 
     // ---- 九卡 3×3 ----
     auto *grid = new QGridLayout;
@@ -150,11 +161,14 @@ EnvManagerPage::EnvManagerPage(LibvirtService *libvirt, QWidget *parent)
     m_install = new QPushButton(tr("一键安装"), this);
     m_repair = new QPushButton(tr("一键修复"), this);
     m_uninstall = new QPushButton(tr("卸载环境"), this);
+    m_upgradeCheck = new QPushButton(tr("检查升级"), this);
     for (QPushButton *button : {m_install, m_repair, m_uninstall})
         button->setEnabled(false);
     m_install->setToolTip(tr("安装 KVM 组件并完成后续配置（最多两次授权）。"));
     m_repair->setToolTip(tr("检测缺失项并自动补齐；不会自动重启或注销。"));
     m_uninstall->setToolTip(tr("卸载 KVM 组件与服务；可选择保留或彻底删除 default 池内磁盘。"));
+    m_upgradeCheck->setToolTip(tr("检查 6 个 KVM 组件包的仓库候选版本（只读），"
+                                  "可选择仅升级这些组件；不做全系统升级、不自动升级。"));
 
     m_updated = new QLabel(this);
     QFont smallFont = m_updated->font();
@@ -164,11 +178,13 @@ EnvManagerPage::EnvManagerPage(LibvirtService *libvirt, QWidget *parent)
     actions->addWidget(m_install);
     actions->addWidget(m_repair);
     actions->addWidget(m_uninstall);
+    actions->addWidget(m_upgradeCheck);
     actions->addStretch(1);
     actions->addWidget(m_updated);
     layout->addLayout(actions);
 
     connect(m_refresh, &QPushButton::clicked, this, &EnvManagerPage::refresh);
+    connect(m_upgradeCheck, &QPushButton::clicked, this, &EnvManagerPage::checkUpgrades);
     connect(m_install, &QPushButton::clicked, this, [this] {
         if (!m_orchestrator)
             return;
@@ -239,12 +255,30 @@ EnvManagerPage::EnvManagerPage(LibvirtService *libvirt, QWidget *parent)
         const DetectResult result = m_watcher->result();
         m_localCards = result.cards;
         m_hostLocal = result.host;
+        m_installed = result.installed;
         m_haveLocal = true;
+        m_versions->setText(result.installed.isEmpty()
+                                ? tr("未检测到已安装的 KVM 组件")
+                                : versioninfo::versionLine(result.installed));
+        m_versions->setToolTip(versioninfo::installedDetail(result.installed));
         applyMerged();
         setBusy(false);
         m_lastDetectMs = QDateTime::currentMSecsSinceEpoch();
         m_updated->setText(tr("检测于 %1")
                                .arg(QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss"))));
+    });
+    connect(m_aptWatcher, &QFutureWatcher<QVector<versioninfo::UpdateItem>>::finished, this, [this] {
+        m_aptRunning = false;
+        m_updates = m_aptWatcher->result();
+        resetUpgradeUi();
+        if (m_updates.isEmpty()) {
+            const auto outcome = versioninfo::repositoryUsable()
+                                     ? versioninfo::CheckOutcome::NoUpdates
+                                     : versioninfo::CheckOutcome::NoRepository;
+            QMessageBox::information(this, tr("检查升级"), versioninfo::checkMessage(outcome));
+            return;
+        }
+        showUpgradeDialog();
     });
 
     if (m_libvirt) {
@@ -288,6 +322,7 @@ void EnvManagerPage::refresh()
         DetectResult result;
         result.cards = detector.detectLocal();
         result.host = detector.hostInfoLocal();
+        result.installed = versioninfo::readInstalled();
         return result;
     }));
 }
@@ -539,6 +574,270 @@ void EnvManagerPage::setOrchestrator(SetupOrchestrator *orchestrator)
         orchestrator->resume();
     }
     updateResumeBanner();
+}
+
+void EnvManagerPage::setPackageKit(PackageKitService *packageKit)
+{
+    m_packageKit = packageKit;
+    if (!packageKit)
+        return;
+
+    // 收集 GetUpdates 的候选包；白名单过滤在 buildUpdates 内完成。
+    connect(packageKit, &PackageKitService::package, this,
+            [this](const QString &id, uint) {
+        if (m_upgradePhase == UpgradePhase::Checking && !m_checkViaApt)
+            m_updateIds << id;
+    });
+    connect(packageKit, &PackageKitService::details, this,
+            [this](const QString &id, uint size) {
+        if (m_upgradePhase != UpgradePhase::Checking || m_checkViaApt)
+            return;
+        const QString name = PackageKitService::packageNameFromId(id);
+        if (!name.isEmpty())
+            m_updateSizes.insert(name, size);
+    });
+    connect(packageKit, &PackageKitService::progressChanged, this,
+            [this](const PackageKitService::Progress &progress) {
+        if (m_upgradePhase != UpgradePhase::Upgrading || m_upgradeViaHelper)
+            return;
+        m_stage->setVisible(true);
+        m_progress->setVisible(true);
+        if (progress.percentage < 0) {
+            m_progress->setRange(0, 0);
+        } else {
+            m_progress->setRange(0, 100);
+            m_progress->setValue(progress.percentage);
+        }
+        const QString suffix = progress.packageName.isEmpty()
+                                   ? QString()
+                                   : QStringLiteral("（%1）").arg(progress.packageName);
+        updateStageText(tr("正在升级 KVM 组件…%1").arg(suffix));
+    });
+    connect(packageKit, &PackageKitService::finished, this,
+            [this](PackageKitService::Exit exit, const QString &detail) {
+        if (m_upgradePhase == UpgradePhase::Checking) {
+            if (m_checkViaApt || m_aptRunning)
+                return;
+            if (exit == PackageKitService::Exit::Success
+                || exit == PackageKitService::Exit::NeedRestart) {
+                m_updates = versioninfo::buildUpdates(m_updateIds, m_installed,
+                                                      PackageKitService::whitelist(),
+                                                      m_updateSizes);
+                if (m_updates.isEmpty()) {
+                    const auto outcome = versioninfo::repositoryUsable()
+                                             ? versioninfo::CheckOutcome::NoUpdates
+                                             : versioninfo::CheckOutcome::NoRepository;
+                    finishCheckWithMessage(versioninfo::checkMessage(outcome));
+                } else {
+                    showUpgradeDialog();
+                }
+            } else {
+                // 事务失败不能当成「已是最新」：转 apt 只读模拟再判定。
+                m_checkViaApt = true;
+                runAptCheck();
+            }
+            return;
+        }
+        if (m_upgradePhase != UpgradePhase::Upgrading || m_upgradeViaHelper)
+            return;
+        if (exit == PackageKitService::Exit::Success)
+            finishUpgrade(true, QString());
+        else if (exit == PackageKitService::Exit::NeedRestart)
+            finishUpgrade(true, tr("建议重启系统以加载新版本组件。"));
+        else if (exit == PackageKitService::Exit::Cancelled)
+            finishUpgrade(false, tr("升级已取消。"));
+        else
+            finishUpgrade(false, detail.isEmpty() ? tr("升级失败。") : detail);
+    });
+    connect(packageKit, &PackageKitService::errorOccurred, this,
+            [this](uint code, const QString &message) {
+        if (m_upgradePhase == UpgradePhase::Checking) {
+            // code==0 = D-Bus/事务层失败（服务不可用）；单包提示不中断检查。
+            if (code == 0 && !m_checkViaApt && !m_aptRunning) {
+                m_checkViaApt = true;
+                runAptCheck();
+            }
+            return;
+        }
+        if (m_upgradePhase == UpgradePhase::Upgrading && !m_upgradeViaHelper) {
+            if (code == 0 && fallbackAptUpgrade(message))
+                return;
+            finishUpgrade(false, message);
+        }
+    });
+}
+
+void EnvManagerPage::setHelper(HelperClient *helper)
+{
+    m_helper = helper;
+    if (!helper)
+        return;
+    connect(helper, &HelperClient::finished, this,
+            [this](HelperClient::Result result, const QString &output, const QString &error) {
+        if (!m_upgradeViaHelper)
+            return;
+        m_upgradeViaHelper = false;
+        if (result == HelperClient::Result::Success)
+            finishUpgrade(true, output.trimmed());
+        else if (result == HelperClient::Result::Cancelled)
+            finishUpgrade(false, tr("授权已取消，未执行升级。"));
+        else
+            finishUpgrade(false, error.trimmed().isEmpty() ? tr("apt 升级失败。")
+                                                           : error.trimmed());
+    });
+}
+
+void EnvManagerPage::checkUpgrades()
+{
+    if (m_upgradePhase != UpgradePhase::Idle)
+        return;
+    m_upgradePhase = UpgradePhase::Checking;
+    m_checkViaApt = false;
+    m_aptRunning = false;
+    m_updateIds.clear();
+    m_updateSizes.clear();
+    m_updates.clear();
+    m_upgradeCheck->setEnabled(false);
+    m_upgradeCheck->setText(tr("检查中…"));
+
+    if (m_packageKit && !m_packageKit->isBusy()) {
+        if (m_packageKit->beginTransaction(PackageKitService::Method::GetUpdates))
+            return;
+    }
+    // PackageKit 缺失/忙/启动失败：走 apt 只读模拟。
+    m_checkViaApt = true;
+    runAptCheck();
+}
+
+void EnvManagerPage::runAptCheck()
+{
+    if (m_aptRunning)
+        return;
+    m_aptRunning = true;
+    m_upgradeCheck->setEnabled(false);
+    m_upgradeCheck->setText(tr("检查中…"));
+    // apt-get -s 只读模拟，不授权、不改系统、不占 dpkg 写锁。
+    m_aptWatcher->setFuture(QtConcurrent::run([] {
+        return versioninfo::simulateAptUpgrade();
+    }));
+}
+
+void EnvManagerPage::showUpgradeDialog()
+{
+    if (m_updates.isEmpty()) {
+        resetUpgradeUi();
+        return;
+    }
+
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("检查升级"));
+    auto *layout = new QVBoxLayout(&dialog);
+
+    auto *head = new QLabel(tr("发现 %1 个 KVM 组件可升级（仅升级以下组件，不做全系统升级）：")
+                                .arg(m_updates.size()),
+                            &dialog);
+    head->setWordWrap(true);
+    layout->addWidget(head);
+
+    auto *list = new QLabel(versioninfo::updatesText(m_updates), &dialog);
+    list->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    list->setWordWrap(true);
+    QFont mono = list->font();
+    mono.setFamily(QStringLiteral("monospace"));
+    list->setFont(mono);
+    layout->addWidget(list);
+
+    auto *note = new QLabel(tr("升级期间 libvirt 可能重启，正在运行的虚拟机会短暂受影响。"
+                               "本应用不自动创建快照；如需回滚请先自行确认可恢复。"),
+                            &dialog);
+    note->setWordWrap(true);
+    layout->addWidget(note);
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    buttons->button(QDialogButtonBox::Ok)->setText(tr("升级组件"));
+    buttons->button(QDialogButtonBox::Cancel)->setText(tr("取消"));
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addWidget(buttons);
+
+    if (dialog.exec() == QDialog::Accepted)
+        startUpgrade();
+    else
+        resetUpgradeUi();
+}
+
+void EnvManagerPage::startUpgrade()
+{
+    m_upgradePhase = UpgradePhase::Upgrading;
+    m_upgradeViaHelper = false;
+    m_upgradeCheck->setEnabled(false);
+    m_stage->setVisible(true);
+    m_progress->setVisible(true);
+    m_progress->setRange(0, 0);
+    m_cancel->hide();
+    updateStageText(tr("正在升级 KVM 组件…"));
+
+    if (m_packageKit && !m_updateIds.isEmpty()) {
+        if (m_packageKit->isBusy()) {
+            finishUpgrade(false, tr("系统正在安装更新，稍后重试。"));
+            return;
+        }
+        if (m_packageKit->beginTransaction(PackageKitService::Method::UpdatePackages,
+                                           m_updateIds))
+            return;
+    }
+    if (!fallbackAptUpgrade(QString()))
+        finishUpgrade(false, tr("PackageKit 与 apt 兜底均不可用，无法升级。"));
+}
+
+bool EnvManagerPage::fallbackAptUpgrade(const QString &reason)
+{
+    if (!m_helper || m_helper->isRunning())
+        return false;
+    m_upgradeViaHelper = true;
+    m_progress->setVisible(true);
+    m_progress->setRange(0, 0);
+    updateStageText(reason.isEmpty()
+                        ? tr("正在通过 apt 升级 KVM 组件（需要授权）…")
+                        : tr("%1，改用 apt 升级 KVM 组件（需要授权）…").arg(reason));
+    if (!m_helper->aptUpgrade()) {
+        m_upgradeViaHelper = false;
+        return false;
+    }
+    return true;
+}
+
+void EnvManagerPage::finishCheckWithMessage(const QString &text)
+{
+    resetUpgradeUi();
+    QMessageBox::information(this, tr("检查升级"), text);
+}
+
+void EnvManagerPage::finishUpgrade(bool ok, const QString &detail)
+{
+    if (m_upgradePhase != UpgradePhase::Upgrading)
+        return;
+    resetUpgradeUi();
+    m_progress->hide();
+    if (ok) {
+        updateStageText(detail.isEmpty() ? tr("KVM 组件已升级")
+                                         : tr("KVM 组件已升级。%1").arg(detail));
+        QMessageBox::information(this, tr("升级 KVM 组件"),
+                                 tr("KVM 组件升级完成。建议重启正在运行的虚拟机以使用新版本。"));
+        refresh();
+        return;
+    }
+    updateStageText(tr("升级失败：%1").arg(detail), true);
+    QMessageBox::warning(this, tr("升级 KVM 组件"), detail);
+}
+
+void EnvManagerPage::resetUpgradeUi()
+{
+    m_upgradePhase = UpgradePhase::Idle;
+    m_checkViaApt = false;
+    m_upgradeViaHelper = false;
+    m_upgradeCheck->setEnabled(true);
+    m_upgradeCheck->setText(tr("检查升级"));
 }
 
 void EnvManagerPage::updateStageText(const QString &text, bool error)

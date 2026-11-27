@@ -131,14 +131,18 @@ int main(int argc, char *argv[])
         target = QStringLiteral("/etc/libvirt");
         break;
     case helperguard::Operation::AptInstall:
-    case helperguard::Operation::AptRemove: {
+    case helperguard::Operation::AptRemove:
+    case helperguard::Operation::AptUpgrade: {
         // apt 兜底：只允许固定 KVM 安装集；参数为空表示整个安装集。
         QStringList packages;
         for (int i = 2; i < args.size(); ++i)
             packages << args.at(i);
         if (!helperguard::validAptPackages(packages))
             return reject(opName.toUtf8().constData(), QStringLiteral("package not allowed"), caller);
-        command = helperguard::aptArgv(op == helperguard::Operation::AptInstall, packages);
+        if (op == helperguard::Operation::AptUpgrade)
+            command = helperguard::aptUpgradeArgv(packages);
+        else
+            command = helperguard::aptArgv(op == helperguard::Operation::AptInstall, packages);
         target = packages.isEmpty() ? QStringLiteral("kvm-set") : packages.join(QLatin1Char(','));
         break;
     }
@@ -154,7 +158,8 @@ int main(int argc, char *argv[])
 
     // argv 直传，不经 shell：QProcess::start(program, arguments) 内部走 execve。
     const bool isApt = op == helperguard::Operation::AptInstall
-                       || op == helperguard::Operation::AptRemove;
+                       || op == helperguard::Operation::AptRemove
+                       || op == helperguard::Operation::AptUpgrade;
     QProcess proc;
     if (isApt) {
         // apt 非交互（避免 stdebconf 等弹交互），并放宽超时：装包可能持续数分钟。

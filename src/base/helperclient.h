@@ -40,6 +40,8 @@ public:
     // PackageKit 不可用时的 apt 兜底：只允许固定 KVM 安装集（helper 内白名单校验）。
     // packages 为空表示整个安装集；install=false 对应 apt remove（保留配置文件）。
     bool aptPackages(bool install, const QStringList &packages = QStringList());
+    // M1-⑨：只升级已安装组件（apt-get install --only-upgrade），同样只允许安装集。
+    bool aptUpgrade(const QStringList &packages = QStringList());
 
     // 纯函数：退出码 → 结果（126/127 = pkexec 授权取消）。
     static Result resultFromExitCode(int exitCode);

@@ -8,8 +8,11 @@
 
 #include "base/envdetector.h"
 #include "base/libvirttypes.h"
+#include "base/versioninfo.h"
 
 #include <QFutureWatcher>
+#include <QMap>
+#include <QStringList>
 #include <QVector>
 #include <QWidget>
 
@@ -20,6 +23,8 @@ class QFrame;
 class AppConfig;
 class LibvirtService;
 class SetupOrchestrator;
+class PackageKitService;
+class HelperClient;
 
 class EnvManagerPage : public QWidget
 {
@@ -35,6 +40,10 @@ public:
     // 为空时保持旧行为（启动自动续装）。
     void setAppConfig(AppConfig *config) { m_appConfig = config; }
 
+    // M1-⑨：注入包管理器与 helper 后可「检查升级 / 升级 KVM 组件」；为空时仅显示版本。
+    void setPackageKit(PackageKitService *packageKit);
+    void setHelper(HelperClient *helper);
+
     // 立即发起一次检测；已有检测在跑时忽略。
     void refresh();
 
@@ -45,6 +54,7 @@ private:
     struct DetectResult {
         QVector<env::CardResult> cards;
         env::HostInfo host;
+        QMap<QString, QString> installed;
     };
 
     struct CardUi {
@@ -62,6 +72,17 @@ private:
     void updateStageText(const QString &text, bool error = false);
     void updateResumeBanner();
 
+    // ---- M1-⑨ 版本检测与升级 ----
+    enum class UpgradePhase { Idle, Checking, Upgrading };
+    void checkUpgrades();
+    void runAptCheck();
+    void showUpgradeDialog();
+    void startUpgrade();
+    bool fallbackAptUpgrade(const QString &reason);
+    void finishCheckWithMessage(const QString &text);
+    void finishUpgrade(bool ok, const QString &detail);
+    void resetUpgradeUi();
+
     QVector<CardUi> m_cards;
     QFrame *m_banner = nullptr;
     QLabel *m_bannerText = nullptr;
@@ -71,6 +92,7 @@ private:
     bool m_resumePending = false;
     QLabel *m_summary = nullptr;
     QLabel *m_host = nullptr;
+    QLabel *m_versions = nullptr;
     QLabel *m_updated = nullptr;
     QLabel *m_stage = nullptr;
     QProgressBar *m_progress = nullptr;
@@ -78,11 +100,25 @@ private:
     QPushButton *m_install = nullptr;
     QPushButton *m_repair = nullptr;
     QPushButton *m_uninstall = nullptr;
+    QPushButton *m_upgradeCheck = nullptr;
     QPushButton *m_cancel = nullptr;
     SetupOrchestrator *m_orchestrator = nullptr;
     LibvirtService *m_libvirt = nullptr;
+    PackageKitService *m_packageKit = nullptr;
+    HelperClient *m_helper = nullptr;
     QFutureWatcher<DetectResult> *m_watcher = nullptr;
+    QFutureWatcher<QVector<versioninfo::UpdateItem>> *m_aptWatcher = nullptr;
     qint64 m_lastDetectMs = 0;
+
+    // 版本/升级状态：信号回调按 phase 门控，避免与编排器共用 PackageKit 时串扰。
+    UpgradePhase m_upgradePhase = UpgradePhase::Idle;
+    bool m_checkViaApt = false;
+    bool m_aptRunning = false;
+    bool m_upgradeViaHelper = false;
+    QMap<QString, QString> m_installed;
+    QStringList m_updateIds;
+    QMap<QString, quint64> m_updateSizes;
+    QVector<versioninfo::UpdateItem> m_updates;
 
     // 本地检测结果（后台线程产出）与 libvirt 三卡（主线程由服务快照构造）分开缓存。
     QVector<env::CardResult> m_localCards;

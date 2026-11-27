@@ -16,7 +16,7 @@
 namespace helperguard {
 
 enum class Operation { AddGroups, RemoveGroups, ServiceCtl, ReadVmLog, BridgeCtl,
-                       ListLibvirtClients, PurgeConfig, AptInstall, AptRemove };
+                       ListLibvirtClients, PurgeConfig, AptInstall, AptRemove, AptUpgrade };
 enum class ServiceAction { Start, Stop, Enable, Disable };
 
 QString operationName(Operation op);
@@ -57,6 +57,8 @@ bool isKvmPackage(const QString &name);
 bool validAptPackages(const QStringList &packages);
 // install=true → apt-get install；false → apt-get remove（保留配置文件，与 PackageKit 行为一致）。
 QStringList aptArgv(bool install, const QStringList &packages);
+// M1-⑨：PackageKit 不可用时升级兜底，只做 --only-upgrade，不安装新包。
+QStringList aptUpgradeArgv(const QStringList &packages);
 
 } // namespace helperguard
 

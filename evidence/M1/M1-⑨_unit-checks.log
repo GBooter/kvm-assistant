@@ -1,0 +1,41 @@
+PASS: appconfig 19 checks, 0 failures
+PASS: settingslogic 16 checks, 0 failures
+PASS: envdetector 37 checks, 0 failures
+PASS: packagekitservice 41 checks, 0 failures
+PASS: helper 106 checks, 0 failures
+PASS: orchestrator 105 checks, 0 failures
+PASS: xmlbuilder 70 checks, 0 failures
+PASS: capabilitytable 36 checks, 0 failures
+PASS: viewerlauncher 15 checks, 0 failures
+PASS: wizardlogic 41 checks, 0 failures
+PASS: vmstate 20 checks, 0 failures
+PASS: libvirtmapping 18 checks, 0 failures
+PASS: libvirtreader 59 checks, 0 failures
+PASS: vmlistmodel 13 checks, 0 failures
+PASS: libvirtservice 4 checks, 0 failures
+PASS: libvirtwriter 14 checks, 0 failures
+PASS: libvirtwrite-integration 48 checks, 0 failures
+PASS: osidentity 12 checks, 0 failures
+PASS: snapshotlogic 24 checks, 0 failures
+PASS: configtransaction 16 checks, 0 failures
+PASS: poolpolicy 13 checks, 0 failures
+envmanagerlogic 64 checks, 0 failures
+PASS: snapshotwrite 30 checks, 0 failures
+PASS: resize 21 checks, 0 failures
+PASS: domaincopy 42 checks, 0 failures
+PASS: clone-migrate 39 checks, 0 failures
+PASS: vmconfiglogic 33 checks, 0 failures
+PASS: compute-network 44 checks, 0 failures
+PASS: isolibrary 17 checks, 0 failures
+20 checks, 0 failures
+29 checks, 0 failures
+15 checks, 0 failures
+PASS: versioninfo 45 checks, 0 failures
+PASS: isoimport 17 checks, 0 failures
+PASS: errorl10n 21 checks, 0 failures
+PASS: nat 17 checks, 0 failures
+PASS: netlogic 27 checks, 0 failures
+PASS: ui-matrix 13 checks, 0 failures (scale=1, dpr=1.00, main=960x640, detail=900x620)
+PASS: ui-matrix 13 checks, 0 failures (scale=1.75, dpr=1.75, main=1680x1120, detail=1575x1085)
+PASS: vmdetailpage 59 checks, 0 failures
+100% tests passed, 0 tests failed out of 41

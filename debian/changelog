@@ -1,3 +1,13 @@
+kvm-assistant (0.5.0-22) unstable; urgency=medium
+
+  * 环境管家新增组件版本行与「检查升级」：读取 dpkg 已装六包版本，
+    经 PackageKit GetUpdates 或 apt-get -s 只读模拟展示仓库候选
+    （包名/当前→候选/大小）；新增受控「升级 KVM 组件」，仅白名单六包，
+    不做全系统升级、不自动升级；PackageKit 不可用时经 helper apt-upgrade
+    兜底（--only-upgrade），非白名单包一律拒绝。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Fri, 27 Nov 2026 18:00:00 +0800
+
 kvm-assistant (0.5.0-21) unstable; urgency=medium
 
   * 克隆对话框新增「链接克隆」：为每个磁盘创建 qcow2 叠加卷（backingStore

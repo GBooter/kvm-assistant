@@ -155,6 +155,8 @@
 
 **V1 验证**：只读「检查升级」展示真实仓库结果；若需执行升级，仅在 V1 内对 6 包执行并可回滚，宿主一律只读。风险：升级可能改变 V1 内 libvirt 版本，需先做 V1 快照/留证。
 
+**实施偏差（2026-11-27）**：新增 `versioninfo` 纯逻辑与 `simulateAptUpgrade()` 只读兜底（`apt-get -s`），使 PackageKit 不可用时仍能展示真实仓库候选；`Details` 信号用于大小，缺失显示「未知」；`UpdatePackages` 在 `beginTransaction` 入口二次白名单过滤。真实升级未执行（需 V1 快照/回滚），本批只读检查在宿主验证通过，详见 `evidence/M1/M1-⑨_验证记录.md`。
+
 ---
 
 ### M1-⑩ RepairSystem 实测与决策（T-33）
@@ -234,6 +236,6 @@ Track V 验收（环境就绪即做，可与上述并行）
 | M3a-⑩ 备份导出 | 已完成（单元+构建+代码评审子项；真实域导出/取消受环境限制未端到端） | `evidence/M3a/M3a-⑩_影响分析.md`、`M3a-⑩_验证记录.md`、`M3a-⑩_ctest.log` |
 | M3a-⑪ 导入恢复 | 已完成（单元+构建+代码评审子项；真实备份恢复受环境限制未端到端） | `evidence/M3a/M3a-⑪_影响分析.md`、`M3a-⑪_验证记录.md`、`M3a-⑪_ctest.log` |
 | M3a-⑫ 链接克隆 | 已完成（单元+构建+代码评审子项；真实叠加盘克隆受环境限制未端到端） | `evidence/M3a/M3a-⑫_影响分析.md`、`M3a-⑫_验证记录.md`、`M3a-⑫_ctest.log` |
-| M1-⑨ 版本升级 | 待授权 | — |
+| M1-⑨ 版本升级 | 已完成（单元+真实只读检查；真实升级受 V1 快照/回滚前置限制未执行） | `evidence/M1/M1-⑨_影响分析.md`、`M1-⑨_验证记录.md`、`M1-⑨_ctest.log`、`M1-⑨_readonly-check.log`、`ui/M1_9_env_scale1*.png` |
 | M1-⑩ RepairSystem 实测 | 待授权 | — |
 | Track V 验收闭环 | 按环境推进 | — |

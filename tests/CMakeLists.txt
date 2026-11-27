@@ -443,6 +443,19 @@ target_include_directories(kvm-assistant-test-clonelogic PRIVATE ${CMAKE_SOURCE_
 target_link_libraries(kvm-assistant-test-clonelogic PRIVATE Qt6::Core)
 add_test(NAME clonelogic COMMAND kvm-assistant-test-clonelogic)
 
+# ---- M1-⑨ 版本检测与升级纯逻辑 ----
+add_executable(kvm-assistant-test-versioninfo
+    test_versioninfo.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/versioninfo.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/envdetector.cpp
+)
+target_include_directories(kvm-assistant-test-versioninfo PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-versioninfo PRIVATE
+    Qt6::Core
+    PkgConfig::LIBVIRT
+)
+add_test(NAME versioninfo COMMAND kvm-assistant-test-versioninfo)
+
 add_executable(kvm-assistant-test-isoimport
     test_isoimport.cpp
     ${CMAKE_SOURCE_DIR}/src/base/libvirtwriter.cpp
@@ -514,6 +527,7 @@ add_executable(kvm-assistant-test-ui-matrix
     ${CMAKE_SOURCE_DIR}/src/base/setupstate.cpp
     ${CMAKE_SOURCE_DIR}/src/base/repairplan.cpp
     ${CMAKE_SOURCE_DIR}/src/base/packagekitservice.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/versioninfo.cpp
     ${CMAKE_SOURCE_DIR}/src/base/helperclient.cpp
     ${CMAKE_SOURCE_DIR}/src/base/libvirtservice.cpp
     ${CMAKE_SOURCE_DIR}/src/base/libvirtworker.cpp

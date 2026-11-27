@@ -34,6 +34,7 @@ QString operationName(Operation op)
     case Operation::PurgeConfig:  return QStringLiteral("purge-libvirt-config");
     case Operation::AptInstall:   return QStringLiteral("apt-install");
     case Operation::AptRemove:    return QStringLiteral("apt-remove");
+    case Operation::AptUpgrade:   return QStringLiteral("apt-upgrade");
     }
     return QString();
 }
@@ -44,7 +45,7 @@ bool parseOperation(const QString &name, Operation &out)
                              Operation::ServiceCtl, Operation::ReadVmLog,
                              Operation::BridgeCtl, Operation::ListLibvirtClients,
                              Operation::PurgeConfig, Operation::AptInstall,
-                             Operation::AptRemove};
+                             Operation::AptRemove, Operation::AptUpgrade};
     for (Operation op : all) {
         if (operationName(op) == name) {
             out = op;
@@ -65,6 +66,7 @@ bool isAllowedOperation(Operation op)
     case Operation::PurgeConfig:
     case Operation::AptInstall:
     case Operation::AptRemove:
+    case Operation::AptUpgrade:
         return true;
     // v4.2 桥接灰置：一期不实现，任何 bridge-ctl 调用一律拒绝。
     case Operation::BridgeCtl:
@@ -199,7 +201,8 @@ QString binaryFor(Operation op)
     case Operation::PurgeConfig:  return QStringLiteral("/usr/bin/rm");
     case Operation::ListLibvirtClients: return QString();   // 内置只读扫描，不执行外部程序
     case Operation::AptInstall:
-    case Operation::AptRemove:    return QStringLiteral("/usr/bin/apt-get");
+    case Operation::AptRemove:
+    case Operation::AptUpgrade:   return QStringLiteral("/usr/bin/apt-get");
     case Operation::BridgeCtl:    return QString();   // 一期不提供二进制
     }
     return QString();
@@ -266,6 +269,23 @@ QStringList aptArgv(bool install, const QStringList &packages)
                      QStringLiteral("-y"), QStringLiteral("-o"),
                      QStringLiteral("DPkg::Lock::Timeout=120"),
                      install ? QStringLiteral("install") : QStringLiteral("remove"),
+                     QStringLiteral("--")};
+    const QStringList targets = packages.isEmpty() ? kvmPackageSet() : packages;
+    for (const QString &pkg : targets) {
+        if (isKvmPackage(pkg))   // 双重防御：非白名单包名一律不进入 argv
+            argv << pkg;
+    }
+    return argv;
+}
+
+QStringList aptUpgradeArgv(const QStringList &packages)
+{
+    // apt-get -y -o DPkg::Lock::Timeout=120 install --only-upgrade -- <安装集>
+    // 只升级已安装的组件，不安装新包、不做全系统升级。
+    QStringList argv{binaryFor(Operation::AptUpgrade),
+                     QStringLiteral("-y"), QStringLiteral("-o"),
+                     QStringLiteral("DPkg::Lock::Timeout=120"),
+                     QStringLiteral("install"), QStringLiteral("--only-upgrade"),
                      QStringLiteral("--")};
     const QStringList targets = packages.isEmpty() ? kvmPackageSet() : packages;
     for (const QString &pkg : targets) {

@@ -10,6 +10,7 @@
 #include <QDBusPendingReply>
 #include <QDebug>
 #include <QFileInfo>
+#include <QSet>
 #include <QTimer>
 
 #include "envdetector.h"
@@ -80,7 +81,8 @@ void PackageKitService::cleanupTransaction()
     // 断开旧路径上的全部事务信号：即使守护进程稍后补发 Finished，也不会再进入 onTxSignal。
     if (!d->txPath.isEmpty()) {
         QDBusConnection bus = QDBusConnection::systemBus();
-        const char *signalNames[] = {"ItemProgress", "Package", "ErrorCode", "Finished", "RequireRestart"};
+        const char *signalNames[] = {"ItemProgress", "Package", "Details", "ErrorCode",
+                                     "Finished", "RequireRestart"};
         for (const char *sig : signalNames) {
             bus.disconnect(QLatin1String(PK_SERVICE), d->txPath, QLatin1String(PK_TX_IFACE),
                            QLatin1String(sig), this, SLOT(onTxSignal(QDBusMessage)));
@@ -178,6 +180,32 @@ QStringList PackageKitService::installSet()
     return env::EnvDetector::installSet();
 }
 
+QString PackageKitService::packageNameFromId(const QString &packageId)
+{
+    return packageId.section(QLatin1Char(';'), 0, 0);
+}
+
+QStringList PackageKitService::whitelistedUpdateIds(const QStringList &packageIds,
+                                                    const QStringList &whitelist)
+{
+    const QStringList allowed = whitelist.isEmpty() ? installSet() : whitelist;
+    QStringList result;
+    QSet<QString> seen;
+    for (const QString &id : packageIds) {
+        const QString name = packageNameFromId(id);
+        if (name.isEmpty() || !allowed.contains(name) || seen.contains(name))
+            continue;
+        seen.insert(name);
+        result << id;
+    }
+    return result;
+}
+
+QStringList PackageKitService::whitelist()
+{
+    return installSet();
+}
+
 bool PackageKitService::isBusy() const
 {
     return d->busy;
@@ -188,6 +216,13 @@ bool PackageKitService::beginTransaction(Method method, const QStringList &packa
 {
     if (d->busy)
         return false;   // 忙时不抢锁，直接拒绝并由 UI 提示稍后重试（T-16）
+
+    // M1-⑨：升级事务只允许安装集六包；过滤后为空直接拒绝，不创建事务。
+    const QStringList ids = (method == Method::UpdatePackages)
+                                ? whitelistedUpdateIds(packageIds)
+                                : packageIds;
+    if (method == Method::UpdatePackages && ids.isEmpty())
+        return false;
 
     cleanupTransaction();   // 清掉上一事务残留（正常路径应为空）
     d->busy = true;
@@ -208,7 +243,7 @@ bool PackageKitService::beginTransaction(Method method, const QStringList &packa
     QDBusPendingCallWatcher *watcher = new QDBusPendingCallWatcher(pending, this);
     // id 与 flags 通过属性暂存到 watcher，避免 lambda 捕获裸指针生命周期问题。
     watcher->setProperty("pk.method", static_cast<int>(method));
-    watcher->setProperty("pk.ids", packageIds);
+    watcher->setProperty("pk.ids", ids);
     watcher->setProperty("pk.autoremove", autoremove);
     watcher->setProperty("pk.force", transactionFlagsForce);
 
@@ -251,7 +286,8 @@ void PackageKitService::onCreateFinished(QDBusPendingCallWatcher *watcher)
     // 服务未激活/内省失败时静默返回 false，所有信号都收不到。改用 QDBusConnection 按名连接，
     // 不依赖内省。实测 5 个连接均返回 true。
     QDBusConnection bus = QDBusConnection::systemBus();
-    const char *signalNames[] = {"ItemProgress", "Package", "ErrorCode", "Finished", "RequireRestart"};
+    const char *signalNames[] = {"ItemProgress", "Package", "Details", "ErrorCode",
+                                 "Finished", "RequireRestart"};
     for (const char *sig : signalNames) {
         bus.connect(QLatin1String(PK_SERVICE), path, QLatin1String(PK_TX_IFACE),
                     QLatin1String(sig), this, SLOT(onTxSignal(QDBusMessage)));
@@ -329,6 +365,9 @@ void PackageKitService::onTxSignal(const QDBusMessage &message)
     } else if (member == QLatin1String("Package")) {
         // Package(u info, s package_id, s summary)
         emit package(argStr(1), argUInt(0));
+    } else if (member == QLatin1String("Details")) {
+        // Details(s id, s summary, s license, s group, u size, s url)：size 为下载字节数。
+        emit details(argStr(0), argUInt(4));
     } else if (member == QLatin1String("ErrorCode")) {
         // ErrorCode(u code, s detail)
         const uint code = argUInt(0);

@@ -6,6 +6,8 @@ set(PROJECT_SOURCES
     base/envdetector.h
     base/packagekitservice.cpp
     base/packagekitservice.h
+    base/versioninfo.cpp
+    base/versioninfo.h
     base/helperclient.cpp
     base/helperclient.h
     base/setupstate.cpp

@@ -194,6 +194,36 @@ static void testAptFallback()
     check(!injected.contains(QStringLiteral("ovmf;rm -rf /")), "reject injected package");
 }
 
+static void testAptUpgrade()
+{
+    using namespace helperguard;
+    check(operationName(Operation::AptUpgrade) == QStringLiteral("apt-upgrade"),
+          "op name apt-upgrade");
+    Operation op = Operation::BridgeCtl;
+    check(parseOperation(QStringLiteral("apt-upgrade"), op) && op == Operation::AptUpgrade,
+          "parse apt-upgrade");
+    check(isAllowedOperation(Operation::AptUpgrade), "allow apt-upgrade");
+
+    const QStringList fixed = kvmPackageSet();
+    const QStringList argv = aptUpgradeArgv({});
+    check(argv.size() == 7 + fixed.size(), "apt upgrade argv length");
+    check(argv.at(0) == QStringLiteral("/usr/bin/apt-get"), "apt upgrade binary");
+    check(argv.at(1) == QStringLiteral("-y"), "apt upgrade -y");
+    check(argv.at(3) == QStringLiteral("DPkg::Lock::Timeout=120"), "apt upgrade lock timeout");
+    check(argv.at(4) == QStringLiteral("install"), "apt upgrade uses install subcommand");
+    check(argv.at(5) == QStringLiteral("--only-upgrade"), "apt upgrade only-upgrade");
+    check(argv.at(6) == QStringLiteral("--"), "apt upgrade argv separator");
+    check(argv.mid(7) == fixed, "apt upgrade targets install set");
+
+    const QStringList single = aptUpgradeArgv({QStringLiteral("libvirt-clients")});
+    check(single.last() == QStringLiteral("libvirt-clients") && single.size() == 8,
+          "apt upgrade single target");
+    const QStringList injected = aptUpgradeArgv({QStringLiteral("ovmf;rm -rf /")});
+    check(!injected.contains(QStringLiteral("ovmf;rm -rf /")), "apt upgrade rejects injected package");
+    check(injected.last() == QStringLiteral("--"), "apt upgrade injected target filtered out");
+    check(!validAptPackages({QStringLiteral("bash")}), "apt upgrade whitelist rejects bash");
+}
+
 static void testCountLibvirtClients()
 {
     using namespace helperguard;
@@ -231,6 +261,7 @@ int main(int argc, char *argv[])
     testHelperClient();
     testUninstallSupport();
     testAptFallback();
+    testAptUpgrade();
     testCountLibvirtClients();
     std::printf("%s: helper %d checks, %d failures\n",
                 failures ? "FAIL" : "PASS", checks, failures);

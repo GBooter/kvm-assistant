@@ -52,6 +52,12 @@ public:
     static bool needsRestart(bool requireRestartSignal, bool rebootMarkerExists);
     static QString errorMessage(uint errorCode, const QString &fallbackDetail = QString());
     static QStringList installSet();
+    // M1-⑨：package_id 形如 name;version;arch;repo。
+    static QString packageNameFromId(const QString &packageId);
+    // 按包名白名单过滤 / 去重（保持顺序）；whitelist 为空时使用安装集。
+    static QStringList whitelistedUpdateIds(const QStringList &packageIds,
+                                            const QStringList &whitelist = QStringList());
+    static QStringList whitelist();
     // 事务看门狗超时（毫秒）：方法调用成功但守护进程崩溃不发 Finished 时，兜底释放 busy。
     static int transactionTimeoutMs();
     // 信号归属判定（纯函数）：仅当前事务对象路径的信号才处理。
@@ -69,6 +75,8 @@ signals:
     // 第二参是 PkInfoEnum（installed=1 / available=2）：安装与卸载必须按安装状态筛选，
     // 否则会把 Resolve 一并返回的未安装 i386 候选塞进安装/卸载事务（V1 实测会导致失败）。
     void package(const QString &packageId, uint info);
+    // M1-⑨：Details(id, summary, license, group, size, url) 的下载大小（字节）。
+    void details(const QString &packageId, uint size);
     void finished(PackageKitService::Exit exit, const QString &detail);
     void errorOccurred(uint errorCode, const QString &message);
 

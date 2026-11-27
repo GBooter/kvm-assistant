@@ -109,3 +109,8 @@ bool HelperClient::aptPackages(bool install, const QStringList &packages)
     return invoke(install ? QStringLiteral("apt-install") : QStringLiteral("apt-remove"),
                   packages);
 }
+
+bool HelperClient::aptUpgrade(const QStringList &packages)
+{
+    return invoke(QStringLiteral("apt-upgrade"), packages);
+}

@@ -99,6 +99,29 @@ static void testInstallSetSingleSource()
     check(a.size() == 6 && a.contains(QStringLiteral("qemu-system-x86")), "install set 6 pkgs");
 }
 
+static void testUpdateWhitelist()
+{
+    check(PackageKitService::packageNameFromId(
+              QStringLiteral("qemu-system-x86;1:7.2;amd64;repo"))
+              == QStringLiteral("qemu-system-x86"), "package name from id");
+    check(PackageKitService::packageNameFromId(QString()).isEmpty(), "empty id -> empty name");
+
+    const QStringList ids{
+        QStringLiteral("qemu-system-x86;1:7.2;amd64;repo"),
+        QStringLiteral("bash;5.2;amd64;repo"),
+        QStringLiteral("ovmf;2023.11;amd64;repo"),
+        QStringLiteral("qemu-system-x86;1:7.3;amd64;repo"),
+    };
+    const QStringList filtered = PackageKitService::whitelistedUpdateIds(ids);
+    check(filtered.size() == 2, "update ids filtered to whitelist and deduped");
+    check(filtered.at(0).startsWith(QStringLiteral("qemu-system-x86;1:7.2")),
+          "first duplicate kept (order preserved)");
+    check(filtered.at(1).startsWith(QStringLiteral("ovmf;")), "second whitelisted id kept");
+    check(PackageKitService::whitelistedUpdateIds({QStringLiteral("bash;5.2;amd64;repo")}).isEmpty(),
+          "non-whitelisted update rejected");
+    check(PackageKitService::whitelist().size() == 6, "update whitelist equals install set");
+}
+
 int main(int argc, char *argv[])
 {
     QCoreApplication app(argc, argv);
@@ -110,6 +133,7 @@ int main(int argc, char *argv[])
     testExitMapping();
     testRestartDecision();
     testInstallSetSingleSource();
+    testUpdateWhitelist();
     std::printf("%s: packagekitservice %d checks, %d failures\n",
                 failures ? "FAIL" : "PASS", checks, failures);
     return failures ? 1 : 0;

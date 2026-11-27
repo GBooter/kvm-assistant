@@ -103,6 +103,8 @@ int main(int argc, char *argv[])
     isoPage->setAppConfig(&appConfig);
     envPage->setAppConfig(&appConfig);
     envPage->setOrchestrator(&orchestrator);
+    envPage->setPackageKit(&packageKit);
+    envPage->setHelper(&helper);
 
     QObject::connect(&libvirt, &LibvirtService::snapshotReady,
                      &vmModel, &VmListModel::setSnapshot);
