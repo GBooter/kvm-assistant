@@ -16,9 +16,10 @@
 | 2 | 已有虚拟机无「打开显示」入口；`autoOpenViewer` 未生效 | §2.2.2、§2.4.8 | ViewerLauncher 仅创建向导调用一次 | **M2-⑧** | T-06/T-07 自动打开子项；T-27 仍受 guest 限制 |
 | 3 | 配置中心不能拖拽挂载 ISO（U2 仅在向导） | §2.3 第 1 步、§2.4.3 | 详情页换盘只有文件对话框 | **M3a-⑨** | T-37 收口、T-22 |
 | 4 | 无备份导出（卷流下载到用户目录） | §2.4.5 | 只有克隆与池间迁移 | **M3a-⑩** | 方案条目（无 T 编号） |
-| 5 | 无版本检测与「升级 KVM 组件」 | §2.1.4 | PackageKit 有 GetUpdates 枚举但无 UI/事务 | **M1-⑨** | 方案条目；T-32a 相邻 |
-| 6 | RepairSystem 包系统修复维持降级，未做真实修复实测 | §2.1.3、F4 | `repairSystemText(false)` 恒输出手动指引 | **M1-⑩** | T-33、T-32a |
-| 7 | 35 项验收未端到端闭环 | 矩阵 §0 | 4 项通过、35 项仅子项证据 | **Track V** | T-01~T-38 剩余项 |
+| 5 | 备份无法直接恢复（仅有导出，需手工 virsh define） | §M3a-⑩ | 导出目录需手工改路径/注册 | **M3a-⑪** | 方案条目（无 T 编号） |
+| 6 | 无版本检测与「升级 KVM 组件」 | §2.1.4 | PackageKit 有 GetUpdates 枚举但无 UI/事务 | **M1-⑨** | 方案条目；T-32a 相邻 |
+| 7 | RepairSystem 包系统修复维持降级，未做真实修复实测 | §2.1.3、F4 | `repairSystemText(false)` 恒输出手动指引 | **M1-⑩** | T-33、T-32a |
+| 8 | 35 项验收未端到端闭环 | 矩阵 §0 | 4 项通过、35 项仅子项证据 | **Track V** | T-01~T-38 剩余项 |
 
 > 说明：第 1/4/5 项在 T-01~T-38 中无独立编号，完成后在矩阵 §0 增补「方案一期功能条目覆盖」注记，**不新增 T 编号、不改变 39 行统计口径**。
 
@@ -102,6 +103,23 @@
 **测试**：新增 `tests/test_exportlogic.cpp`（磁盘枚举顺序、文件名与重名、空间预检、取消清理决策）；V1 集成：小容量测试域导出后比对文件大小与 `qcow2` 头，二次导出重名后缀正确。
 
 **说明**：导出为「目录 + 原始 qcow2 + XML」，不打包 tar（可取消、避免双倍临时占用）；链接克隆仍归二期。
+
+---
+
+### M3a-⑪ 导入恢复（M3a-⑩ 备份）
+
+**目标**：把 M3a-⑩ 导出的备份目录恢复为新建虚拟机；入口在虚拟机列表页。
+
+**改动点**
+- 新增 `src/base/importlogic.h`：备份目录校验（必须存在可解析的 `domain.xml` 与全部磁盘文件；按 XML 顺序映射 `<域名>-<序号>.qcow2`，缺失回退原文件名）、默认恢复名 `<原名>-restored`、池内卷名 `<新名>-disk<序号>.qcow2`、空间预检、qcow2 头虚拟容量。
+- `src/base/libvirtwriter.{h,cpp}`：`importDomainBackup(backupDir, newName, targetPool, progress, cancelled, &error)`：名称冲突检查 → 池空间预检 → 逐盘建卷并流式上传 → `domaincopy::rewriteForClone` 重写名称/UUID/MAC/nvram/磁盘路径 → `virDomainDefineXML`（不启动）；取消/失败删除本次创建卷。
+- `src/base/libvirtworker.{h,cpp}`：`WriteRequest::ImportBackup`，复用 `m_cancelCopy` 与 `importProgress`。
+- `src/base/libvirtservice.{h,cpp}`：对外 `importDomainBackup`。
+- `src/ui/vmlistpage.{h,cpp}`：「新建」旁新增「导入…」→ 选择备份目录 → 名称/目标池对话框 → 进度/取消；`src/main.cpp` 注入 `poolsReady`/`importProgress`。
+
+**测试**：新增 `tests/test_importlogic.cpp`（备份目录校验与缺失、磁盘映射与回退、默认名/卷名冲突、空间预检、qcow2 头）；V1 集成受无域限制，不记端到端。
+
+**说明**：不覆盖同名虚拟机（冲突可改新名称）；不打包 tar、不做增量恢复、不自动启动。
 
 ---
 
@@ -196,6 +214,7 @@ Track V 验收（环境就绪即做，可与上述并行）
 | M2-⑧ 打开显示 | 已完成（单元+离屏子项；真实拉起/双击/自动打开受 V1 无域与宿主输入限制未端到端） | `evidence/M2/M2-⑧_影响分析.md`、`M2-⑧_验证记录.md`、`M2-⑧_ctest.log`、`ui/M2_8_*.png` |
 | M3a-⑨ 拖拽 ISO | 已完成（单元+离屏开关子项；拖拽手势与真实导入挂载受环境限制未端到端） | `evidence/M3a/M3a-⑨_影响分析.md`、`M3a-⑨_验证记录.md`、`M3a-⑨_ctest.log` |
 | M3a-⑩ 备份导出 | 已完成（单元+构建+代码评审子项；真实域导出/取消受环境限制未端到端） | `evidence/M3a/M3a-⑩_影响分析.md`、`M3a-⑩_验证记录.md`、`M3a-⑩_ctest.log` |
+| M3a-⑪ 导入恢复 | 已完成（单元+构建+代码评审子项；真实备份恢复受环境限制未端到端） | `evidence/M3a/M3a-⑪_影响分析.md`、`M3a-⑪_验证记录.md`、`M3a-⑪_ctest.log` |
 | M1-⑨ 版本升级 | 待授权 | — |
 | M1-⑩ RepairSystem 实测 | 待授权 | — |
 | Track V 验收闭环 | 按环境推进 | — |

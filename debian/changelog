@@ -1,3 +1,11 @@
+kvm-assistant (0.5.0-20) unstable; urgency=medium
+
+  * 虚拟机列表新增「导入…」：从 M3a-⑩ 备份目录恢复为新建虚拟机，
+    磁盘复制到所选存储池并重写 UUID/MAC/nvram/磁盘路径后 define；
+    支持进度与取消，失败或取消清理本次创建卷；新增导入纯逻辑与单测。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Fri, 27 Nov 2026 14:00:00 +0800
+
 kvm-assistant (0.5.0-19) unstable; urgency=medium
 
   * 详情页磁盘标签新增「备份导出…」：关机态将全部本地磁盘流下载到所选目录，

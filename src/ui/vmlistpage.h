@@ -13,6 +13,7 @@ class HelperClient;
 class VmListModel;
 class QAction;
 class QLabel;
+class QProgressDialog;
 class QStackedWidget;
 class QTableView;
 class QToolButton;
@@ -31,6 +32,9 @@ public:
 public slots:
     void setConnectionState(bool connected, const QString &message);
     void showOperationResult(bool ok, const QString &message);
+    // M3a-⑪：导入恢复需要目标存储池列表与进度。
+    void setPools(const QVector<libvirtdata::PoolDetail> &pools);
+    void showImportProgress(int percent, const QString &message);
 
 signals:
     void refreshRequested();
@@ -39,6 +43,7 @@ signals:
 
 private slots:
     void updateActions();
+    void importBackup();
 
 private:
     QStringList selectedNames() const;
@@ -58,6 +63,7 @@ private:
 
     QAction *m_startAction = nullptr;
     QAction *m_createAction = nullptr;
+    QAction *m_importAction = nullptr;
     QAction *m_shutdownAction = nullptr;
     QAction *m_deleteAction = nullptr;
     QAction *m_forceOffAction = nullptr;
@@ -75,6 +81,9 @@ private:
     QAction *m_logAction = nullptr;
     QAction *m_viewAction = nullptr;
     QToolButton *m_moreButton = nullptr;
+    QProgressDialog *m_importProgress = nullptr;
+
+    QVector<libvirtdata::PoolDetail> m_pools;
 
     bool m_connected = false;
 };

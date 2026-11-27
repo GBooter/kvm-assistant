@@ -407,6 +407,18 @@ void LibvirtWorker::executeWrite(const WriteRequest &request)
             message = QStringLiteral("已导出到：%1").arg(request.arg);
         break;
     }
+    case WriteRequest::ImportBackup: {
+        m_cancelCopy.store(false);
+        const auto progress = [this](int percent, const QString &progressMessage) {
+            emit importProgress(percent, progressMessage);
+        };
+        const auto cancelled = [this] { return m_cancelCopy.load(); };
+        ok = libvirtwrite::importDomainBackup(request.arg, request.name, request.description,
+                                              progress, cancelled, &error);
+        if (ok)
+            message = QStringLiteral("已导入恢复：%1").arg(request.name);
+        break;
+    }
     case WriteRequest::CreateDomain: {
         const auto progress = [this](int percent, const QString &progressMessage) {
             emit importProgress(percent, progressMessage);

@@ -102,6 +102,13 @@ bool exportDomainDisks(const QString &domainName, const QString &destDir,
                        const ProgressCallback &progress, const CancelCheck &cancelled,
                        QString *error);
 
+// ---- 导入恢复（M3a-⑪）----
+// 从 M3a-⑩ 备份目录恢复为新建虚拟机：磁盘复制到目标池，重写名称/UUID/MAC/
+// nvram/磁盘路径后 define（不启动）。取消/失败删除本次创建的池卷。
+bool importDomainBackup(const QString &backupDir, const QString &newName,
+                        const QString &targetPoolName, const ProgressCallback &progress,
+                        const CancelCheck &cancelled, QString *error);
+
 // ---- 显示 / 磁盘增删（M3a-D8）----
 bool setVideoModel(const QString &domainName, const QString &model, QString *error);
 bool addDisk(const QString &domainName, const QString &poolName, int sizeGiB, QString *error);

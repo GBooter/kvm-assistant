@@ -45,6 +45,7 @@ set(PROJECT_SOURCES
     base/isolibrary.cpp
     base/isolibrary.h
     base/exportlogic.h
+    base/importlogic.h
     base/errorl10n.cpp
     base/errorl10n.h
     base/poolpolicy.cpp

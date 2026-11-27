@@ -3,6 +3,7 @@
 #include "base/libvirtreader.h"
 #include "base/domaincopy.h"
 #include "base/exportlogic.h"
+#include "base/importlogic.h"
 #include "base/isolibrary.h"
 #include "base/snapshotlogic.h"
 #include "base/vmconfiglogic.h"
@@ -1954,6 +1955,172 @@ bool exportDomainDisks(const QString &domainName, const QString &destDir,
 
     if (progress)
         progress(100, QStringLiteral("备份导出完成"));
+    return true;
+}
+
+bool importDomainBackup(const QString &backupDir, const QString &newName,
+                        const QString &targetPoolName, const ProgressCallback &progress,
+                        const CancelCheck &cancelled, QString *error)
+{
+    const importlogic::BackupInfo backup = importlogic::inspectBackupDir(backupDir);
+    if (!backup.ok)
+        return fail(error, backup.error);
+
+    const QString trimmedName = newName.trimmed();
+    const QString nameProblem = domaincopy::nameError(trimmedName, QStringList());
+    if (!nameProblem.isEmpty())
+        return fail(error, nameProblem);
+
+    ConnectionGuard conn;
+    if (!openRw(conn, error))
+        return false;
+    virResetLastError();
+    DomainGuard existing{lookup(conn.conn, trimmedName, nullptr)};
+    if (existing.domain)
+        return fail(error, QStringLiteral("虚拟机名称已存在：%1").arg(trimmedName));
+    virResetLastError();
+
+    PoolGuard target{virStoragePoolLookupByName(conn.conn, targetPoolName.toUtf8().constData())};
+    if (!target.pool)
+        return fail(error, QStringLiteral("存储池不存在：%1").arg(targetPoolName));
+    if (virStoragePoolIsActive(target.pool) != 1 && virStoragePoolCreate(target.pool, 0) < 0)
+        return fail(error, QStringLiteral("无法启动目标池：%1").arg(libvirtdata::lastErrorText()));
+    virStoragePoolRefresh(target.pool, 0);
+
+    qint64 requiredBytes = 0;
+    for (const importlogic::DiskMapping &disk : backup.disks)
+        requiredBytes += QFileInfo(disk.filePath).size();
+
+    virStoragePoolInfo poolInfo;
+    if (virStoragePoolGetInfo(target.pool, &poolInfo) < 0)
+        return fail(error, libvirtdata::lastErrorText());
+    const QString spaceProblem =
+        importlogic::spaceError(qint64(poolInfo.available), requiredBytes);
+    if (!spaceProblem.isEmpty())
+        return fail(error, spaceProblem);
+
+    QStringList existingVolumes;
+    virStorageVolPtr *volumes = nullptr;
+    const int count = virStoragePoolListAllVolumes(target.pool, &volumes, 0);
+    if (count >= 0) {
+        for (int i = 0; i < count; ++i) {
+            if (!volumes[i])
+                continue;
+            if (const char *name = virStorageVolGetName(volumes[i]))
+                existingVolumes << QString::fromUtf8(name);
+            virStorageVolFree(volumes[i]);
+        }
+        free(volumes);
+    } else {
+        virResetLastError();
+    }
+
+    QHash<QString, QString> pathMap;
+    QStringList newPaths;
+    const auto cleanupVolumes = [&] {
+        for (const QString &path : newPaths)
+            deleteVolumeByPath(conn.conn, path, nullptr);
+    };
+    const auto failWithCleanup = [&](const QString &message) {
+        cleanupVolumes();
+        return fail(error, message);
+    };
+    const auto cancelledNow = [&cancelled] { return cancelled && cancelled(); };
+
+    if (progress)
+        progress(0, QStringLiteral("正在准备导入恢复…"));
+
+    for (int i = 0; i < backup.disks.size(); ++i) {
+        const importlogic::DiskMapping &disk = backup.disks.at(i);
+        const QString fileName = importlogic::volumeName(trimmedName, i + 1, existingVolumes);
+        existingVolumes << fileName;
+
+        const qint64 fileSize = QFileInfo(disk.filePath).size();
+        if (fileSize <= 0)
+            return failWithCleanup(QStringLiteral("备份磁盘为空：%1").arg(disk.filePath));
+        const qint64 virtualSize = importlogic::qcow2VirtualSize(disk.filePath);
+        const bool qcow2 = virtualSize > 0;
+        const qint64 capacity = qcow2 ? virtualSize : fileSize;
+
+        VolGuard volume{createVolume(target.pool, fileName, capacity, "bytes",
+                                     qcow2 ? "qcow2" : "raw", error)};
+        if (!volume.vol)
+            return failWithCleanup(error ? *error : QStringLiteral("创建目标卷失败"));
+
+        char *path = virStorageVolGetPath(volume.vol);
+        if (!path)
+            return failWithCleanup(libvirtdata::lastErrorText());
+        const QString newPath = QString::fromUtf8(path);
+        free(path);
+        newPaths << newPath;
+
+        QFile source(disk.filePath);
+        if (!source.open(QIODevice::ReadOnly))
+            return failWithCleanup(QStringLiteral("无法读取备份磁盘：%1").arg(disk.filePath));
+
+        virStreamPtr stream = virStreamNew(conn.conn, 0);
+        if (!stream)
+            return failWithCleanup(libvirtdata::lastErrorText());
+        if (virStorageVolUpload(volume.vol, stream, 0,
+                                static_cast<unsigned long long>(fileSize), 0)
+            < 0) {
+            const QString detail = libvirtdata::lastErrorText();
+            virStreamFree(stream);
+            return failWithCleanup(QStringLiteral("写入目标卷失败：%1").arg(detail));
+        }
+
+        qint64 sent = 0;
+        while (!source.atEnd()) {
+            if (cancelledNow()) {
+                virStreamAbort(stream);
+                virStreamFree(stream);
+                return failWithCleanup(QStringLiteral("已取消"));
+            }
+            const QByteArray chunk = source.read(4 * 1024 * 1024);
+            if (chunk.isEmpty())
+                break;
+            if (virStreamSend(stream, chunk.constData(), size_t(chunk.size())) < 0) {
+                const QString detail = libvirtdata::lastErrorText();
+                virStreamAbort(stream);
+                virStreamFree(stream);
+                return failWithCleanup(QStringLiteral("写入目标卷失败：%1").arg(detail));
+            }
+            sent += chunk.size();
+            if (progress) {
+                const int perDisk =
+                    int(qMin<qint64>(99, 99 * sent / qMax<qint64>(1, fileSize)));
+                progress((i * 100 + perDisk) / backup.disks.size(),
+                         QStringLiteral("正在导入磁盘 %1/%2…")
+                             .arg(i + 1).arg(backup.disks.size()));
+            }
+        }
+        if (virStreamFinish(stream) < 0) {
+            const QString detail = libvirtdata::lastErrorText();
+            virStreamFree(stream);
+            return failWithCleanup(QStringLiteral("结束写入流失败：%1").arg(detail));
+        }
+        virStreamFree(stream);
+        pathMap.insert(disk.sourcePath, newPath);
+    }
+
+    QString rewriteError;
+    const QString newXml =
+        domaincopy::rewriteForClone(backup.xml, trimmedName, domaincopy::newUuid(), pathMap,
+                                    QRandomGenerator::global()->generate(), &rewriteError);
+    if (newXml.isEmpty())
+        return failWithCleanup(rewriteError);
+
+    virResetLastError();
+    virDomainPtr defined = virDomainDefineXML(conn.conn, newXml.toUtf8().constData());
+    if (!defined) {
+        const QString detail = libvirtdata::lastErrorText();
+        return failWithCleanup(QStringLiteral("定义恢复的虚拟机失败：%1").arg(detail));
+    }
+    virDomainFree(defined);
+    virStoragePoolRefresh(target.pool, 0);
+
+    if (progress)
+        progress(100, QStringLiteral("导入恢复完成"));
     return true;
 }
 

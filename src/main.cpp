@@ -110,6 +110,10 @@ int main(int argc, char *argv[])
                      vmPage, &VmListPage::setConnectionState);
     QObject::connect(&libvirt, &LibvirtService::operationFinished,
                      vmPage, &VmListPage::showOperationResult);
+    QObject::connect(&libvirt, &LibvirtService::poolsReady,
+                     vmPage, &VmListPage::setPools);
+    QObject::connect(&libvirt, &LibvirtService::importProgress,
+                     vmPage, &VmListPage::showImportProgress);
     QObject::connect(vmPage, &VmListPage::refreshRequested,
                      &libvirt, &LibvirtService::refresh);
     QObject::connect(vmPage, &VmListPage::createRequested,

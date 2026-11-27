@@ -369,6 +369,17 @@ void LibvirtService::exportDomainDisks(const QString &domainName, const QString 
     m_worker->postWrite(value);
 }
 
+void LibvirtService::importDomainBackup(const QString &backupDir, const QString &newName,
+                                        const QString &targetPoolName)
+{
+    LibvirtWorker::WriteRequest value;
+    value.type = LibvirtWorker::WriteRequest::ImportBackup;
+    value.name = newName;
+    value.arg = backupDir;
+    value.description = targetPoolName;
+    m_worker->postWrite(value);
+}
+
 void LibvirtService::setVideoModel(const QString &domainName, const QString &model)
 {
     LibvirtWorker::WriteRequest value;

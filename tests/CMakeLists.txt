@@ -424,6 +424,17 @@ target_link_libraries(kvm-assistant-test-exportlogic PRIVATE
 )
 add_test(NAME exportlogic COMMAND kvm-assistant-test-exportlogic)
 
+# ---- M3a-⑪ 导入恢复纯逻辑 ----
+add_executable(kvm-assistant-test-importlogic
+    test_importlogic.cpp
+)
+target_include_directories(kvm-assistant-test-importlogic PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-importlogic PRIVATE
+    Qt6::Core
+    Qt6::Xml
+)
+add_test(NAME importlogic COMMAND kvm-assistant-test-importlogic)
+
 add_executable(kvm-assistant-test-isoimport
     test_isoimport.cpp
     ${CMAKE_SOURCE_DIR}/src/base/libvirtwriter.cpp

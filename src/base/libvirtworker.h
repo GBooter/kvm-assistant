@@ -73,6 +73,7 @@ public:
             EnsureDefaultNetwork,
             EnsureDefaultPool,
             ExportDisks,
+            ImportBackup,
         };
 
         Type type = Start;

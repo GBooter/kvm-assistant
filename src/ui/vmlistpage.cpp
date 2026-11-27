@@ -1,8 +1,10 @@
 #include "vmlistpage.h"
 
 #include "base/appconfig.h"
+#include "base/domaincopy.h"
 #include "base/errorl10n.h"
 #include "base/helperclient.h"
+#include "base/importlogic.h"
 #include "base/libvirtservice.h"
 #include "base/vmstate.h"
 #include "base/viewerlauncher.h"
@@ -11,10 +13,12 @@
 #include <QAbstractButton>
 #include <QAbstractItemView>
 #include <QAction>
+#include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QFont>
+#include <QFormLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QInputDialog>
@@ -24,6 +28,7 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QPlainTextEdit>
+#include <QProgressDialog>
 #include <QPushButton>
 #include <QStackedWidget>
 #include <QTableView>
@@ -73,6 +78,7 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
 
     m_startAction = new QAction(tr("启动"), this);
     m_createAction = new QAction(tr("新建"), this);
+    m_importAction = new QAction(tr("导入…"), this);
     m_shutdownAction = new QAction(tr("关机"), this);
     m_deleteAction = new QAction(tr("删除"), this);
 
@@ -117,6 +123,7 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     m_moreButton->setToolButtonStyle(Qt::ToolButtonTextOnly);
 
     actions->addWidget(makeButton(m_createAction));
+    actions->addWidget(makeButton(m_importAction));
     actions->addWidget(makeButton(m_startAction));
     actions->addWidget(makeButton(m_shutdownAction));
     actions->addWidget(m_moreButton);
@@ -148,6 +155,7 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     // ---- 连接 ----
     connect(refresh, &QToolButton::clicked, this, &VmListPage::refreshRequested);
     connect(m_createAction, &QAction::triggered, this, &VmListPage::createRequested);
+    connect(m_importAction, &QAction::triggered, this, &VmListPage::importBackup);
     connect(m_startAction, &QAction::triggered, this, [this] {
         const QStringList names = selectedNames();
         if (names.isEmpty())
@@ -357,6 +365,11 @@ void VmListPage::setConnectionState(bool connected, const QString &message)
 
 void VmListPage::showOperationResult(bool ok, const QString &message)
 {
+    if (m_importProgress) {
+        m_importProgress->close();
+        m_importProgress->deleteLater();
+        m_importProgress = nullptr;
+    }
     if (ok) {
         m_status->setText(message);
         m_status->setToolTip(QString());
@@ -369,6 +382,111 @@ void VmListPage::showOperationResult(bool ok, const QString &message)
     }
     m_status->setStyleSheet(ok ? QStringLiteral("color: #2e7d32;")
                                : QStringLiteral("color: #d9534f;"));
+}
+
+void VmListPage::setPools(const QVector<libvirtdata::PoolDetail> &pools)
+{
+    m_pools = pools;
+}
+
+void VmListPage::showImportProgress(int percent, const QString &message)
+{
+    if (!m_importProgress)
+        return;
+    m_importProgress->setValue(qBound(0, percent, 100));
+    if (!message.isEmpty())
+        m_importProgress->setLabelText(message);
+}
+
+void VmListPage::importBackup()
+{
+    if (!m_service)
+        return;
+
+    const QString dir = QFileDialog::getExistingDirectory(this, tr("选择备份目录"));
+    if (dir.isEmpty())
+        return;
+
+    const importlogic::BackupInfo backup = importlogic::inspectBackupDir(dir);
+    if (!backup.ok) {
+        QMessageBox::warning(this, tr("导入恢复"), backup.error);
+        return;
+    }
+    if (m_pools.isEmpty()) {
+        QMessageBox::warning(
+            this, tr("导入恢复"),
+            tr("没有可用的存储池，请先在「存储池」页创建，或点击刷新后重试。"));
+        return;
+    }
+
+    QStringList existingNames;
+    for (int row = 0; row < m_model->rowCount(); ++row) {
+        if (const auto *info = m_model->domainAt(row))
+            existingNames << info->name;
+    }
+
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("导入恢复"));
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *form = new QFormLayout;
+    auto *nameEdit = new QLineEdit(
+        importlogic::defaultRestoreName(backup.domainName, existingNames), &dialog);
+    auto *poolCombo = new QComboBox(&dialog);
+    for (const libvirtdata::PoolDetail &pool : m_pools) {
+        poolCombo->addItem(tr("%1（可用 %2 GiB）").arg(pool.name).arg(pool.availableGiB),
+                           pool.name);
+    }
+    form->addRow(tr("来源虚拟机"), new QLabel(backup.domainName, &dialog));
+    form->addRow(tr("磁盘数量"), new QLabel(QString::number(backup.disks.size()), &dialog));
+    form->addRow(tr("新名称"), nameEdit);
+    form->addRow(tr("目标存储池"), poolCombo);
+    layout->addLayout(form);
+
+    auto *note = new QLabel(
+        tr("备份磁盘会复制到所选存储池，并生成新的 UUID、MAC 与磁盘路径；"
+           "恢复后需手动开机。"),
+        &dialog);
+    note->setWordWrap(true);
+    layout->addWidget(note);
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel,
+                                         &dialog);
+    layout->addWidget(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+
+    const QString name = nameEdit->text().trimmed();
+    const QString problem = domaincopy::nameError(name, existingNames);
+    if (!problem.isEmpty()) {
+        QMessageBox::warning(this, tr("导入恢复"), problem);
+        return;
+    }
+    if (poolCombo->currentIndex() < 0) {
+        QMessageBox::warning(this, tr("导入恢复"), tr("请选择目标存储池。"));
+        return;
+    }
+
+    if (m_importProgress) {
+        m_importProgress->close();
+        m_importProgress->deleteLater();
+    }
+    auto *progress = new QProgressDialog(tr("正在导入恢复…"), tr("取消"), 0, 100, this);
+    progress->setWindowTitle(tr("导入恢复"));
+    progress->setWindowModality(Qt::WindowModal);
+    progress->setMinimumDuration(0);
+    progress->setAutoClose(false);
+    progress->setAutoReset(false);
+    connect(progress, &QProgressDialog::canceled, this, [this] {
+        if (m_service)
+            m_service->cancelCopy();
+    });
+    m_importProgress = progress;
+    progress->show();
+
+    m_service->importDomainBackup(dir, name, poolCombo->currentData().toString());
 }
 
 QStringList VmListPage::selectedNames() const
@@ -423,6 +541,7 @@ void VmListPage::updateActions()
 
     const bool one = info != nullptr;
     m_createAction->setEnabled(enabled);
+    m_importAction->setEnabled(enabled);
     m_startAction->setEnabled(enabled && anyStart);
     m_shutdownAction->setEnabled(enabled && anyShutdown);
     m_deleteAction->setEnabled(enabled && one && state == vmstate::PowerState::Shutoff);
