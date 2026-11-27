@@ -1,0 +1,82 @@
+Internal ctest changing into directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build
+Test project /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build
+      Start  1: appconfig
+ 1/38 Test  #1: appconfig ........................   Passed    0.01 sec
+      Start  2: settingslogic
+ 2/38 Test  #2: settingslogic ....................   Passed    0.00 sec
+      Start  3: envdetector
+ 3/38 Test  #3: envdetector ......................   Passed    0.04 sec
+      Start  4: packagekitservice
+ 4/38 Test  #4: packagekitservice ................   Passed    0.02 sec
+      Start  5: helper
+ 5/38 Test  #5: helper ...........................   Passed    0.01 sec
+      Start  6: orchestrator
+ 6/38 Test  #6: orchestrator .....................   Passed    0.02 sec
+      Start  7: xmlbuilder
+ 7/38 Test  #7: xmlbuilder .......................   Passed    0.00 sec
+      Start  8: capabilitytable
+ 8/38 Test  #8: capabilitytable ..................   Passed    0.01 sec
+      Start  9: viewerlauncher
+ 9/38 Test  #9: viewerlauncher ...................   Passed    0.00 sec
+      Start 10: wizardlogic
+10/38 Test #10: wizardlogic ......................   Passed    0.01 sec
+      Start 11: vmstate
+11/38 Test #11: vmstate ..........................   Passed    0.00 sec
+      Start 12: libvirtmapping
+12/38 Test #12: libvirtmapping ...................   Passed    0.01 sec
+      Start 13: libvirtreader
+13/38 Test #13: libvirtreader ....................   Passed    0.04 sec
+      Start 14: vmlistmodel
+14/38 Test #14: vmlistmodel ......................   Passed    0.00 sec
+      Start 15: libvirtservice
+15/38 Test #15: libvirtservice ...................   Passed    0.02 sec
+      Start 16: libvirtwriter
+16/38 Test #16: libvirtwriter ....................   Passed    0.02 sec
+      Start 17: libvirtwrite
+17/38 Test #17: libvirtwrite .....................   Passed    3.32 sec
+      Start 18: osidentity
+18/38 Test #18: osidentity .......................   Passed    0.01 sec
+      Start 19: createwizard
+19/38 Test #19: createwizard .....................   Passed    0.22 sec
+      Start 20: snapshotlogic
+20/38 Test #20: snapshotlogic ....................   Passed    0.01 sec
+      Start 21: configtransaction
+21/38 Test #21: configtransaction ................   Passed    0.00 sec
+      Start 22: poolpolicy
+22/38 Test #22: poolpolicy .......................   Passed    0.00 sec
+      Start 23: envmanagerlogic
+23/38 Test #23: envmanagerlogic ..................   Passed    0.02 sec
+      Start 24: snapshotwrite
+24/38 Test #24: snapshotwrite ....................   Passed    0.20 sec
+      Start 25: resize
+25/38 Test #25: resize ...........................   Passed    0.72 sec
+      Start 26: domaincopy
+26/38 Test #26: domaincopy .......................   Passed    0.01 sec
+      Start 27: clone-migrate
+27/38 Test #27: clone-migrate ....................   Passed    0.86 sec
+      Start 28: vmconfiglogic
+28/38 Test #28: vmconfiglogic ....................   Passed    0.01 sec
+      Start 29: compute-network
+29/38 Test #29: compute-network ..................   Passed    5.93 sec
+      Start 30: isolibrary
+30/38 Test #30: isolibrary .......................   Passed    0.01 sec
+      Start 31: exportlogic
+31/38 Test #31: exportlogic ......................   Passed    0.00 sec
+      Start 32: isoimport
+32/38 Test #32: isoimport ........................   Passed    0.11 sec
+      Start 33: errorl10n
+33/38 Test #33: errorl10n ........................   Passed    0.00 sec
+      Start 34: nat
+34/38 Test #34: nat ..............................   Passed    0.68 sec
+      Start 35: netlogic
+35/38 Test #35: netlogic .........................   Passed    0.01 sec
+      Start 36: ui-matrix
+36/38 Test #36: ui-matrix ........................   Passed    8.31 sec
+      Start 37: ui-matrix-hidpi
+37/38 Test #37: ui-matrix-hidpi ..................   Passed    8.46 sec
+      Start 38: vmdetailpage
+38/38 Test #38: vmdetailpage .....................   Passed    0.06 sec
+
+100% tests passed, 0 tests failed out of 38
+
+Total Test time (real) =  29.16 sec

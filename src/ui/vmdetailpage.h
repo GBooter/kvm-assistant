@@ -77,6 +77,7 @@ private slots:
     void removeDisk();
     void ejectMedia();
     void insertMedia();
+    void exportDisks();
     void openDisplay();
     void probeSnapshot();
     void connectNat();
@@ -144,6 +145,7 @@ private:
     QPushButton *m_removeDiskButton = nullptr;
     QPushButton *m_ejectButton = nullptr;
     QPushButton *m_insertButton = nullptr;
+    QPushButton *m_exportButton = nullptr;
     QLabel *m_discardHint = nullptr;
 
     // 显示

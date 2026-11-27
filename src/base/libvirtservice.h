@@ -75,6 +75,7 @@ public slots:
     void removeNic(const QString &domainName, const QString &mac);
     void importIso(const QString &poolName, const QString &sourcePath);
     void deleteIsoVolume(const QString &poolName, const QString &volumeName);
+    void exportDomainDisks(const QString &domainName, const QString &destDir);
     void setVideoModel(const QString &domainName, const QString &model);
     void addDisk(const QString &domainName, const QString &poolName, int sizeGiB);
     void removeDisk(const QString &domainName, const QString &target, bool deleteVolume);

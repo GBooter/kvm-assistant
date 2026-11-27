@@ -264,6 +264,8 @@ QWidget *VmDetailPage::buildDiskTab()
     m_ejectButton->setObjectName(QStringLiteral("ejectMedia"));
     m_insertButton = new QPushButton(tr("插入 ISO…"), page);
     m_insertButton->setObjectName(QStringLiteral("insertMedia"));
+    m_exportButton = new QPushButton(tr("备份导出…"), page);
+    m_exportButton->setObjectName(QStringLiteral("exportDisks"));
     buttons->addWidget(refresh);
     buttons->addWidget(m_resizeDiskButton);
     buttons->addWidget(m_migrateButton);
@@ -271,6 +273,7 @@ QWidget *VmDetailPage::buildDiskTab()
     buttons->addWidget(m_removeDiskButton);
     buttons->addWidget(m_ejectButton);
     buttons->addWidget(m_insertButton);
+    buttons->addWidget(m_exportButton);
     buttons->addStretch();
     layout->addLayout(buttons);
 
@@ -292,6 +295,7 @@ QWidget *VmDetailPage::buildDiskTab()
     connect(m_removeDiskButton, &QPushButton::clicked, this, &VmDetailPage::removeDisk);
     connect(m_ejectButton, &QPushButton::clicked, this, &VmDetailPage::ejectMedia);
     connect(m_insertButton, &QPushButton::clicked, this, &VmDetailPage::insertMedia);
+    connect(m_exportButton, &QPushButton::clicked, this, &VmDetailPage::exportDisks);
     connect(m_diskTable, &QTableWidget::itemSelectionChanged,
             this, &VmDetailPage::updateDiskActions);
     return page;
@@ -940,6 +944,10 @@ void VmDetailPage::updateDiskActions()
         m_cloneButton->setEnabled(m_detailLoaded && shutoff && hasPools);
         m_cloneButton->setToolTip(shutoff ? QString() : tr("请先关机再克隆"));
     }
+    if (m_exportButton) {
+        m_exportButton->setEnabled(m_detailLoaded && shutoff);
+        m_exportButton->setToolTip(shutoff ? QString() : tr("请先关机再备份导出"));
+    }
 
     const libvirtdata::DiskInfo *disk = selectedDisk();
     const bool usable = m_detailLoaded && disk
@@ -1490,6 +1498,24 @@ void VmDetailPage::handleIsoImported(bool ok, const QString &sourcePath,
     if (!ok || volumePath.isEmpty() || !m_service)
         return;    // 失败文案由 operationFinished → showResult 展示
     m_service->changeMedia(m_domainName, volumePath);
+}
+
+void VmDetailPage::exportDisks()
+{
+    if (!m_detailLoaded || !m_service)
+        return;
+    if (m_detail.state != vmstate::PowerState::Shutoff) {
+        QMessageBox::warning(this, tr("备份导出"), tr("请先关机再备份导出。"));
+        return;
+    }
+
+    const QString dir =
+        QFileDialog::getExistingDirectory(this, tr("选择备份导出目录"));
+    if (dir.isEmpty())
+        return;
+
+    beginCopy(tr("正在备份导出…"));
+    m_service->exportDomainDisks(m_domainName, dir);
 }
 
 void VmDetailPage::openDisplay()

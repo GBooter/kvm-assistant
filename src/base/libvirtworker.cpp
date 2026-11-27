@@ -395,6 +395,18 @@ void LibvirtWorker::executeWrite(const WriteRequest &request)
         if (ok)
             message = QStringLiteral("默认存储池已就绪");
         break;
+    case WriteRequest::ExportDisks: {
+        m_cancelCopy.store(false);
+        const auto progress = [this](int percent, const QString &progressMessage) {
+            emit importProgress(percent, progressMessage);
+        };
+        const auto cancelled = [this] { return m_cancelCopy.load(); };
+        ok = libvirtwrite::exportDomainDisks(request.name, request.arg, progress, cancelled,
+                                             &error);
+        if (ok)
+            message = QStringLiteral("已导出到：%1").arg(request.arg);
+        break;
+    }
     case WriteRequest::CreateDomain: {
         const auto progress = [this](int percent, const QString &progressMessage) {
             emit importProgress(percent, progressMessage);

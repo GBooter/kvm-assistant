@@ -44,6 +44,7 @@ set(PROJECT_SOURCES
     base/vmconfiglogic.h
     base/isolibrary.cpp
     base/isolibrary.h
+    base/exportlogic.h
     base/errorl10n.cpp
     base/errorl10n.h
     base/poolpolicy.cpp

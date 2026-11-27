@@ -1,3 +1,11 @@
+kvm-assistant (0.5.0-19) unstable; urgency=medium
+
+  * 详情页磁盘标签新增「备份导出…」：关机态将全部本地磁盘流下载到所选目录，
+    附 domain.xml 与 README.txt（恢复步骤/固件说明），支持进度与取消，
+    失败或取消清理半成品；新增导出纯逻辑与单测。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Fri, 27 Nov 2026 12:00:00 +0800
+
 kvm-assistant (0.5.0-18) unstable; urgency=medium
 
   * 详情页磁盘标签支持拖入单个 ISO：私有权限镜像先导入存储池再挂载，

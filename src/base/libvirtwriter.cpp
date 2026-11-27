@@ -2,6 +2,7 @@
 
 #include "base/libvirtreader.h"
 #include "base/domaincopy.h"
+#include "base/exportlogic.h"
 #include "base/isolibrary.h"
 #include "base/snapshotlogic.h"
 #include "base/vmconfiglogic.h"
@@ -18,6 +19,7 @@
 #include <QFileInfo>
 #include <QHash>
 #include <QRandomGenerator>
+#include <QStorageInfo>
 #include <QTemporaryFile>
 #include <QTextStream>
 
@@ -1747,6 +1749,211 @@ bool deleteIsoVolume(const QString &poolName, const QString &volumeName, QString
     if (virStorageVolDelete(volume.vol, 0) < 0)
         return fail(error, QStringLiteral("删除 ISO 卷失败：%1")
                                .arg(libvirtdata::lastErrorText()));
+    return true;
+}
+
+bool exportDomainDisks(const QString &domainName, const QString &destDir,
+                       const ProgressCallback &progress, const CancelCheck &cancelled,
+                       QString *error)
+{
+    const QFileInfo dirInfo(destDir);
+    if (!dirInfo.exists() || !dirInfo.isDir())
+        return fail(error, QStringLiteral("备份目录不存在：%1").arg(destDir));
+    const QString dest = dirInfo.absoluteFilePath();
+
+    ConnectionGuard conn;
+    if (!openRw(conn, error))
+        return false;
+    DomainGuard domain{lookup(conn.conn, domainName, error)};
+    if (!domain.domain)
+        return false;
+
+    if (virDomainIsActive(domain.domain) == 1)
+        return fail(error, QStringLiteral("请先关机再备份导出"));
+
+    const QString xml = domainXml(domain.domain, VIR_DOMAIN_XML_INACTIVE);
+    const QVector<SourceDisk> disks = fileDisks(xml);
+    if (disks.isEmpty())
+        return fail(error, QStringLiteral("该虚拟机没有可导出的本地磁盘"));
+
+    struct ExportPlan {
+        SourceDisk disk;
+        qint64 allocation = 0;
+    };
+    QVector<ExportPlan> plans;
+    QVector<qint64> allocations;
+    for (const SourceDisk &disk : disks) {
+        VolGuard volume{virStorageVolLookupByPath(conn.conn, disk.path.toUtf8().constData())};
+        if (!volume.vol)
+            return fail(error, QStringLiteral("无法读取磁盘卷：%1").arg(disk.path));
+        virStorageVolInfo info;
+        qint64 allocation = 0;
+        if (virStorageVolGetInfo(volume.vol, &info) == 0)
+            allocation = qint64(info.allocation);
+        if (allocation <= 0)
+            allocation = QFileInfo(disk.path).size();
+        if (allocation <= 0)
+            return fail(error, QStringLiteral("无法获取磁盘大小：%1").arg(disk.path));
+
+        ExportPlan plan;
+        plan.disk = disk;
+        plan.allocation = allocation;
+        plans.append(plan);
+        allocations.append(allocation);
+    }
+
+    const qint64 required = exportlogic::requiredBytes(allocations);
+    const qint64 available = QStorageInfo(dest).bytesAvailable();
+    if (!exportlogic::hasEnoughSpace(available, required)) {
+        return fail(error,
+                    QStringLiteral("目标目录空间不足：需要约 %1 GiB，可用 %2 GiB")
+                        .arg(required / (1024.0 * 1024.0 * 1024.0), 0, 'f', 2)
+                        .arg(available / (1024.0 * 1024.0 * 1024.0), 0, 'f', 2));
+    }
+
+    QStringList existing = QDir(dest).entryList(QDir::Files);
+    QStringList written;
+    QStringList exportedNames;
+    const auto cancelledNow = [&cancelled] { return cancelled && cancelled(); };
+    const auto cleanup = [&written] {
+        for (const QString &path : exportlogic::cleanupTargets(false, written))
+            QFile::remove(path);
+    };
+    const auto failWithCleanup = [&cleanup, error](const QString &message) {
+        cleanup();
+        return fail(error, message);
+    };
+
+    if (progress)
+        progress(0, QStringLiteral("正在准备备份导出…"));
+
+    for (int i = 0; i < plans.size(); ++i) {
+        const ExportPlan &plan = plans.at(i);
+        const QString fileName = exportlogic::exportFileName(domainName, i + 1, existing);
+        existing << fileName;
+        const QString targetPath = QDir(dest).filePath(fileName);
+
+        QFile target(targetPath);
+        if (!target.open(QIODevice::WriteOnly | QIODevice::Truncate))
+            return failWithCleanup(QStringLiteral("无法创建备份文件：%1").arg(targetPath));
+        written << targetPath;
+        exportedNames << fileName;
+
+        VolGuard source{virStorageVolLookupByPath(conn.conn, plan.disk.path.toUtf8().constData())};
+        if (!source.vol) {
+            target.close();
+            return failWithCleanup(QStringLiteral("无法读取磁盘卷：%1").arg(plan.disk.path));
+        }
+
+        virStreamPtr stream = virStreamNew(conn.conn, 0);
+        if (!stream) {
+            target.close();
+            return failWithCleanup(libvirtdata::lastErrorText());
+        }
+        if (virStorageVolDownload(source.vol, stream, 0, 0, 0) < 0) {
+            const QString detail = libvirtdata::lastErrorText();
+            virStreamFree(stream);
+            target.close();
+            return failWithCleanup(QStringLiteral("读取磁盘卷失败：%1").arg(detail));
+        }
+
+        QByteArray buffer(4 * 1024 * 1024, 0);
+        qint64 downloaded = 0;
+        for (;;) {
+            if (cancelledNow()) {
+                virStreamAbort(stream);
+                virStreamFree(stream);
+                target.close();
+                return failWithCleanup(QStringLiteral("已取消"));
+            }
+            const int got = virStreamRecv(stream, buffer.data(), size_t(buffer.size()));
+            if (got < 0) {
+                const QString detail = libvirtdata::lastErrorText();
+                virStreamAbort(stream);
+                virStreamFree(stream);
+                target.close();
+                return failWithCleanup(QStringLiteral("读取磁盘卷失败：%1").arg(detail));
+            }
+            if (got == 0)
+                break;
+            if (target.write(buffer.constData(), got) != got) {
+                virStreamAbort(stream);
+                virStreamFree(stream);
+                target.close();
+                return failWithCleanup(QStringLiteral("写入备份文件失败：%1").arg(targetPath));
+            }
+            downloaded += got;
+            if (progress) {
+                const int perDisk =
+                    int(qMin<qint64>(99, 99 * downloaded / qMax<qint64>(1, plan.allocation)));
+                progress((i * 100 + perDisk) / plans.size(),
+                         QStringLiteral("正在导出磁盘 %1/%2…").arg(i + 1).arg(plans.size()));
+            }
+        }
+        if (virStreamFinish(stream) < 0) {
+            const QString detail = libvirtdata::lastErrorText();
+            virStreamFree(stream);
+            target.close();
+            return failWithCleanup(QStringLiteral("结束读取流失败：%1").arg(detail));
+        }
+        virStreamFree(stream);
+        target.close();
+        if (downloaded <= 0)
+            return failWithCleanup(QStringLiteral("磁盘内容为空：%1").arg(plan.disk.path));
+    }
+
+    QStringList diskLines;
+    for (int i = 0; i < plans.size(); ++i) {
+        diskLines << QStringLiteral("- %1（设备 %2，来源 %3）")
+                         .arg(exportedNames.at(i),
+                              plans.at(i).disk.dev.isEmpty() ? QStringLiteral("-")
+                                                             : plans.at(i).disk.dev,
+                              plans.at(i).disk.path);
+    }
+
+    QString readme;
+    readme += QStringLiteral("KVM 助手虚拟机备份\n");
+    readme += QStringLiteral("====================\n\n");
+    readme += QStringLiteral("虚拟机：%1\n").arg(domainName);
+    readme += QStringLiteral("导出时间：%1\n\n")
+                  .arg(QDateTime::currentDateTime().toString(Qt::ISODate));
+    readme += QStringLiteral("磁盘文件：\n%1\n\n").arg(diskLines.join(QLatin1Char('\n')));
+    readme += QStringLiteral("恢复步骤：\n");
+    readme += QStringLiteral("1. 将磁盘文件复制回目标主机存储池目录，确保 qemu 用户可读写。\n");
+    readme += QStringLiteral("2. 按实际路径修改 domain.xml 中 <disk> 的 <source file=\"…\">。\n");
+    readme += QStringLiteral("3. 执行：virsh define domain.xml\n");
+    readme += QStringLiteral("4. 启动虚拟机：virsh start %1\n\n").arg(domainName);
+    readme += QStringLiteral("固件说明：\n");
+    if (isUefiXml(xml)) {
+        readme += QStringLiteral(
+            "原虚拟机使用 UEFI（pflash）。nvram 变量文件（/var/lib/libvirt/qemu/nvram/"
+            "<uuid>_VARS.fd）不在本次备份内；恢复时请复制原 nvram 文件到目标主机相同路径，"
+            "或在 domain.xml 中使用新的 nvram 路径由 libvirt 生成（可能丢失原启动项）。\n");
+    } else {
+        readme += QStringLiteral("原虚拟机使用 BIOS，无需额外固件文件。\n");
+    }
+    readme += QStringLiteral(
+        "\n注意：备份为关机态磁盘原始内容（qcow2 保留内部快照）；网络、直通设备等"
+        "需按目标主机环境调整。\n");
+
+    const auto writeText = [](const QString &path, const QString &text) {
+        QFile file(path);
+        if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+            return false;
+        return file.write(text.toUtf8()) >= 0;
+    };
+
+    const QString xmlPath = QDir(dest).filePath(QStringLiteral("domain.xml"));
+    if (!writeText(xmlPath, xml))
+        return failWithCleanup(QStringLiteral("写入 domain.xml 失败：%1").arg(xmlPath));
+    written << xmlPath;
+
+    const QString readmePath = QDir(dest).filePath(QStringLiteral("README.txt"));
+    if (!writeText(readmePath, readme))
+        return failWithCleanup(QStringLiteral("写入 README.txt 失败：%1").arg(readmePath));
+
+    if (progress)
+        progress(100, QStringLiteral("备份导出完成"));
     return true;
 }
 

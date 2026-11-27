@@ -413,6 +413,17 @@ target_include_directories(kvm-assistant-test-isolibrary PRIVATE ${CMAKE_SOURCE_
 target_link_libraries(kvm-assistant-test-isolibrary PRIVATE Qt6::Core)
 add_test(NAME isolibrary COMMAND kvm-assistant-test-isolibrary)
 
+# ---- M3a-⑩ 备份导出纯逻辑 ----
+add_executable(kvm-assistant-test-exportlogic
+    test_exportlogic.cpp
+)
+target_include_directories(kvm-assistant-test-exportlogic PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-exportlogic PRIVATE
+    Qt6::Core
+    Qt6::Xml
+)
+add_test(NAME exportlogic COMMAND kvm-assistant-test-exportlogic)
+
 add_executable(kvm-assistant-test-isoimport
     test_isoimport.cpp
     ${CMAKE_SOURCE_DIR}/src/base/libvirtwriter.cpp

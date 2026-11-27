@@ -72,6 +72,7 @@ public:
             ConnectNat,
             EnsureDefaultNetwork,
             EnsureDefaultPool,
+            ExportDisks,
         };
 
         Type type = Start;

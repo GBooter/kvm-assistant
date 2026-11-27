@@ -360,6 +360,15 @@ void LibvirtService::deleteIsoVolume(const QString &poolName, const QString &vol
     m_worker->postWrite(value);
 }
 
+void LibvirtService::exportDomainDisks(const QString &domainName, const QString &destDir)
+{
+    LibvirtWorker::WriteRequest value;
+    value.type = LibvirtWorker::WriteRequest::ExportDisks;
+    value.name = domainName;
+    value.arg = destDir;
+    m_worker->postWrite(value);
+}
+
 void LibvirtService::setVideoModel(const QString &domainName, const QString &model)
 {
     LibvirtWorker::WriteRequest value;

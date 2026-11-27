@@ -95,6 +95,13 @@ bool importIsoToPool(const QString &poolName, const QString &sourcePath,
                      QString *importedPath, QString *error);
 bool deleteIsoVolume(const QString &poolName, const QString &volumeName, QString *error);
 
+// ---- 备份导出（M3a-⑩）----
+// 关机态把全部本地磁盘卷下载到 destDir，附 domain.xml 与 README.txt；
+// 取消/失败删除本次已写文件。目标目录须已存在。
+bool exportDomainDisks(const QString &domainName, const QString &destDir,
+                       const ProgressCallback &progress, const CancelCheck &cancelled,
+                       QString *error);
+
 // ---- 显示 / 磁盘增删（M3a-D8）----
 bool setVideoModel(const QString &domainName, const QString &model, QString *error);
 bool addDisk(const QString &domainName, const QString &poolName, int sizeGiB, QString *error);
