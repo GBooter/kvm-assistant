@@ -44,6 +44,8 @@ LibvirtService::LibvirtService(QObject *parent)
             this, &LibvirtService::operationFinished, Qt::QueuedConnection);
     connect(m_worker, &LibvirtWorker::importProgress,
             this, &LibvirtService::importProgress, Qt::QueuedConnection);
+    connect(m_worker, &LibvirtWorker::isoImported,
+            this, &LibvirtService::isoImported, Qt::QueuedConnection);
     connect(m_worker, &LibvirtWorker::domainCreated,
             this, &LibvirtService::domainCreated, Qt::QueuedConnection);
     connect(m_worker, &LibvirtWorker::domainDetailReady,

@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QFile>
 #include <QTemporaryDir>
+#include <QUrl>
 
 #include <cstdio>
 
@@ -141,12 +142,44 @@ static void testIsoAccessibility()
           "missing file -> import needed");
 }
 
+static void testDropIsoCheck()
+{
+    QTemporaryDir dir;
+    check(dir.isValid(), "temp dir for drop check");
+    const QString isoPath = dir.path() + QStringLiteral("/drop.iso");
+    QFile iso(isoPath);
+    if (iso.open(QIODevice::WriteOnly)) {
+        iso.write("x");
+        iso.close();
+    }
+    const QString txtPath = dir.path() + QStringLiteral("/drop.txt");
+    QFile txt(txtPath);
+    if (txt.open(QIODevice::WriteOnly)) {
+        txt.write("x");
+        txt.close();
+    }
+
+    check(dropIsoError({QUrl::fromLocalFile(isoPath)}).isEmpty(), "single local iso accepted");
+
+    check(!dropIsoError({}).isEmpty(), "empty drop rejected");
+    check(!dropIsoError({QUrl::fromLocalFile(isoPath), QUrl::fromLocalFile(isoPath)}).isEmpty(),
+          "multiple files rejected");
+    check(!dropIsoError({QUrl::fromLocalFile(dir.path())}).isEmpty(), "directory rejected");
+    check(!dropIsoError({QUrl::fromLocalFile(txtPath)}).isEmpty(), "non-iso rejected");
+    check(!dropIsoError({QUrl(QStringLiteral("https://example.com/drop.iso"))}).isEmpty(),
+          "remote url rejected");
+    check(!dropIsoError({QUrl::fromLocalFile(dir.path()
+                                             + QStringLiteral("/missing.iso"))}).isEmpty(),
+          "missing iso rejected");
+}
+
 int main(int argc, char *argv[])
 {
     QCoreApplication app(argc, argv);
     testRecommendations();
     testValidation();
     testIsoAccessibility();
+    testDropIsoCheck();
     std::printf("%s: wizardlogic %d checks, %d failures\n",
                 failures ? "FAIL" : "PASS", checks, failures);
     return failures ? 1 : 0;

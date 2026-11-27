@@ -346,6 +346,7 @@ void LibvirtWorker::executeWrite(const WriteRequest &request)
                                            &importedPath, &error);
         if (ok)
             message = QStringLiteral("已导入 ISO：%1").arg(QFileInfo(request.arg).fileName());
+        emit isoImported(ok, request.arg, importedPath);
         break;
     }
     case WriteRequest::DeleteIso:

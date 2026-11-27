@@ -4,11 +4,14 @@
 #include "base/errorl10n.h"
 #include "base/libvirtservice.h"
 #include "base/settingslogic.h"
+#include "base/wizardlogic.h"
 #include "ui/vmlistmodel.h"
 
 #include <QAbstractItemView>
 #include <QComboBox>
 #include <QDateTime>
+#include <QDragEnterEvent>
+#include <QDropEvent>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFont>
@@ -18,11 +21,13 @@
 #include <QInputDialog>
 #include <QLabel>
 #include <QMessageBox>
+#include <QMimeData>
 #include <QProgressDialog>
 #include <QPushButton>
 #include <QSettings>
 #include <QTableWidget>
 #include <QTableWidgetItem>
+#include <QUrl>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -50,6 +55,9 @@ IsoLibraryPage::IsoLibraryPage(LibvirtService *service, VmListModel *vmModel, QW
     layout->setContentsMargins(16, 12, 16, 16);
     layout->setSpacing(8);
 
+    // M3a-⑨：页面接收 ISO 拖拽导入。
+    setAcceptDrops(true);
+
     auto *header = new QHBoxLayout;
     auto *title = new QLabel(tr("ISO 库"), this);
     QFont titleFont = title->font();
@@ -75,6 +83,8 @@ IsoLibraryPage::IsoLibraryPage(LibvirtService *service, VmListModel *vmModel, QW
     m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_table->setSelectionMode(QAbstractItemView::SingleSelection);
     m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    m_table->setAcceptDrops(false);
+    m_table->viewport()->setAcceptDrops(false);
     m_table->verticalHeader()->setVisible(false);
     m_table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     m_table->horizontalHeader()->setSectionResizeMode(4, QHeaderView::Stretch);
@@ -313,6 +323,58 @@ void IsoLibraryPage::importSelected()
 
     recordRecent(entry->path);
     m_service->importIso(pool, entry->path);
+}
+
+void IsoLibraryPage::startImport(const QString &path)
+{
+    const QString pool = m_poolCombo->currentData().toString();
+    if (!m_service)
+        return;
+    if (pool.isEmpty()) {
+        showResult(false, tr("请先选择目标存储池。"));
+        return;
+    }
+
+    auto *dialog = new QProgressDialog(tr("正在导入 ISO…"), tr("取消"), 0, 100, this);
+    dialog->setWindowModality(Qt::WindowModal);
+    dialog->setMinimumDuration(0);
+    dialog->setAutoClose(false);
+    dialog->setAutoReset(false);
+    connect(dialog, &QProgressDialog::canceled, this, [this] {
+        if (m_service)
+            m_service->cancelCopy();
+    });
+    m_progress = dialog;
+    dialog->show();
+
+    m_service->importIso(pool, path);
+}
+
+void IsoLibraryPage::dragEnterEvent(QDragEnterEvent *event)
+{
+    if (event->mimeData()->hasUrls()
+        && wizardlogic::dropIsoError(event->mimeData()->urls()).isEmpty())
+        event->acceptProposedAction();
+    else
+        event->ignore();
+}
+
+void IsoLibraryPage::dropEvent(QDropEvent *event)
+{
+    const QList<QUrl> urls = event->mimeData()->urls();
+    const QString problem = wizardlogic::dropIsoError(urls);
+    if (!problem.isEmpty()) {
+        showResult(false, problem);
+        event->ignore();
+        return;
+    }
+    if (m_poolCombo->count() == 0) {
+        showResult(false, tr("没有可用的存储池，无法导入 ISO。"));
+        event->ignore();
+        return;
+    }
+    event->acceptProposedAction();
+    startImport(urls.first().toLocalFile());
 }
 
 void IsoLibraryPage::mountSelected()

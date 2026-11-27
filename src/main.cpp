@@ -151,7 +151,7 @@ int main(int argc, char *argv[])
     // ---- 详情页（按需打开，同一时间只保留一个） ----
     static QPointer<QDialog> detailDialog;
     QObject::connect(vmPage, &VmListPage::configureRequested,
-                     [&libvirt](const QString &name) {
+                     [&libvirt, &appConfig](const QString &name) {
                          if (detailDialog)
                              detailDialog->close();
 
@@ -162,6 +162,7 @@ int main(int argc, char *argv[])
 
                          auto *layout = new QVBoxLayout(dialog);
                          auto *page = new VmDetailPage(name, &libvirt, dialog);
+                         page->setAppConfig(&appConfig);
                          layout->addWidget(page);
                          detailDialog = dialog;
 
@@ -173,6 +174,8 @@ int main(int argc, char *argv[])
                                           page, &VmDetailPage::setPools);
                          QObject::connect(&libvirt, &LibvirtService::importProgress,
                                           page, &VmDetailPage::showCopyProgress);
+                         QObject::connect(&libvirt, &LibvirtService::isoImported,
+                                          page, &VmDetailPage::handleIsoImported);
                          QObject::connect(&libvirt, &LibvirtService::operationFinished,
                                           page, &VmDetailPage::showResult);
                          QObject::connect(&libvirt, &LibvirtService::readFailed,

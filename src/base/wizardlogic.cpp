@@ -68,6 +68,25 @@ bool needsImportForQemu(const QString &isoPath)
     return !pathAccessibleToOthers(isoPath);
 }
 
+QString dropIsoError(const QList<QUrl> &urls)
+{
+    if (urls.isEmpty())
+        return QStringLiteral("未识别到拖入的文件");
+    if (urls.size() > 1)
+        return QStringLiteral("一次只能拖入一个 ISO 文件");
+    const QUrl &url = urls.first();
+    if (!url.isLocalFile())
+        return QStringLiteral("仅支持本地文件，不支持链接或网络位置");
+    const QFileInfo file(url.toLocalFile());
+    if (file.isDir())
+        return QStringLiteral("请拖入 ISO 文件，而不是目录");
+    if (file.suffix().compare(QStringLiteral("iso"), Qt::CaseInsensitive) != 0)
+        return QStringLiteral("仅支持 .iso 镜像文件");
+    if (!file.isFile())
+        return QStringLiteral("文件不存在或不可读：%1").arg(file.filePath());
+    return QString();
+}
+
 Validation validate(const xmlbuilder::DomainSpec &spec, int hostCpus,
                     qint64 hostMemMiB, qint64 poolFreeGiB,
                     const QStringList &existingNames)

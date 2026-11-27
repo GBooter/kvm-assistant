@@ -91,6 +91,7 @@ signals:
     void domainStateChanged(const QString &name, int state);
     void operationFinished(bool ok, const QString &message);
     void importProgress(int percent, const QString &message);
+    void isoImported(bool ok, const QString &sourcePath, const QString &volumePath);
     void domainCreated(bool ok, const QString &message, const QString &domainName);
     void domainDetailReady(const QString &name, libvirtdata::DomainDetail detail);
     void snapshotsReady(const QString &name, QVector<libvirtdata::SnapshotInfo> snapshots);

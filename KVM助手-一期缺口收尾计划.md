@@ -84,6 +84,8 @@
 
 **V1 验证**：`~/Downloads` 下 0600 的 deepin ISO 拖入 → 池内出现卷、光驱 XML 指向池卷、安装器可引导（T-37 收口）；清理入口只删池卷、原文件保留（M3a-D6 已验，复跑确认）。
 
+**实施偏差（2026-11-27）**：导入完成后由新增 `LibvirtService::isoImported(ok, sourcePath, volumePath)` 回传池内卷路径再 `changeMedia`（worker 原先丢弃 `importedPath`）；详情页新增 `setAppConfig` 仅用于默认池选择。拖拽手势无法离屏合成（Qt 拖放专用 notify 路径），本批以 `dropIsoError` 单测 + 拖放开关断言归档，端到端标注受限，详见 `evidence/M3a/M3a-⑨_验证记录.md`。
+
 ---
 
 ### M3a-⑩ 备份导出
@@ -192,7 +194,7 @@ Track V 验收（环境就绪即做，可与上述并行）
 |---|---|---|
 | M1-⑧ 设置与外壳 | 已完成（3 个行为子项受 V1 环境限制未端到端） | `evidence/M1/M1-⑧_影响分析.md`、`M1-⑧_验证记录.md`、`ui/M1_8_*.png` |
 | M2-⑧ 打开显示 | 已完成（单元+离屏子项；真实拉起/双击/自动打开受 V1 无域与宿主输入限制未端到端） | `evidence/M2/M2-⑧_影响分析.md`、`M2-⑧_验证记录.md`、`M2-⑧_ctest.log`、`ui/M2_8_*.png` |
-| M3a-⑨ 拖拽 ISO | 待授权 | — |
+| M3a-⑨ 拖拽 ISO | 已完成（单元+离屏开关子项；拖拽手势与真实导入挂载受环境限制未端到端） | `evidence/M3a/M3a-⑨_影响分析.md`、`M3a-⑨_验证记录.md`、`M3a-⑨_ctest.log` |
 | M3a-⑩ 备份导出 | 待授权 | — |
 | M1-⑨ 版本升级 | 待授权 | — |
 | M1-⑩ RepairSystem 实测 | 待授权 | — |

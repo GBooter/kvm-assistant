@@ -8,6 +8,7 @@
 
 #include <QString>
 #include <QStringList>
+#include <QUrl>
 
 namespace wizardlogic {
 
@@ -44,6 +45,10 @@ bool hasEnoughSpace(qint64 diskGiB, qint64 freeGiB);
 // qemu 以 libvirt-qemu 用户运行；文件需 other-read、各级父目录需 other-execute。
 bool pathAccessibleToOthers(const QString &path);
 bool needsImportForQemu(const QString &isoPath);
+
+// M3a-⑨：拖拽 ISO 入口校验（本地、单文件、非目录、.iso）。
+// 返回空串表示可接受；否则为面向用户的中文原因。
+QString dropIsoError(const QList<QUrl> &urls);
 
 } // namespace wizardlogic
 

@@ -3,9 +3,11 @@
 #include "base/libvirtservice.h"
 #include "base/domaincopy.h"
 #include "base/errorl10n.h"
+#include "base/appconfig.h"
 #include "base/vmconfiglogic.h"
 #include "base/vmstate.h"
 #include "base/viewerlauncher.h"
+#include "base/wizardlogic.h"
 
 #include <QAbstractItemView>
 #include <QCheckBox>
@@ -13,6 +15,9 @@
 #include <QDateTime>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QDragMoveEvent>
+#include <QDropEvent>
+#include <QEvent>
 #include <QFile>
 #include <QFileDialog>
 #include <QFont>
@@ -25,6 +30,7 @@
 #include <QListWidget>
 #include <QListWidgetItem>
 #include <QMessageBox>
+#include <QMimeData>
 #include <QProgressDialog>
 #include <QPushButton>
 #include <QRegularExpression>
@@ -141,7 +147,8 @@ VmDetailPage::VmDetailPage(const QString &domainName, LibvirtService *service, Q
 
     auto *pages = new QStackedWidget(this);
     pages->addWidget(buildComputeTab());
-    pages->addWidget(buildDiskTab());
+    m_diskPage = buildDiskTab();
+    pages->addWidget(m_diskPage);
     pages->addWidget(buildSnapshotTab());
     pages->addWidget(buildNetworkTab());
     pages->addWidget(buildBootTab());
@@ -221,10 +228,16 @@ QWidget *VmDetailPage::buildComputeTab()
 QWidget *VmDetailPage::buildDiskTab()
 {
     auto *page = new QWidget(this);
+    page->setObjectName(QStringLiteral("diskTab"));
+    // M3a-⑨：磁盘页接收 ISO 拖拽，具体事件由 eventFilter 处理。
+    page->setAcceptDrops(true);
+    page->installEventFilter(this);
     auto *layout = new QVBoxLayout(page);
 
     m_diskTable = new QTableWidget(page);
     m_diskTable->setObjectName(QStringLiteral("diskTable"));
+    m_diskTable->setAcceptDrops(false);
+    m_diskTable->viewport()->setAcceptDrops(false);
     m_diskTable->setColumnCount(8);
     m_diskTable->setHorizontalHeaderLabels(
         {tr("设备"), tr("类型"), tr("总线"), tr("格式"), tr("容量"),
@@ -1368,6 +1381,115 @@ void VmDetailPage::insertMedia()
         this, tr("选择 ISO"), QString(), tr("ISO 镜像 (*.iso);;所有文件 (*)"));
     if (!iso.isEmpty())
         m_service->changeMedia(m_domainName, iso);
+}
+
+bool VmDetailPage::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched != m_diskPage)
+        return QWidget::eventFilter(watched, event);
+
+    switch (event->type()) {
+    case QEvent::DragEnter:
+    case QEvent::DragMove: {
+        auto *drag = static_cast<QDragMoveEvent *>(event);
+        if (wizardlogic::dropIsoError(drag->mimeData()->urls()).isEmpty())
+            drag->acceptProposedAction();
+        else
+            drag->ignore();
+        return true;
+    }
+    case QEvent::Drop: {
+        auto *drop = static_cast<QDropEvent *>(event);
+        const QList<QUrl> urls = drop->mimeData()->urls();
+        const QString problem = wizardlogic::dropIsoError(urls);
+        if (!problem.isEmpty()) {
+            showResult(false, problem);
+            drop->ignore();
+            return true;
+        }
+        drop->acceptProposedAction();
+        mountDroppedIso(urls.first().toLocalFile());
+        return true;
+    }
+    default:
+        break;
+    }
+    return QWidget::eventFilter(watched, event);
+}
+
+void VmDetailPage::mountDroppedIso(const QString &path)
+{
+    if (!m_service)
+        return;
+    if (!m_detailLoaded) {
+        showResult(false, tr("虚拟机信息还没加载完，请稍后重试。"));
+        return;
+    }
+
+    bool hasCdrom = false;
+    for (const libvirtdata::DiskInfo &disk : m_detail.disks) {
+        if (disk.device == QLatin1String("cdrom")) {
+            hasCdrom = true;
+            break;
+        }
+    }
+    if (!hasCdrom) {
+        showResult(false, tr("当前虚拟机没有光驱，请先在创建向导中添加光驱。"));
+        return;
+    }
+
+    if (!wizardlogic::needsImportForQemu(path)) {
+        m_service->changeMedia(m_domainName, path);
+        return;
+    }
+
+    const QString pool = dropImportPool();
+    if (pool.isEmpty()) {
+        showResult(false,
+                   tr("没有可用的存储池，无法导入私有权限的 ISO。请先在「存储池」页创建目录池。"));
+        return;
+    }
+
+    // 导入完成后由 handleIsoImported() 拿到池内卷路径再挂载。
+    m_pendingDropIso = path;
+    beginCopy(tr("正在准备安装镜像…"));
+    m_service->importIso(pool, path);
+}
+
+QString VmDetailPage::dropImportPool() const
+{
+    const auto findPool = [this](const QString &name) {
+        for (const libvirtdata::PoolDetail &pool : m_pools) {
+            if (pool.name == name)
+                return pool.name;
+        }
+        return QString();
+    };
+
+    if (m_appConfig) {
+        const QString preferred = findPool(m_appConfig->poolDefault());
+        if (!preferred.isEmpty())
+            return preferred;
+    }
+    const QString fallback = findPool(QStringLiteral("default"));
+    if (!fallback.isEmpty())
+        return fallback;
+    for (const libvirtdata::PoolDetail &pool : m_pools) {
+        if (pool.active)
+            return pool.name;
+    }
+    return m_pools.isEmpty() ? QString() : m_pools.first().name;
+}
+
+void VmDetailPage::handleIsoImported(bool ok, const QString &sourcePath,
+                                     const QString &volumePath)
+{
+    if (m_pendingDropIso.isEmpty() || sourcePath != m_pendingDropIso)
+        return;
+    m_pendingDropIso.clear();
+    if (!ok || volumePath.isEmpty() || !m_service)
+        return;    // 失败文案由 operationFinished → showResult 展示
+    m_service->changeMedia(m_domainName, volumePath);
 }
 
 void VmDetailPage::openDisplay()

@@ -501,6 +501,7 @@ add_executable(kvm-assistant-test-ui-matrix
     ${CMAKE_SOURCE_DIR}/src/base/appconfig.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/settingsdialog.cpp
     ${CMAKE_SOURCE_DIR}/src/base/viewerlauncher.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/wizardlogic.cpp
 )
 target_include_directories(kvm-assistant-test-ui-matrix PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(kvm-assistant-test-ui-matrix PRIVATE
@@ -544,6 +545,8 @@ add_executable(kvm-assistant-test-vmdetailpage
     ${CMAKE_SOURCE_DIR}/src/base/errorl10n.cpp
     ${CMAKE_SOURCE_DIR}/src/base/vmstate.cpp
     ${CMAKE_SOURCE_DIR}/src/base/viewerlauncher.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/wizardlogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/appconfig.cpp
 )
 target_include_directories(kvm-assistant-test-vmdetailpage PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(kvm-assistant-test-vmdetailpage PRIVATE
@@ -551,6 +554,7 @@ target_link_libraries(kvm-assistant-test-vmdetailpage PRIVATE
     Qt6::Gui
     Qt6::Widgets
     Qt6::Xml
+    Dtk6::Core
     PkgConfig::LIBVIRT
 )
 add_test(NAME vmdetailpage COMMAND kvm-assistant-test-vmdetailpage)

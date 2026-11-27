@@ -13,6 +13,8 @@
 class LibvirtService;
 class AppConfig;
 class QComboBox;
+class QDragEnterEvent;
+class QDropEvent;
 class QLabel;
 class QProgressDialog;
 class QPushButton;
@@ -38,6 +40,11 @@ public slots:
 signals:
     void refreshRequested();
 
+protected:
+    // M3a-⑨：拖入单个 ISO 直接导入所选存储池。
+    void dragEnterEvent(QDragEnterEvent *event) override;
+    void dropEvent(QDropEvent *event) override;
+
 private slots:
     void rescan();
     void addScanDir();
@@ -52,6 +59,7 @@ private:
     void recordRecent(const QString &path);
     const isolibrary::IsoEntry *selectedEntry() const;
     QStringList extraScanDirs() const;
+    void startImport(const QString &path);
 
     LibvirtService *m_service = nullptr;
     VmListModel *m_vmModel = nullptr;

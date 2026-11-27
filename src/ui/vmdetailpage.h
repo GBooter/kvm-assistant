@@ -13,6 +13,7 @@
 #include <QWidget>
 
 class LibvirtService;
+class AppConfig;
 class QCheckBox;
 class QComboBox;
 class QLabel;
@@ -35,6 +36,9 @@ public:
 
     QString domainName() const;
 
+    // 仅用于读取默认存储池（M3a-⑨ 拖拽导入）。
+    void setAppConfig(AppConfig *config) { m_appConfig = config; }
+
 public slots:
     void setDetail(const QString &name, const libvirtdata::DomainDetail &detail);
     void setSnapshots(const QString &name,
@@ -43,9 +47,14 @@ public slots:
     void showReadError(const QString &target, const QString &message);
     void setPools(const QVector<libvirtdata::PoolDetail> &pools);
     void showCopyProgress(int percent, const QString &message);
+    // M3a-⑨：私有权限 ISO 导入完成后自动挂载到光驱。
+    void handleIsoImported(bool ok, const QString &sourcePath, const QString &volumePath);
 
 signals:
     void refreshRequested();
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
 
 private slots:
     void createSnapshot();
@@ -90,9 +99,12 @@ private:
     int directChildCount(const QString &name) const;
     const libvirtdata::DiskInfo *selectedDisk() const;
     const libvirtdata::NicInfo *selectedNic() const;
+    void mountDroppedIso(const QString &path);
+    QString dropImportPool() const;
 
     QString m_domainName;
     LibvirtService *m_service = nullptr;
+    AppConfig *m_appConfig = nullptr;
     libvirtdata::DomainDetail m_detail;
     QVector<libvirtdata::SnapshotInfo> m_snapshots;
     QVector<libvirtdata::PoolDetail> m_pools;
@@ -124,6 +136,7 @@ private:
     QPushButton *m_bridgeButton = nullptr;
 
     // 磁盘
+    QWidget *m_diskPage = nullptr;
     QTableWidget *m_diskTable = nullptr;
     QPushButton *m_resizeDiskButton = nullptr;
     QPushButton *m_migrateButton = nullptr;
@@ -163,6 +176,9 @@ private:
     QPushButton *m_applyButton = nullptr;
     QPushButton *m_revertButton = nullptr;
     bool m_pendingApply = false;
+
+    // M3a-⑨：拖拽导入待挂载的源 ISO。
+    QString m_pendingDropIso;
 };
 
 #endif // VMDETAILPAGE_H

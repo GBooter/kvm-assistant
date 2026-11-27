@@ -12,6 +12,7 @@
 #include <QStandardItemModel>
 #include <QTableWidget>
 #include <QTreeView>
+#include <QWidget>
 
 #include <cstdio>
 
@@ -99,6 +100,13 @@ int main(int argc, char *argv[])
     auto *diskTable = page.findChild<QTableWidget *>(QStringLiteral("diskTable"));
     auto *resize = page.findChild<QPushButton *>(QStringLiteral("resizeDisk"));
     check(diskTable && resize, "disk widgets constructed");
+
+    // M3a-⑨：磁盘页接收 ISO 拖拽，表格自身不拦截。
+    // 拖拽手势与 validate 文案在 wizardlogic 单测覆盖（QApplication::notify 会拦截
+    // 合成 Drop 事件，离屏无法据此断言页面分支）。
+    auto *diskPage = page.findChild<QWidget *>(QStringLiteral("diskTab"));
+    check(diskPage && diskPage->acceptDrops(), "disk tab accepts drops");
+    check(diskTable && !diskTable->acceptDrops(), "disk table does not swallow drops");
 
     libvirtdata::DiskInfo disk;
     disk.target = QStringLiteral("vda");

@@ -118,6 +118,8 @@ signals:
     void domainStateChanged(QString name, int state);
     void operationFinished(bool ok, QString message);
     void importProgress(int percent, QString message);
+    // M3a-⑨：导入结束带出池内卷路径（失败为空），供拖拽后自动挂载。
+    void isoImported(bool ok, QString sourcePath, QString volumePath);
     void domainCreated(bool ok, QString message, QString domainName);
     void domainDetailReady(QString name, libvirtdata::DomainDetail detail);
     void snapshotsReady(QString name, QVector<libvirtdata::SnapshotInfo> snapshots);

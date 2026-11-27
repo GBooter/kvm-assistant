@@ -1,3 +1,10 @@
+kvm-assistant (0.5.0-18) unstable; urgency=medium
+
+  * 详情页磁盘标签支持拖入单个 ISO：私有权限镜像先导入存储池再挂载，
+    失败保留原文件；ISO 库页支持拖拽导入所选池；统一的拖拽校验与单测。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Fri, 27 Nov 2026 10:00:00 +0800
+
 kvm-assistant (0.5.0-17) unstable; urgency=medium
 
   * 虚拟机列表与详情页新增「打开显示」，运行中双击列表直接打开 virt-viewer；
