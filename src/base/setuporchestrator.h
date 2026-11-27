@@ -40,6 +40,8 @@ public:
     void beginInstall();
     // 用户点击“一键修复”：检测 → 计划 → 逐项执行（不自动重启/注销）。
     void beginRepair();
+    // M1-⑩：单独修复包系统状态（已验证 RepairSystem 可用），不重跑全量检测。
+    void beginRepairPackages();
     // ⑦d：预检（运行域/消费者/default 卷）与执行。
     void requestUninstallPrecheck();
     void beginUninstall(const repair::UninstallOptions &options);
@@ -71,8 +73,8 @@ signals:
 
 private:
     enum class Phase { Idle, Resolve, Install, Groups, ServiceStart, Configuring,
-                       UninstallHelper, UninstallPackages, AptPackages };
-    enum class Pending { None, Install, Resume, Repair };
+                       RepairPackages, UninstallHelper, UninstallPackages, AptPackages };
+    enum class Pending { None, Install, Resume, Repair, RepairVerify };
     enum class PrecheckStep { None, Packages, Clients, Pools };
 
     void persist();
@@ -131,6 +133,8 @@ private:
     QVector<repair::RepairStep> m_repairPlan;
     int m_repairIndex = 0;
     QStringList m_repairNotes;
+    // M1-⑩：RepairSystem 事务返回的 detail，仅用于失败时补充说明。
+    QString m_repairPkgDetail;
 
     // 卸载预检与执行
     PrecheckStep m_precheckStep = PrecheckStep::None;

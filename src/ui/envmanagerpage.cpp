@@ -160,12 +160,15 @@ EnvManagerPage::EnvManagerPage(LibvirtService *libvirt, QWidget *parent)
     auto *actions = new QHBoxLayout;
     m_install = new QPushButton(tr("一键安装"), this);
     m_repair = new QPushButton(tr("一键修复"), this);
+    m_repairPackages = new QPushButton(tr("修复包系统状态"), this);
     m_uninstall = new QPushButton(tr("卸载环境"), this);
     m_upgradeCheck = new QPushButton(tr("检查升级"), this);
-    for (QPushButton *button : {m_install, m_repair, m_uninstall})
+    for (QPushButton *button : {m_install, m_repair, m_repairPackages, m_uninstall})
         button->setEnabled(false);
+    m_repairPackages->hide();
     m_install->setToolTip(tr("安装 KVM 组件并完成后续配置（最多两次授权）。"));
     m_repair->setToolTip(tr("检测缺失项并自动补齐；不会自动重启或注销。"));
+    m_repairPackages->setToolTip(tr("调用 PackageKit 修复 dpkg 半配置状态（V1 实测通过）。"));
     m_uninstall->setToolTip(tr("卸载 KVM 组件与服务；可选择保留或彻底删除 default 池内磁盘。"));
     m_upgradeCheck->setToolTip(tr("检查 6 个 KVM 组件包的仓库候选版本（只读），"
                                   "可选择仅升级这些组件；不做全系统升级、不自动升级。"));
@@ -177,6 +180,7 @@ EnvManagerPage::EnvManagerPage(LibvirtService *libvirt, QWidget *parent)
 
     actions->addWidget(m_install);
     actions->addWidget(m_repair);
+    actions->addWidget(m_repairPackages);
     actions->addWidget(m_uninstall);
     actions->addWidget(m_upgradeCheck);
     actions->addStretch(1);
@@ -185,6 +189,16 @@ EnvManagerPage::EnvManagerPage(LibvirtService *libvirt, QWidget *parent)
 
     connect(m_refresh, &QPushButton::clicked, this, &EnvManagerPage::refresh);
     connect(m_upgradeCheck, &QPushButton::clicked, this, &EnvManagerPage::checkUpgrades);
+    connect(m_repairPackages, &QPushButton::clicked, this, [this] {
+        if (!m_orchestrator)
+            return;
+        const auto answer = QMessageBox::question(
+            this, tr("修复包系统状态"),
+            tr("将调用 PackageKit 修复 dpkg 半配置状态。是否继续？"),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
+        if (answer == QMessageBox::Yes)
+            m_orchestrator->beginRepairPackages();
+    });
     connect(m_install, &QPushButton::clicked, this, [this] {
         if (!m_orchestrator)
             return;
@@ -335,6 +349,7 @@ void EnvManagerPage::setOrchestrator(SetupOrchestrator *orchestrator)
 
     m_install->setEnabled(true);
     m_repair->setEnabled(true);
+    m_repairPackages->setEnabled(true);
     m_uninstall->setEnabled(true);
 
     connect(orchestrator, &SetupOrchestrator::stageChanged, this,
@@ -415,6 +430,7 @@ void EnvManagerPage::setOrchestrator(SetupOrchestrator *orchestrator)
         m_cancel->hide();
         m_install->setEnabled(false);
         m_repair->setEnabled(false);
+        m_repairPackages->setEnabled(false);
         updateStageText(tr("正在修复环境…"));
     });
     connect(orchestrator, &SetupOrchestrator::repairProgress, this,
@@ -432,6 +448,7 @@ void EnvManagerPage::setOrchestrator(SetupOrchestrator *orchestrator)
         m_progress->hide();
         m_install->setEnabled(true);
         m_repair->setEnabled(true);
+        m_repairPackages->setEnabled(true);
         QString text = summary;
         if (!notes.isEmpty())
             text += QStringLiteral("\n\n") + notes.join(QLatin1Char('\n'));
@@ -974,4 +991,17 @@ void EnvManagerPage::applyMerged()
     if (!pools.isEmpty())
         hostText += QStringLiteral(" · ") + pools.join(QStringLiteral("；"));
     m_host->setText(hostText);
+
+    // M1-⑩：仅当组件包卡为半配置（非绿且 guidance=RepairPackages）时展示专用入口。
+    bool showRepairPackages = false;
+    for (const env::CardResult &card : cards) {
+        if (card.card == env::Card::Packages
+            && card.state != env::State::Green
+            && card.guidance == env::Guidance::RepairPackages) {
+            showRepairPackages = true;
+            break;
+        }
+    }
+    m_repairPackages->setVisible(showRepairPackages);
+    m_repairPackages->setEnabled(showRepairPackages && m_orchestrator != nullptr);
 }

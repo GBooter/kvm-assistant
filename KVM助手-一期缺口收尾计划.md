@@ -172,6 +172,8 @@
 
 **风险**：若 V1 的 PackageKit 仍无法创建事务（历史已遇），本批结论即为「维持降级」，不改产品行为，仅补证据。
 
+**实施结果（2026-11-27）**：V1 内 PackageKit 可创建事务；用 `postinst` 首次失败制造稳定 `iF`，`pkcon repair`（同 D-Bus `Transaction.RepairSystem`）两次复跑均转为 `ii`、`dpkg --audit` 清空 → **实测通过**。据此 `RepairPackages` 改为实际调用 RepairSystem，并在事务结束后重新检测、以 Packages 卡转绿判定成功；环境管家新增「修复包系统状态」入口。全量 ctest 41/41、断言 1294。注意：`timeout -s KILL` 打断 dpkg 会留下 journal 并被后续 dpkg 调用自动重放，不可作为稳定注入方式。应用内按钮未在 V1 点击，T-33 仍按子项证据计。详见 `evidence/M1/M1-⑩_验证记录.md`。
+
 ---
 
 ### Track V 验收闭环（非代码批次，按环境排期）
@@ -237,5 +239,5 @@ Track V 验收（环境就绪即做，可与上述并行）
 | M3a-⑪ 导入恢复 | 已完成（单元+构建+代码评审子项；真实备份恢复受环境限制未端到端） | `evidence/M3a/M3a-⑪_影响分析.md`、`M3a-⑪_验证记录.md`、`M3a-⑪_ctest.log` |
 | M3a-⑫ 链接克隆 | 已完成（单元+构建+代码评审子项；真实叠加盘克隆受环境限制未端到端） | `evidence/M3a/M3a-⑫_影响分析.md`、`M3a-⑫_验证记录.md`、`M3a-⑫_ctest.log` |
 | M1-⑨ 版本升级 | 已完成（单元+真实只读检查；真实升级受 V1 快照/回滚前置限制未执行） | `evidence/M1/M1-⑨_影响分析.md`、`M1-⑨_验证记录.md`、`M1-⑨_ctest.log`、`M1-⑨_readonly-check.log`、`ui/M1_9_env_scale1*.png` |
-| M1-⑩ RepairSystem 实测 | 待授权 | — |
+| M1-⑩ RepairSystem 实测 | 已完成（V1 能力层实测通过并接入产品；应用内按钮未在 V1 点击） | `evidence/M1/M1-⑩_影响分析.md`、`M1-⑩_验证记录.md`、`M1-⑩_*.log` |
 | Track V 验收闭环 | 按环境推进 | — |

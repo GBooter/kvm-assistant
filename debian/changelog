@@ -1,3 +1,13 @@
+kvm-assistant (0.5.0-23) unstable; urgency=medium
+
+  * M1-⑩：V1 实测确认 PackageKit RepairSystem 可将 dpkg 半配置修复为
+    已安装（两次复跑 iF→ii、dpkg --audit 清空）。据此「一键修复」的
+    RepairPackages 动作改为实际调用 RepairSystem，事务结束后重新检测并以
+    Packages 卡转绿判定成功；环境管家在半配置时新增「修复包系统状态」入口。
+    应用内按钮未在 V1 点击，T-33 仍按子项证据计。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Fri, 27 Nov 2026 23:10:00 +0800
+
 kvm-assistant (0.5.0-22) unstable; urgency=medium
 
   * 环境管家新增组件版本行与「检查升级」：读取 dpkg 已装六包版本，

@@ -236,6 +236,25 @@ void SetupOrchestrator::beginRepair()
     startDetect(Pending::Repair);
 }
 
+void SetupOrchestrator::beginRepairPackages()
+{
+    // M1-⑩：V1 实测通过后开放的单动作入口；不重跑九卡检测，直接执行 RepairSystem。
+    if (busy() || m_detect->isRunning()) {
+        emit repairFinished(false, QStringLiteral("正在检测或执行其他操作，请稍后再试。"),
+                            QStringList());
+        return;
+    }
+    m_repairing = true;
+    m_repairPlan.clear();
+    m_repairPlan << repair::RepairStep{env::Card::Packages, repair::Action::RepairPackages, true};
+    m_repairIndex = 0;
+    m_repairNotes.clear();
+    m_repairPkgDetail.clear();
+    m_aptTried = false;
+    emit repairStarted(m_repairPlan.size());
+    startRepairStep();
+}
+
 void SetupOrchestrator::resume()
 {
     bool ok = false;
@@ -315,6 +334,19 @@ void SetupOrchestrator::onDetectFinished()
         resumeDecide(cards);
     } else if (m_pending == Pending::Repair) {
         prepareRepair(cards);
+    } else if (m_pending == Pending::RepairVerify) {
+        // RepairSystem 事务退出码不可靠（aptcc 常返回非 0），以 Packages 卡实况判定。
+        const bool fixed = cardState(cards, env::Card::Packages) == env::State::Green;
+        if (fixed) {
+            m_repairNotes << repair::repairSystemText(true);
+        } else {
+            QString note = repair::repairSystemText(false);
+            if (!m_repairPkgDetail.isEmpty())
+                note = QStringLiteral("包系统修复未完成：%1\n%2").arg(m_repairPkgDetail, note);
+            m_repairNotes << note;
+        }
+        ++m_repairIndex;
+        startRepairStep();
     }
     m_pending = Pending::None;
 }
@@ -456,6 +488,14 @@ void SetupOrchestrator::onPackage(const QString &packageId, uint info)
 void SetupOrchestrator::onPackageFinished(int exitValue, const QString &detail)
 {
     const auto exit = PackageKitService::Exit(exitValue);
+
+    if (m_phase == Phase::RepairPackages) {
+        // M1-⑩：事务结束后重新本地检测，Packages 卡转绿才算修复成功。
+        m_phase = Phase::Idle;
+        m_repairPkgDetail = detail;
+        startDetect(Pending::RepairVerify);
+        return;
+    }
 
     if (m_phase == Phase::UninstallPackages) {
         m_phase = Phase::Idle;
@@ -996,11 +1036,20 @@ void SetupOrchestrator::startRepairStep()
             return;
 
         case repair::Action::RepairPackages:
-            // F4：RepairSystem 未在 V1 实测（PackageKit 不可激活），不得宣称一键修复，
-            // 仅给出手动指引并继续后续可自动项。
-            m_repairNotes << repair::repairSystemText(false);
-            ++m_repairIndex;
-            continue;
+            // M1-⑩：V1 半配置实测通过，实际调用 PackageKit RepairSystem。
+            if (!m_packageKit) {
+                m_repairNotes << repair::repairSystemText(false);
+                ++m_repairIndex;
+                continue;
+            }
+            m_phase = Phase::RepairPackages;
+            if (!m_packageKit->beginTransaction(PackageKitService::Method::RepairSystem)) {
+                m_phase = Phase::Idle;
+                m_repairNotes << QStringLiteral("无法启动包系统修复事务（PackageKit 忙）。");
+                ++m_repairIndex;
+                continue;
+            }
+            return;
 
         case repair::Action::StartService:
             if (!m_helper) {

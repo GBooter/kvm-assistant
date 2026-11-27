@@ -1,0 +1,16 @@
+static
+not-found
+active
+active
+(objectpath '/35_dcaaedad',)
+验证成功
++ systemctl is-enabled packagekit packagekit.socket
++ systemctl is-active packagekit
++ systemctl unmask packagekit packagekit.socket
+Unit packagekit.socket does not exist, proceeding anyway.
++ systemctl start packagekit
++ sleep 1
++ systemctl is-active packagekit
++ gdbus call --system --dest org.freedesktop.PackageKit --object-path /org/freedesktop/PackageKit --method org.freedesktop.PackageKit.CreateTransaction
+
+[rc=0]

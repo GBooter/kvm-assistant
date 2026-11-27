@@ -171,7 +171,8 @@ static void testRepairPlan()
     check(plan.size() == 2, "buildPlan skips green");
     check(plan.at(0).card == env::Card::Packages && plan.at(1).card == env::Card::DefaultNet, "buildPlan stable order");
 
-    check(repairSystemText(true).contains(QStringLiteral("一键修复")), "verified -> one-click text");
+    check(repairSystemText(true).contains(QStringLiteral("修复")), "verified -> repair completed text");
+    check(!repairSystemText(true).contains(QStringLiteral("未获验证")), "verified -> no downgrade warning");
     check(repairSystemText(false).contains(QStringLiteral("dpkg --configure -a")), "unverified -> manual dpkg guidance (F4)");
 
     // orderPlan：自动项去重 + 依赖排序（装包→包修复→服务→加组→网络→池），手动项置后。

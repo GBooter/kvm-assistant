@@ -99,6 +99,7 @@ private:
     QPushButton *m_refresh = nullptr;
     QPushButton *m_install = nullptr;
     QPushButton *m_repair = nullptr;
+    QPushButton *m_repairPackages = nullptr;
     QPushButton *m_uninstall = nullptr;
     QPushButton *m_upgradeCheck = nullptr;
     QPushButton *m_cancel = nullptr;

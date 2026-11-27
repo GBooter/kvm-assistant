@@ -1,0 +1,10 @@
+验证成功
++ dpkg --purge kvm-repair-probe
+dpkg: 警告: 忽略删除 kvm-repair-probe 的要求，系统没有安装该软件包
++ rm -f /var/tmp/kvm-repair-probe-ran
++ dpkg -l kvm-repair-probe
+dpkg-query: 没有找到与 kvm-repair-probe 相匹配的软件包
++ true
++ dpkg --audit
+
+[rc=0]

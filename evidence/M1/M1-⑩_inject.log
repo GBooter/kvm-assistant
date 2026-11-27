@@ -1,0 +1,42 @@
+active
+=== baseline audit ===
+下列软件包只是被不全面地配置了，这也许要归咎于
+第一次配置它们时出的问题。您最好能重新配置它们。
+借助 dpkg --configure <软件包名> 或者用 dselect 
+菜单中的配置项重新配置软件包：
+ kvm-repair-probe     dpkg half-configured probe for M1-10 (test only)
+
+=== inject ===
+(正在读取数据库 ... 系统当前共安装有 161327 个文件和目录。)
+准备解压 /tmp/probe.deb  ...
+正在解压 kvm-repair-probe (1.0) 并覆盖 (1.0) ...
+正在设置 kvm-repair-probe (1.0) ...
+dpkg_rc=137
+=== after inject ===
+期望状态=未知(u)/安装(i)/删除(r)/清除(p)/保持(h)
+| 状态=未安装(n)/已安装(i)/仅存配置(c)/仅解压缩(U)/配置失败(F)/不完全安装(H)/触发器等待(W)/触发器未决(T)
+|/ 错误?=(无)/须重装(R) (状态，错误：大写=故障)
+||/ 名称             版本         体系结构     描述
++++-================-============-============-================================================
+iF  kvm-repair-probe 1.0          all          dpkg half-configured probe for M1-10 (test only)
+下列软件包只是被不全面地配置了，这也许要归咎于
+第一次配置它们时出的问题。您最好能重新配置它们。
+借助 dpkg --configure <软件包名> 或者用 dselect 
+菜单中的配置项重新配置软件包：
+ kvm-repair-probe     dpkg half-configured probe for M1-10 (test only)
+
+验证成功
++ systemctl start packagekit
++ sleep 25
++ systemctl is-active packagekit
++ echo '=== baseline audit ==='
++ dpkg --audit
++ echo '=== inject ==='
++ timeout -s KILL 5 dpkg -i /tmp/probe.deb
+bash: 第 8 行： 6738 已杀死               timeout -s KILL 5 dpkg -i /tmp/probe.deb
++ echo dpkg_rc=137
++ echo '=== after inject ==='
++ dpkg -l kvm-repair-probe
++ dpkg --audit
+
+[rc=0]

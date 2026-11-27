@@ -1,0 +1,44 @@
+2026年 11月 27日 星期五 22:53:40 CST
+=== before repair ===
+期望状态=未知(u)/安装(i)/删除(r)/清除(p)/保持(h)
+| 状态=未安装(n)/已安装(i)/仅存配置(c)/仅解压缩(U)/配置失败(F)/不完全安装(H)/触发器等待(W)/触发器未决(T)
+|/ 错误?=(无)/须重装(R) (状态，错误：大写=故障)
+||/ 名称             版本         体系结构     描述
++++-================-============-============-================================================
+ii  kvm-repair-probe 1.0          all          dpkg half-configured probe for M1-10 (test only)
+=== repair ===
+事务:	(null)
+状态: 	正在队列中等待
+状态: 	正在等待认证
+状态: 	正在队列中等待
+状态: 	正在启动
+状态: 	正在载入缓存
+百分比:	100
+百分比:	0
+百分比:	50
+百分比:	100
+状态: 	正在查询
+状态: 	正在运行
+状态: 	已完成
+结果：
+pkcon_rc=0
+=== after repair ===
+期望状态=未知(u)/安装(i)/删除(r)/清除(p)/保持(h)
+| 状态=未安装(n)/已安装(i)/仅存配置(c)/仅解压缩(U)/配置失败(F)/不完全安装(H)/触发器等待(W)/触发器未决(T)
+|/ 错误?=(无)/须重装(R) (状态，错误：大写=故障)
+||/ 名称             版本         体系结构     描述
++++-================-============-============-================================================
+ii  kvm-repair-probe 1.0          all          dpkg half-configured probe for M1-10 (test only)
+验证成功
++ date
++ echo '=== before repair ==='
++ dpkg -l kvm-repair-probe
++ dpkg --audit
++ echo '=== repair ==='
++ pkcon repair --noninteractive
++ echo pkcon_rc=0
++ echo '=== after repair ==='
++ dpkg -l kvm-repair-probe
++ dpkg --audit
+
+[rc=0]

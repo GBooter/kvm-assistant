@@ -1,0 +1,112 @@
+active
+=== clean ===
+(正在读取数据库 ... 系统当前共安装有 161327 个文件和目录。)
+正在卸载 kvm-repair-probe (1.0) ...
+=== inject (postinst fails first run) ===
+正在选中未选择的软件包 kvm-repair-probe。
+(正在读取数据库 ... 系统当前共安装有 161325 个文件和目录。)
+准备解压 /tmp/probe.deb  ...
+正在解压 kvm-repair-probe (1.0) ...
+正在设置 kvm-repair-probe (1.0) ...
+dpkg_i_rc=1
+=== state after inject ===
+期望状态=未知(u)/安装(i)/删除(r)/清除(p)/保持(h)
+| 状态=未安装(n)/已安装(i)/仅存配置(c)/仅解压缩(U)/配置失败(F)/不完全安装(H)/触发器等待(W)/触发器未决(T)
+|/ 错误?=(无)/须重装(R) (状态，错误：大写=故障)
+||/ 名称             版本         体系结构     描述
++++-================-============-============-================================================
+iF  kvm-repair-probe 1.0          all          dpkg half-configured probe for M1-10 (test only)
+下列软件包只是被不全面地配置了，这也许要归咎于
+第一次配置它们时出的问题。您最好能重新配置它们。
+借助 dpkg --configure <软件包名> 或者用 dselect 
+菜单中的配置项重新配置软件包：
+ kvm-repair-probe     dpkg half-configured probe for M1-10 (test only)
+
+=== state 3s later (persistence check) ===
+期望状态=未知(u)/安装(i)/删除(r)/清除(p)/保持(h)
+| 状态=未安装(n)/已安装(i)/仅存配置(c)/仅解压缩(U)/配置失败(F)/不完全安装(H)/触发器等待(W)/触发器未决(T)
+|/ 错误?=(无)/须重装(R) (状态，错误：大写=故障)
+||/ 名称             版本         体系结构     描述
++++-================-============-============-================================================
+iF  kvm-repair-probe 1.0          all          dpkg half-configured probe for M1-10 (test only)
+下列软件包只是被不全面地配置了，这也许要归咎于
+第一次配置它们时出的问题。您最好能重新配置它们。
+借助 dpkg --configure <软件包名> 或者用 dselect 
+菜单中的配置项重新配置软件包：
+ kvm-repair-probe     dpkg half-configured probe for M1-10 (test only)
+
+=== RepairSystem via pkcon ===
+2026年 11月 27日 星期五 22:55:51 CST
+事务:	(null)
+状态: 	正在队列中等待
+状态: 	正在等待认证
+状态: 	正在队列中等待
+状态: 	正在启动
+状态: 	正在载入缓存
+百分比:	0
+百分比:	100
+百分比:	0
+百分比:	50
+百分比:	100
+状态: 	正在查询
+状态: 	正在运行
+状态: 	正在下载软件包
+状态: 	正在运行
+百分比:	0
+软件包:	kvm-repair-probe-1.0.all
+状态: 	正在安装软件包
+状态: 	已完成
+结果：
+             kvm-repair-probe-1.0.all (local)
+已安装    kvm-repair-probe-1.0.all (local)
+pkcon_rc=0
+2026年 11月 27日 星期五 22:55:55 CST
+=== state after repair ===
+期望状态=未知(u)/安装(i)/删除(r)/清除(p)/保持(h)
+| 状态=未安装(n)/已安装(i)/仅存配置(c)/仅解压缩(U)/配置失败(F)/不完全安装(H)/触发器等待(W)/触发器未决(T)
+|/ 错误?=(无)/须重装(R) (状态，错误：大写=故障)
+||/ 名称             版本         体系结构     描述
++++-================-============-============-================================================
+ii  kvm-repair-probe 1.0          all          dpkg half-configured probe for M1-10 (test only)
+=== apt history tail ===
+
+Start-Date: 2026-11-27  22:55:40
+Commandline: packagekit role='repair-system'
+End-Date: 2026-11-27  22:55:41
+
+Start-Date: 2026-11-27  22:55:53
+Commandline: packagekit role='repair-system'
+End-Date: 2026-11-27  22:55:54
+验证成功
++ systemctl is-active packagekit
++ sleep 2
++ echo '=== clean ==='
++ dpkg --purge kvm-repair-probe
++ rm -f /var/tmp/kvm-repair-probe-ran
++ echo '=== inject (postinst fails first run) ==='
++ dpkg -i /tmp/probe.deb
+kvm-repair-probe: simulated configure failure (first run)
+dpkg: 处理软件包 kvm-repair-probe (--install)时出错：
+ 已安装 kvm-repair-probe 软件包 post-installation 脚本 子进程返回错误状态 1
+在处理时有错误发生：
+ kvm-repair-probe
++ echo dpkg_i_rc=1
++ echo '=== state after inject ==='
++ dpkg -l kvm-repair-probe
++ dpkg --audit
++ sleep 3
++ echo '=== state 3s later (persistence check) ==='
++ dpkg -l kvm-repair-probe
++ dpkg --audit
++ echo '=== RepairSystem via pkcon ==='
++ date
++ pkcon repair --noninteractive
++ echo pkcon_rc=0
++ date
++ echo '=== state after repair ==='
++ dpkg -l kvm-repair-probe
++ dpkg --audit
++ echo '=== apt history tail ==='
++ tail -8 /var/log/apt/history.log
+
+[rc=0]

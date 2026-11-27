@@ -144,9 +144,9 @@ QVector<RepairStep> orderPlan(const QVector<RepairStep> &plan)
 
 QString repairSystemText(bool verified)
 {
-    // F4：未实测通过不得宣称一键修复，降级为手动指引。
+    // M1-⑩：V1 实测 RepairSystem 可将 dpkg 半配置修复为已安装，通过后展示完成文案。
     if (verified)
-        return QStringLiteral("一键修复包系统状态");
+        return QStringLiteral("已自动修复包系统状态。");
     return QStringLiteral("自动修复未获验证。请打开终端执行 sudo dpkg --configure -a 后重试。");
 }
 
