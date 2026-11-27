@@ -1,3 +1,12 @@
+kvm-assistant (0.5.0-24) unstable; urgency=medium
+
+  * M1-⑪：在 V1 内完成真实版本升级验证（无代码变更）。先将 qemu-utils
+    降级到 deepin15，再经 PackageKit UpdatePackages 升级到 deepin26；
+    apt history 记录 packagekit role='update-packages'，qemu-img 8.2.0
+    功能正常、dpkg --audit 为空，其余白名单包未变。仅单包，未走应用 UI。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Fri, 27 Nov 2026 23:30:00 +0800
+
 kvm-assistant (0.5.0-23) unstable; urgency=medium
 
   * M1-⑩：V1 实测确认 PackageKit RepairSystem 可将 dpkg 半配置修复为

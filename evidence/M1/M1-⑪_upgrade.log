@@ -1,0 +1,47 @@
+2026年 11月 27日 星期五 23:15:31 CST
+=== before ===
+install ok installed 1:8.2.0+ds-1deepin26
+=== update via PackageKit (explicit id) ===
+事务:	正在更新软件包
+状态: 	正在队列中等待
+状态: 	正在等待认证
+状态: 	正在队列中等待
+状态: 	正在启动
+状态: 	正在载入缓存
+百分比:	100
+百分比:	50
+百分比:	100
+状态: 	正在查询
+状态: 	正在运行
+状态: 	正在载入缓存
+状态: 	已完成
+结果：
+目前没有可用的更新。
+pkcon_rc=5
+=== after ===
+2026年 11月 27日 星期五 23:15:32 CST
+install ok installed 1:8.2.0+ds-1deepin26
+Start-Date: 2026-11-27  23:14:26
+Commandline: apt-get install -y --allow-downgrades qemu-utils=1:8.2.0+ds-1deepin15
+Requested-By: m4tes (1000)
+Install: qemu-utils:amd64 (1:8.2.0+ds-1deepin15)
+End-Date: 2026-11-27  23:14:34
+
+Start-Date: 2026-11-27  23:15:18
+Commandline: packagekit role='update-packages'
+Upgrade: qemu-utils:amd64 (1:8.2.0+ds-1deepin15, 1:8.2.0+ds-1deepin26)
+End-Date: 2026-11-27  23:15:25
+验证成功
++ date
++ echo '=== before ==='
++ dpkg-query -W '-f=${Status} ${Version}\n' qemu-utils
++ echo '=== update via PackageKit (explicit id) ==='
++ pkcon update --noninteractive 'qemu-utils;1:8.2.0+ds-1deepin26;amd64;'
++ echo pkcon_rc=5
++ echo '=== after ==='
++ date
++ dpkg-query -W '-f=${Status} ${Version}\n' qemu-utils
++ dpkg --audit
++ tail -10 /var/log/apt/history.log
+
+[rc=0]

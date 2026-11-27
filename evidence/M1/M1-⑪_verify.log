@@ -1,0 +1,75 @@
+=== versions ===
+libvirt-clients: deinstall ok config-files 10.7.0+really9.10.0-1deepin21
+libvirt-daemon-system: deinstall ok config-files 10.7.0+really9.10.0-1deepin21
+qemu-system-x86: deinstall ok config-files 1:8.2.0+ds-1deepin26
+qemu-utils: install ok installed 1:8.2.0+ds-1deepin26
+ovmf: unknown ok not-installed 
+swtpm: unknown ok not-installed 
+=== qemu-img functional ===
+qemu-img version 8.2.0 (Debian 1:8.2.0+ds-1deepin26)
+Copyright (c) 2003-2023 Fabrice Bellard and the QEMU Project developers
+Formatting '/tmp/m111_probe.qcow2', fmt=qcow2 cluster_size=65536 extended_l2=off compression_type=zlib size=16777216 lazy_refcounts=off refcount_bits=16
+image: /tmp/m111_probe.qcow2
+file format: qcow2
+virtual size: 16 MiB (16777216 bytes)
+disk size: 196 KiB
+cluster_size: 65536
+Format specific information:
+    compat: 1.1
+    compression type: zlib
+    lazy refcounts: false
+    refcount bits: 16
+    corrupt: false
+    extended l2: false
+Child node '/file':
+    filename: /tmp/m111_probe.qcow2
+    protocol type: file
+    file length: 192 KiB (197120 bytes)
+    disk size: 196 KiB
+=== audit ===
+=== update list for qemu ===
+no qemu updates
+=== dpkg log tail ===
+2026-11-27 23:15:19 startup packages configure
+2026-11-27 23:15:19 configure qemu-utils:amd64 1:8.2.0+ds-1deepin26 <none>
+2026-11-27 23:15:19 status unpacked qemu-utils:amd64 1:8.2.0+ds-1deepin26
+2026-11-27 23:15:19 status half-configured qemu-utils:amd64 1:8.2.0+ds-1deepin26
+2026-11-27 23:15:19 status installed qemu-utils:amd64 1:8.2.0+ds-1deepin26
+2026-11-27 23:15:19 trigproc man-db:amd64 2.13.1-1 <none>
+2026-11-27 23:15:19 status half-configured man-db:amd64 2.13.1-1
+2026-11-27 23:15:25 status installed man-db:amd64 2.13.1-1
+验证成功
++ echo '=== versions ==='
++ for p in libvirt-clients libvirt-daemon-system qemu-system-x86 qemu-utils ovmf swtpm
++ printf '%s: ' libvirt-clients
++ dpkg-query -W '-f=${Status} ${Version}\n' libvirt-clients
++ for p in libvirt-clients libvirt-daemon-system qemu-system-x86 qemu-utils ovmf swtpm
++ printf '%s: ' libvirt-daemon-system
++ dpkg-query -W '-f=${Status} ${Version}\n' libvirt-daemon-system
++ for p in libvirt-clients libvirt-daemon-system qemu-system-x86 qemu-utils ovmf swtpm
++ printf '%s: ' qemu-system-x86
++ dpkg-query -W '-f=${Status} ${Version}\n' qemu-system-x86
++ for p in libvirt-clients libvirt-daemon-system qemu-system-x86 qemu-utils ovmf swtpm
++ printf '%s: ' qemu-utils
++ dpkg-query -W '-f=${Status} ${Version}\n' qemu-utils
++ for p in libvirt-clients libvirt-daemon-system qemu-system-x86 qemu-utils ovmf swtpm
++ printf '%s: ' ovmf
++ dpkg-query -W '-f=${Status} ${Version}\n' ovmf
++ for p in libvirt-clients libvirt-daemon-system qemu-system-x86 qemu-utils ovmf swtpm
++ printf '%s: ' swtpm
++ dpkg-query -W '-f=${Status} ${Version}\n' swtpm
++ echo '=== qemu-img functional ==='
++ qemu-img --version
++ qemu-img create -f qcow2 /tmp/m111_probe.qcow2 16M
++ qemu-img info /tmp/m111_probe.qcow2
++ rm -f /tmp/m111_probe.qcow2
++ echo '=== audit ==='
++ dpkg --audit
++ echo '=== update list for qemu ==='
++ pkcon get-updates
++ grep -i qemu
++ echo 'no qemu updates'
++ echo '=== dpkg log tail ==='
++ tail -8 /var/log/dpkg.log
+
+[rc=0]

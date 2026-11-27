@@ -1,0 +1,42 @@
+2026年 11月 27日 星期五 23:14:38 CST
+正在读取软件包列表...
+正在分析软件包的依赖关系树...
+正在读取状态信息...
+qemu-utils 已经是最新版 (1:8.2.0+ds-1deepin15)。
+下列软件包是自动安装的并且现在不需要了：
+  ibverbs-providers ipxe-qemu libbrlapi0.8 libcacard0 libcapstone5 libdaxctl1
+  libexecs0 libfdt1 libgfapi0 libgfrpc0 libgfxdr0 libglusterfs0 libibverbs1
+  libiscsi7 libndctl6 libpmem1 librados2 librbd1 librdmacm1 libspice-server1
+  libtpms0 libusbredirparser1 libvdeplug2 libvirglrenderer1 libvirt-daemon
+  libvirt-daemon-config-network libvirt-daemon-config-nwfilter
+  libvirt-daemon-driver-lxc libvirt-daemon-driver-qemu
+  libvirt-daemon-driver-vbox libvirt-daemon-driver-xen
+  libvirt-daemon-system-systemd libvte-2.91-0 libvte-2.91-common libxencall1
+  libxendevicemodel1 libxenevtchn1 libxenforeignmemory1 libxengnttab1
+  libxenhypfs1 libxenmisc4.17 libxenstore4 libxentoolcore1 libxentoollog1
+  libxml2-utils mdevctl passt qemu-system-common qemu-system-data seabios
+  swtpm-libs
+使用'sudo apt autoremove'来卸载它(它们)。
+升级了 0 个软件包，新安装了 0 个软件包，要卸载 0 个软件包，有 21 个软件包未被升级。
+=== installed ===
+install ok installed 1:8.2.0+ds-1deepin15
+qemu-utils:
+  已安装：1:8.2.0+ds-1deepin15
+  候选： 1:8.2.0+ds-1deepin26
+  版本列表：
+     1:8.2.0+ds-1deepin26 500
+        500 https://community-packages.deepin.com/beige crimson/main amd64 Packages
+ *** 1:8.2.0+ds-1deepin15 500
+        500 https://community-packages.deepin.com/beige crimson/community amd64 Packages
+        100 /usr/lib/dpkg/var/status
+验证成功
++ date
++ systemctl start packagekit
++ sleep 2
++ DEBIAN_FRONTEND=noninteractive
++ apt-get install -y --allow-downgrades qemu-utils=1:8.2.0+ds-1deepin15
++ echo '=== installed ==='
++ dpkg-query -W '-f=${Status} ${Version}\n' qemu-utils
++ apt-cache policy qemu-utils
+
+[rc=0]

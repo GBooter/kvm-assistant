@@ -18,7 +18,7 @@
 | 4 | 无备份导出（卷流下载到用户目录） | §2.4.5 | 只有克隆与池间迁移 | **M3a-⑩** | 方案条目（无 T 编号） |
 | 5 | 备份无法直接恢复（仅有导出，需手工 virsh define） | §M3a-⑩ | 导出目录需手工改路径/注册 | **M3a-⑪** | 方案条目（无 T 编号） |
 | 6 | 克隆仅有全量复制，无链接克隆（快速、共享基础盘） | §2.4.5 / 二期 | 仅 `cloneDomain` 字节级复制 | **M3a-⑫**（二期项纳入） | 方案条目（无 T 编号） |
-| 7 | 无版本检测与「升级 KVM 组件」 | §2.1.4 | PackageKit 有 GetUpdates 枚举但无 UI/事务 | **M1-⑨** | 方案条目；T-32a 相邻 |
+| 7 | 无版本检测与「升级 KVM 组件」 | §2.1.4 | PackageKit 有 GetUpdates 枚举但无 UI/事务；真实升级未执行 | **M1-⑨**（检测/入口）；**M1-⑪**（真实升级） | 方案条目；T-32a 相邻 |
 | 8 | RepairSystem 包系统修复维持降级，未做真实修复实测 | §2.1.3、F4 | `repairSystemText(false)` 恒输出手动指引 | **M1-⑩** | T-33、T-32a |
 | 9 | 35 项验收未端到端闭环 | 矩阵 §0 | 4 项通过、35 项仅子项证据 | **Track V** | T-01~T-38 剩余项 |
 
@@ -176,6 +176,24 @@
 
 ---
 
+### M1-⑪ 版本真实升级（M1-⑨ 后续，非代码批次）
+
+**目标**：在 V1 内用真实仓库包完成一次 PackageKit `Transaction.UpdatePackages` 升级，补齐 M1-⑨ 未执行的真实升级证据。
+
+**前置**：V1 处于 S0（6 包未安装），但仓库同时提供 `qemu-utils` 的 deepin15 / deepin26 两个真实版本。升级前创建 V1 内部快照 `pre-m1-11` 作为回滚点（测试完成后已删除）。
+
+**步骤**
+1. `apt-get install -y --allow-downgrades qemu-utils=1:8.2.0+ds-1deepin15` 制造可升级基线。
+2. `pkcon get-updates` 确认 deepin26 候选。
+3. `pkcon update --noninteractive 'qemu-utils;1:8.2.0+ds-1deepin26;amd64;'`（同 D-Bus `Transaction.UpdatePackages`）。
+4. 以 apt history、`dpkg-query` 版本回读、`dpkg --audit`、`qemu-img` 功能与其余 5 包版本不变判定。
+
+**结果（2026-11-27）**：**通过**。apt history 记录 `packagekit role='update-packages'`，`qemu-utils` deepin15 → deepin26；`qemu-img 8.2.0` 可创建/查询 qcow2；`dpkg --audit` 为空；其余白名单包未变。收尾已卸载 `qemu-utils` 与临时 `openssh-server`，V1 恢复关机态。详见 `evidence/M1/M1-⑪_验证记录.md`。
+
+**限制**：仅升级 `qemu-utils` 一个白名单真实包（避免 `libvirt-*`/`qemu-system-x86` 依赖与守护进程影响）；未在应用 UI 点击，使用同一 D-Bus 方法；`pkcon` 结束时提示「无可用更新」属 aptcc 退出码不可靠，判定以 dpkg 实况为准。
+
+---
+
 ### Track V 验收闭环（非代码批次，按环境排期）
 
 | 依赖 | 待闭环项 |
@@ -240,4 +258,5 @@ Track V 验收（环境就绪即做，可与上述并行）
 | M3a-⑫ 链接克隆 | 已完成（单元+构建+代码评审子项；真实叠加盘克隆受环境限制未端到端） | `evidence/M3a/M3a-⑫_影响分析.md`、`M3a-⑫_验证记录.md`、`M3a-⑫_ctest.log` |
 | M1-⑨ 版本升级 | 已完成（单元+真实只读检查；真实升级受 V1 快照/回滚前置限制未执行） | `evidence/M1/M1-⑨_影响分析.md`、`M1-⑨_验证记录.md`、`M1-⑨_ctest.log`、`M1-⑨_readonly-check.log`、`ui/M1_9_env_scale1*.png` |
 | M1-⑩ RepairSystem 实测 | 已完成（V1 能力层实测通过并接入产品；应用内按钮未在 V1 点击） | `evidence/M1/M1-⑩_影响分析.md`、`M1-⑩_验证记录.md`、`M1-⑩_*.log` |
+| M1-⑪ 版本真实升级 | 已完成（V1 内 `qemu-utils` deepin15→deepin26 真实升级通过；仅单包，未走应用 UI） | `evidence/M1/M1-⑪_影响分析.md`、`M1-⑪_验证记录.md`、`M1-⑪_*.log` |
 | Track V 验收闭环 | 按环境推进 | — |

@@ -1,0 +1,113 @@
+2026年 11月 27日 星期五 23:11:46 CST
+libvirt-clients: deinstall ok config-files 10.7.0+really9.10.0-1deepin21
+libvirt-daemon-system: deinstall ok config-files 10.7.0+really9.10.0-1deepin21
+qemu-system-x86: deinstall ok config-files 1:8.2.0+ds-1deepin26
+qemu-utils: unknown ok not-installed 
+ovmf: unknown ok not-installed 
+swtpm: unknown ok not-installed 
+=== dpkg audit ===
+=== apt-get update ===
+命中:2 https://cdn-community-packages.deepin.com/driver-25 snipe InRelease
+命中:1 https://community-packages.deepin.com/beige crimson InRelease
+获取:3 https://app-store-files.uniontech.com/261127180426764/appstorev23 crimson InRelease [7,676 B]
+已下载 7,676 B，耗时 1秒 (7,932 B/s)
+正在读取软件包列表...
+=== policy ===
+libvirt-clients:
+  已安装：(无)
+  候选： 10.7.0+really9.10.0-1deepin21
+  版本列表：
+     10.7.0+really9.10.0-1deepin21 500
+        500 https://community-packages.deepin.com/beige crimson/main amd64 Packages
+        100 /usr/lib/dpkg/var/status
+libvirt-daemon-system:
+  已安装：(无)
+  候选： 10.7.0+really9.10.0-1deepin21
+  版本列表：
+     10.7.0+really9.10.0-1deepin21 500
+        500 https://community-packages.deepin.com/beige crimson/main amd64 Packages
+        100 /usr/lib/dpkg/var/status
+qemu-system-x86:
+  已安装：(无)
+  候选： 1:8.2.0+ds-1deepin26
+  版本列表：
+     1:8.2.0+ds-1deepin26 500
+        500 https://community-packages.deepin.com/beige crimson/main amd64 Packages
+        100 /usr/lib/dpkg/var/status
+     1:8.2.0+ds-1deepin15 500
+        500 https://community-packages.deepin.com/beige crimson/community amd64 Packages
+qemu-utils:
+  已安装：(无)
+  候选： 1:8.2.0+ds-1deepin26
+  版本列表：
+     1:8.2.0+ds-1deepin26 500
+        500 https://community-packages.deepin.com/beige crimson/main amd64 Packages
+     1:8.2.0+ds-1deepin15 500
+        500 https://community-packages.deepin.com/beige crimson/community amd64 Packages
+ovmf:
+  已安装：(无)
+  候选： 2024.08-2deepin5
+  版本列表：
+     2024.08-2deepin5 500
+        500 https://community-packages.deepin.com/beige crimson/main amd64 Packages
+        500 https://community-packages.deepin.com/beige crimson/main i386 Packages
+swtpm:
+  已安装：(无)
+  候选： 0.7.0~rc2-1
+  版本列表：
+     0.7.0~rc2-1 500
+        500 https://community-packages.deepin.com/beige crimson/community amd64 Packages
+=== upgradable (all) ===
+正在列表...
+com.sogou.ime.ng.fcitx5.deepin/未知 10.0.10.0-1417.1 amd64 [可从该版本升级：10.0.10.0-1410.1]
+cpis-base/未知 10.0.10.0-2278-deb11u1 amd64 [可从该版本升级：10.0.10.0-2259-deb11u1]
+dde-launchpad/未知 2.0.52.1 amd64 [可从该版本升级：2.0.52]
+dde-shell/未知 2.0.61.1 amd64 [可从该版本升级：2.0.61]
+deepin-default-settings-tuning/未知,未知 2026.11.13 all [可从该版本升级：2026.10.25]
+deepin-default-settings/未知,未知 2026.11.13 all [可从该版本升级：2026.10.25]
+deepin-fcitx5configtool-plugin/未知 6.0.41 amd64 [可从该版本升级：6.0.40]
+libdde-shell-dock/未知 2.0.61.1 amd64 [可从该版本升级：2.0.61]
+libdde-shell/未知 2.0.61.1 amd64 [可从该版本升级：2.0.61]
+libpipewire-0.3-0/未知 1.6.4-1deepin32 amd64 [可从该版本升级：1.6.4-1deepin22]
+libpipewire-0.3-common/未知,未知 1.6.4-1deepin32 all [可从该版本升级：1.6.4-1deepin22]
+libpipewire-0.3-modules/未知 1.6.4-1deepin32 amd64 [可从该版本升级：1.6.4-1deepin22]
+libspa-0.2-bluetooth/未知 1.6.4-1deepin32 amd64 [可从该版本升级：1.6.4-1deepin22]
+libspa-0.2-modules/未知 1.6.4-1deepin32 amd64 [可从该版本升级：1.6.4-1deepin22]
+pipewire-bin/未知 1.6.4-1deepin32 amd64 [可从该版本升级：1.6.4-1deepin22]
+pipewire-pulse/未知 1.6.4-1deepin32 amd64 [可从该版本升级：1.6.4-1deepin22]
+pipewire/未知 1.6.4-1deepin32 amd64 [可从该版本升级：1.6.4-1deepin22]
+sogou-ime-ng/未知 10.0.10.0-1417 amd64 [可从该版本升级：10.0.10.0-1410]
+uos-ai/未知 3.3.0.030 amd64 [可从该版本升级：3.3.0.011]
+xserver-common/未知,未知 2:21.1.16-1deepin17 all [可从该版本升级：2:21.1.16-1deepin13]
+xserver-xorg-core/未知 2:21.1.16-1deepin17 amd64 [可从该版本升级：2:21.1.16-1deepin13]
+验证成功
++ date
++ for p in libvirt-clients libvirt-daemon-system qemu-system-x86 qemu-utils ovmf swtpm
++ printf '%s: ' libvirt-clients
++ dpkg-query -W '-f=${Status} ${Version}\n' libvirt-clients
++ for p in libvirt-clients libvirt-daemon-system qemu-system-x86 qemu-utils ovmf swtpm
++ printf '%s: ' libvirt-daemon-system
++ dpkg-query -W '-f=${Status} ${Version}\n' libvirt-daemon-system
++ for p in libvirt-clients libvirt-daemon-system qemu-system-x86 qemu-utils ovmf swtpm
++ printf '%s: ' qemu-system-x86
++ dpkg-query -W '-f=${Status} ${Version}\n' qemu-system-x86
++ for p in libvirt-clients libvirt-daemon-system qemu-system-x86 qemu-utils ovmf swtpm
++ printf '%s: ' qemu-utils
++ dpkg-query -W '-f=${Status} ${Version}\n' qemu-utils
++ for p in libvirt-clients libvirt-daemon-system qemu-system-x86 qemu-utils ovmf swtpm
++ printf '%s: ' ovmf
++ dpkg-query -W '-f=${Status} ${Version}\n' ovmf
++ for p in libvirt-clients libvirt-daemon-system qemu-system-x86 qemu-utils ovmf swtpm
++ printf '%s: ' swtpm
++ dpkg-query -W '-f=${Status} ${Version}\n' swtpm
++ echo '=== dpkg audit ==='
++ dpkg --audit
++ echo '=== apt-get update ==='
++ apt-get update
++ echo '=== policy ==='
++ apt-cache policy libvirt-clients libvirt-daemon-system qemu-system-x86 qemu-utils ovmf swtpm
++ echo '=== upgradable (all) ==='
++ apt list --upgradable
++ head -30
+
+[rc=0]
