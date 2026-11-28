@@ -63,6 +63,17 @@ QString AppConfig::poolDefault() const
     return value(QStringLiteral("poolDefault"), QStringLiteral("default")).toString();
 }
 
+bool AppConfig::downloadAccelerate() const
+{
+    return value(QStringLiteral("downloadAccelerate"), false).toBool();
+}
+
+bool AppConfig::downloadAccelerateEnabled()
+{
+    AppConfig config;
+    return config.downloadAccelerate();
+}
+
 bool AppConfig::setValue(const QString &key, const QVariant &value)
 {
     if (!available() || m_config->isReadOnly(key))
@@ -94,6 +105,11 @@ bool AppConfig::setConfirmForceOff(bool value)
 bool AppConfig::setAutoResumeSetup(bool value)
 {
     return setValue(QStringLiteral("autoResumeSetup"), value);
+}
+
+bool AppConfig::setDownloadAccelerate(bool value)
+{
+    return setValue(QStringLiteral("downloadAccelerate"), value);
 }
 
 bool AppConfig::setPoolDefault(const QString &value)

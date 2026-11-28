@@ -11,6 +11,7 @@
 #include "base/setuporchestrator.h"
 
 #include <QDateTime>
+#include <QDebug>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFont>
@@ -707,6 +708,15 @@ void EnvManagerPage::setHelper(HelperClient *helper)
         return;
     connect(helper, &HelperClient::finished, this,
             [this](HelperClient::Result result, const QString &output, const QString &error) {
+        // M1-⑯：预取结束——失败只告警，照旧发起升级事务。
+        if (m_upgradePrefetching) {
+            m_upgradePrefetching = false;
+            if (result != HelperClient::Result::Success)
+                qWarning("apt prefetch skipped/failed during upgrade: %s",
+                         qPrintable(error.trimmed()));
+            beginUpgradeTransaction();
+            return;
+        }
         if (!m_upgradeViaHelper)
             return;
         m_upgradeViaHelper = false;
@@ -810,6 +820,30 @@ void EnvManagerPage::startUpgrade()
     m_cancel->hide();
     updateStageText(tr("正在升级 KVM 组件…"));
 
+    // M1-⑯：先 best-effort 预取待升级 deb（helper apt-prefetch），完成后再发起 PackageKit 事务。
+    QStringList names;
+    for (const QString &id : m_updateIds) {
+        const QString name = PackageKitService::packageNameFromId(id);
+        if (!name.isEmpty() && !names.contains(name))
+            names << name;
+    }
+    if (AppConfig::downloadAccelerateEnabled() && !names.isEmpty()
+        && names != m_prefetchedUpgradePackages
+        && m_helper && !m_helper->isRunning()) {
+        m_prefetchedUpgradePackages = names;
+        m_upgradePrefetching = true;
+        updateStageText(tr("正在预取安装包…"));
+        if (m_helper->aptPrefetch(names))
+            return;   // 结果由 HelperClient::finished 续跑
+        m_upgradePrefetching = false;
+    }
+    beginUpgradeTransaction();
+}
+
+void EnvManagerPage::beginUpgradeTransaction()
+{
+    if (m_upgradePhase != UpgradePhase::Upgrading)
+        return;
     if (m_packageKit && !m_updateIds.isEmpty()) {
         if (m_packageKit->isBusy()) {
             finishUpgrade(false, tr("系统正在安装更新，稍后重试。"));
@@ -879,6 +913,7 @@ void EnvManagerPage::resetUpgradeUi()
     m_upgradePhase = UpgradePhase::Idle;
     m_checkViaApt = false;
     m_upgradeViaHelper = false;
+    m_upgradePrefetching = false;
     m_upgradeCheck->setEnabled(true);
     m_upgradeCheck->setText(tr("检查升级"));
 }

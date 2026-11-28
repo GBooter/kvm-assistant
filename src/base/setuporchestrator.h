@@ -72,7 +72,7 @@ signals:
     void uninstallFinished(bool ok, const QString &summary, const QStringList &notes);
 
 private:
-    enum class Phase { Idle, Resolve, Install, Groups, ServiceStart, Configuring,
+    enum class Phase { Idle, Resolve, Prefetch, Install, Groups, ServiceStart, Configuring,
                        RepairPackages, UninstallHelper, UninstallPackages, AptPackages };
     enum class Pending { None, Install, Resume, Repair, RepairVerify };
     enum class PrecheckStep { None, Packages, Clients, Pools };
@@ -84,6 +84,9 @@ private:
     void onLibvirtOperationFinished(bool ok, const QString &message);
 
     void beginResolve();
+    // M1-⑯：安装事务前 best-effort 预取 deb；true 表示已发起异步预取（完成后续开事务）。
+    bool prefetchPackages(const QStringList &packages);
+    void startInstallTransaction();
     void onPackage(const QString &packageId, uint info);
     void onPackageFinished(int exitValue, const QString &detail);
     void afterPackages(bool rebootNeeded);
@@ -124,6 +127,7 @@ private:
     Phase m_phase = Phase::Idle;
     Pending m_pending = Pending::None;
     QStringList m_resolvedIds;
+    QStringList m_prefetchedPackages;   // 同一会话已尝试预取的包批，避免重复下载
     int m_configStep = 0;   // 0=待补网络 1=待补池
     QString m_configNote;   // 网络/池配置成功后的附加说明（网段冲突等）
     int m_libvirtWaitTries = 0;  // S5 等待服务连接的重试次数（500ms/次，最多 40 次）

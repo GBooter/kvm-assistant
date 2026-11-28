@@ -32,6 +32,7 @@ private:
     QCheckBox *m_autoOpenViewer = nullptr;
     QCheckBox *m_confirmForceOff = nullptr;
     QCheckBox *m_autoResume = nullptr;
+    QCheckBox *m_downloadAccelerate = nullptr;
     QLineEdit *m_poolDefault = nullptr;
     QLabel *m_hint = nullptr;
 };

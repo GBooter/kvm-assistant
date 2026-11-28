@@ -533,6 +533,15 @@ target_include_directories(kvm-assistant-test-downloadlogic PRIVATE ${CMAKE_SOUR
 target_link_libraries(kvm-assistant-test-downloadlogic PRIVATE Qt6::Core)
 add_test(NAME downloadlogic COMMAND kvm-assistant-test-downloadlogic)
 
+# ---- M1-⑯ 安装前 deb 预取纯逻辑 ----
+add_executable(kvm-assistant-test-prefetchlogic
+    test_prefetchlogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/prefetchlogic.cpp
+)
+target_include_directories(kvm-assistant-test-prefetchlogic PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-prefetchlogic PRIVATE Qt6::Core)
+add_test(NAME prefetchlogic COMMAND kvm-assistant-test-prefetchlogic)
+
 add_executable(kvm-assistant-test-ui-matrix
     test_ui_matrix.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/mainwindow.cpp
@@ -550,6 +559,7 @@ add_executable(kvm-assistant-test-ui-matrix
     ${CMAKE_SOURCE_DIR}/src/base/packagekitservice.cpp
     ${CMAKE_SOURCE_DIR}/src/base/versioninfo.cpp
     ${CMAKE_SOURCE_DIR}/src/base/helperclient.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/prefetchlogic.cpp
     ${CMAKE_SOURCE_DIR}/src/base/libvirtservice.cpp
     ${CMAKE_SOURCE_DIR}/src/base/libvirtworker.cpp
     ${CMAKE_SOURCE_DIR}/src/base/libvirtreader.cpp

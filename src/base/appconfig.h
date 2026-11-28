@@ -31,6 +31,9 @@ public:
     bool confirmForceOff() const;
     bool autoResumeSetup() const;
     QString poolDefault() const;
+    // M1-⑯：安装/升级前用 aria2 预取待下载的 .deb（默认关闭，开启会额外请求一次授权）。
+    bool downloadAccelerate() const;
+    static bool downloadAccelerateEnabled();
 
     // 写入失败（后端不可用/只读）返回 false；成功时 DConfig 的 valueChanged 会触发 changed()。
     bool setIsoDirectory(const QString &value);
@@ -39,6 +42,7 @@ public:
     bool setConfirmForceOff(bool value);
     bool setAutoResumeSetup(bool value);
     bool setPoolDefault(const QString &value);
+    bool setDownloadAccelerate(bool value);
 
 signals:
     void changed(const QString &key);

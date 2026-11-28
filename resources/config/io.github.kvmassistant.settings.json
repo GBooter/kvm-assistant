@@ -67,6 +67,17 @@
       "description[zh_CN]": "新建虚拟机使用的存储池；池路径不硬编码。",
       "permissions": "readwrite",
       "visibility": "public"
+    },
+    "downloadAccelerate": {
+      "value": false,
+      "serial": 0,
+      "flags": [],
+      "name": "Accelerate package downloads with aria2",
+      "name[zh_CN]": "下载加速",
+      "description": "Prefetch pending .deb packages with aria2 before the package transaction. Adds one extra authorization prompt.",
+      "description[zh_CN]": "安装或升级前先用 aria2 预取待下载的 .deb 包，会额外请求一次授权。",
+      "permissions": "readwrite",
+      "visibility": "public"
     }
   }
 }

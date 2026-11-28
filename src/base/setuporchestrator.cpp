@@ -1,6 +1,7 @@
 #include "base/setuporchestrator.h"
 
 #include "base/helperclient.h"
+#include "base/appconfig.h"
 #include "base/libvirtservice.h"
 #include "base/libvirtwriter.h"
 #include "base/packagekitservice.h"
@@ -283,7 +284,8 @@ void SetupOrchestrator::cancel()
         if (m_packageKit)
             m_packageKit->cancel();
     }
-    if (m_phase == Phase::Groups && m_helper && m_helper->isRunning())
+    if ((m_phase == Phase::Groups || m_phase == Phase::Prefetch)
+        && m_helper && m_helper->isRunning())
         emit errorOccurred(QStringLiteral("授权窗口已打开，请在其界面取消。"));
 }
 
@@ -469,6 +471,38 @@ bool SetupOrchestrator::tryAptFallback(const QString &reason)
     return true;
 }
 
+bool SetupOrchestrator::prefetchPackages(const QStringList &packages)
+{
+    // M1-⑯：best-effort。未发起（未开启下载加速/无 helper/已尝试过同批包）时返回 false，调用方直接开事务。
+    if (!AppConfig::downloadAccelerateEnabled()) {
+        return false;
+    }
+    if (!m_helper || packages.isEmpty() || m_prefetchedPackages == packages)
+        return false;
+    m_prefetchedPackages = packages;   // 同一批包只尝试一次，失败也不重试
+    m_phase = Phase::Prefetch;
+    emit progressChanged(-1, QStringLiteral("正在预取安装包…"));
+    if (!m_helper->aptPrefetch(packages)) {
+        m_phase = Phase::Idle;
+        return false;
+    }
+    return true;
+}
+
+void SetupOrchestrator::startInstallTransaction()
+{
+    m_phase = Phase::Install;
+    if (m_packageKit->beginTransaction(PackageKitService::Method::InstallPackages, m_resolvedIds))
+        return;
+    m_phase = Phase::Idle;
+    const QString message = QStringLiteral("无法启动安装事务（PackageKit 忙）。");
+    if (m_repairing) {
+        finishRepair(false, message);
+        return;
+    }
+    emit errorOccurred(message);
+}
+
 void SetupOrchestrator::onPackage(const QString &packageId, uint info)
 {
     if (m_phase != Phase::Resolve || packageId.isEmpty())
@@ -553,24 +587,19 @@ void SetupOrchestrator::onPackageFinished(int exitValue, const QString &detail)
             return;
         }
         // 卸载也复用 Resolve：RemovePackages 同样需要完整 package_id。
-        const bool forUninstall = m_uninstalling;
-        m_phase = forUninstall ? Phase::UninstallPackages : Phase::Install;
-        const PackageKitService::Method nextMethod = forUninstall
-            ? PackageKitService::Method::RemovePackages
-            : PackageKitService::Method::InstallPackages;
-        if (!m_packageKit->beginTransaction(nextMethod, m_resolvedIds)) {
-            m_phase = Phase::Idle;
-            const QString message = QStringLiteral("无法启动安装事务（PackageKit 忙）。");
-            if (m_repairing) {
-                finishRepair(false, message);
-                return;
-            }
-            if (forUninstall) {
+        if (m_uninstalling) {
+            m_phase = Phase::UninstallPackages;
+            if (!m_packageKit->beginTransaction(PackageKitService::Method::RemovePackages,
+                                                m_resolvedIds)) {
+                m_phase = Phase::Idle;
                 finishUninstall(false, QStringLiteral("无法启动卸载事务（PackageKit 忙）。"));
-                return;
             }
-            emit errorOccurred(message);
+            return;
         }
+        // M1-⑯：安装事务前先 best-effort 预取 deb；helper 完成后由 onHelperFinished 续开事务。
+        if (prefetchPackages(env::EnvDetector::installSet()))
+            return;
+        startInstallTransaction();
         return;
     }
 
@@ -651,6 +680,17 @@ void SetupOrchestrator::doAddGroups()
 void SetupOrchestrator::onHelperFinished(int result, const QString &output, const QString &error)
 {
     const auto helperResult = HelperClient::Result(result);
+
+    // M1-⑯：预取结果不影响安装——失败仅告警，继续发起 PackageKit 安装事务。
+    if (m_phase == Phase::Prefetch) {
+        m_phase = Phase::Idle;
+        if (helperResult != HelperClient::Result::Success) {
+            qWarning("apt prefetch skipped/failed (result=%d): %s", result,
+                     qPrintable(error.trimmed()));
+        }
+        startInstallTransaction();
+        return;
+    }
 
     // ⑦d 预检：只读枚举其他 libvirt 连接。
     if (m_precheckStep == PrecheckStep::Clients) {

@@ -6,6 +6,8 @@ set(PROJECT_SOURCES
     base/envdetector.h
     base/packagekitservice.cpp
     base/packagekitservice.h
+    base/prefetchlogic.cpp
+    base/prefetchlogic.h
     base/versioninfo.cpp
     base/versioninfo.h
     base/helperclient.cpp
@@ -131,6 +133,8 @@ add_library(kvm-assistant-helperguard STATIC
     helper/helperguard.h
     base/mirrorlogic.cpp
     base/mirrorlogic.h
+    base/prefetchlogic.cpp
+    base/prefetchlogic.h
 )
 target_include_directories(kvm-assistant-helperguard PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(kvm-assistant-helperguard PUBLIC Qt6::Core)

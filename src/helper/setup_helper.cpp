@@ -9,13 +9,19 @@
 #include "helperguard.h"
 
 #include "base/mirrorlogic.h"
+#include "base/prefetchlogic.h"
 
 #include <QCoreApplication>
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QSaveFile>
+#include <QStandardPaths>
 #include <QStringList>
+#include <QTemporaryFile>
+#include <QVector>
 
 #include <pwd.h>
 #include <syslog.h>
@@ -196,6 +202,106 @@ int main(int argc, char *argv[])
         command = {helperguard::binaryFor(op), QStringLiteral("update")};
         target = base;
         break;
+    }
+    case helperguard::Operation::AptPrefetch: {
+        // M1-⑯：第 2 个参数为「空格分隔」的包名列表（GUI 侧由 prefetchlogic::packageListArg 生成）。
+        // 预取只加速下载，任何失败都不阻断：打印 skip 并返回 0，调用方继续原 PackageKit 安装。
+        if (args.size() < 3)
+            return reject(opName.toUtf8().constData(), QStringLiteral("missing packages"), caller);
+        const QStringList packages = args.at(2).split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        const QString listArg = prefetchlogic::packageListArg(packages);
+        if (listArg.isEmpty())
+            return reject(opName.toUtf8().constData(), QStringLiteral("invalid package list"), caller);
+        auditAllow(opName.toUtf8().constData(), listArg, caller);
+        const QStringList packageArgs = listArg.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+
+        // apt-get install -y --print-uris 只解析下载地址，不下载、不写缓存、不动 dpkg。
+        QProcess print;
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        env.insert(QStringLiteral("LC_ALL"), QStringLiteral("C"));   // 固定英文输出便于解析
+        env.insert(QStringLiteral("DEBIAN_FRONTEND"), QStringLiteral("noninteractive"));
+        print.setProcessEnvironment(env);
+        QStringList printArgv{QStringLiteral("install"), QStringLiteral("-y"),
+                              QStringLiteral("--print-uris")};
+        printArgv << packageArgs;
+        print.start(helperguard::binaryFor(op), printArgv);
+        if (!print.waitForFinished(120000)) {
+            print.kill();
+            print.waitForFinished();
+            std::printf("skip: apt-get --print-uris timed out\n");
+            std::fflush(stdout);
+            closelog();
+            return 0;
+        }
+        const QVector<prefetchlogic::PrefetchItem> parsed =
+            prefetchlogic::parsePrintUris(QString::fromUtf8(print.readAllStandardOutput()));
+
+        const QString cacheDir = QStringLiteral("/var/cache/apt/archives");
+        QVector<prefetchlogic::PrefetchItem> todo;
+        for (const prefetchlogic::PrefetchItem &item : parsed) {
+            const QFileInfo cached(cacheDir + QLatin1Char('/') + item.fileName);
+            // 尺寸匹配才算命中；size 未知（0）时文件存在即视为已缓存。
+            const bool hit = cached.exists()
+                             && (item.size <= 0 || cached.size() == item.size);
+            if (!prefetchlogic::shouldSkip(item.fileName, item.size, hit))
+                todo << item;
+        }
+        if (todo.isEmpty()) {
+            std::printf("prefetch: nothing to do\n");
+            std::fflush(stdout);
+            closelog();
+            return 0;
+        }
+
+        const QString aria2 = QStandardPaths::findExecutable(QStringLiteral("aria2c"));
+        if (aria2.isEmpty()) {
+            std::printf("skip: aria2c not found\n");
+            std::fflush(stdout);
+            closelog();
+            return 0;
+        }
+
+        syslog(LOG_AUTH | LOG_INFO,
+               "kvm-assistant-helper op=apt-prefetch packages=%d items=%d caller_uid=%u",
+               int(packageArgs.size()), int(todo.size()), static_cast<unsigned>(caller));
+
+        // 临时 input 文件随作用域销毁自动删除。
+        QTemporaryFile input(QDir::tempPath()
+                             + QStringLiteral("/kvm-assistant-aria2-XXXXXX.txt"));
+        if (!input.open()) {
+            std::printf("skip: cannot create aria2 input file\n");
+            std::fflush(stdout);
+            closelog();
+            return 0;
+        }
+        input.write(prefetchlogic::renderAria2Input(todo, cacheDir).toUtf8());
+        input.flush();
+
+        // root 身份、argv 直传；--dir=<cacheDir> 决定落盘位置，out 只写文件名。
+        QProcess download;
+        download.start(aria2, prefetchlogic::buildPrefetchArgs(cacheDir, input.fileName()));
+        if (!download.waitForFinished(900000)) {
+            download.kill();
+            download.waitForFinished();
+            std::printf("skip: aria2c timed out\n");
+            std::fflush(stdout);
+            closelog();
+            return 0;
+        }
+        const int code = download.exitStatus() == QProcess::NormalExit ? download.exitCode() : 4;
+        if (code == 0) {
+            std::printf("prefetch: %d item(s) fetched\n", int(todo.size()));
+        } else {
+            const QStringList errLines = QString::fromUtf8(download.readAllStandardError())
+                                             .split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+            const int begin = qMax(0, errLines.size() - 20);
+            for (int i = begin; i < errLines.size(); ++i)
+                std::fprintf(stderr, "%s\n", errLines.at(i).toUtf8().constData());
+        }
+        std::fflush(stdout);
+        std::fflush(stderr);
+        closelog();
+        return code;
     }
     case helperguard::Operation::BridgeCtl:
         // 理论不可达（上面已 isAllowedOperation 拒绝），显式兜底。

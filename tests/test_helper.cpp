@@ -28,7 +28,12 @@ static void testOperationWhitelist()
     using namespace helperguard;
     check(operationName(Operation::AddGroups) == QStringLiteral("add-groups"), "op name add");
     check(operationName(Operation::BridgeCtl) == QStringLiteral("bridge-ctl"), "op name bridge");
+    check(operationName(Operation::AptPrefetch) == QStringLiteral("apt-prefetch"),
+          "op name apt-prefetch");
     Operation op;
+    check(parseOperation(QStringLiteral("apt-prefetch"), op) && op == Operation::AptPrefetch
+              && isAllowedOperation(op),
+          "parse and allow apt-prefetch");
     check(parseOperation(QStringLiteral("read-vm-log"), op) && op == Operation::ReadVmLog, "parse read-vm-log");
     check(!parseOperation(QStringLiteral("rm-rf"), op), "reject unknown op");
     check(isAllowedOperation(Operation::AddGroups), "allow add-groups");

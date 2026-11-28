@@ -1,5 +1,7 @@
 #include "helperclient.h"
 
+#include "base/prefetchlogic.h"
+
 #include <QProcess>
 
 HelperClient::HelperClient(QObject *parent)
@@ -113,4 +115,12 @@ bool HelperClient::aptPackages(bool install, const QStringList &packages)
 bool HelperClient::aptUpgrade(const QStringList &packages)
 {
     return invoke(QStringLiteral("apt-upgrade"), packages);
+}
+
+bool HelperClient::aptPrefetch(const QStringList &packages)
+{
+    const QString listArg = prefetchlogic::packageListArg(packages);
+    if (listArg.isEmpty())
+        return false;
+    return invoke(QStringLiteral("apt-prefetch"), {listArg});
 }

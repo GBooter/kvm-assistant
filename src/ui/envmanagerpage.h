@@ -78,6 +78,8 @@ private:
     void runAptCheck();
     void showUpgradeDialog();
     void startUpgrade();
+    // M1-⑯：升级事务前 best-effort 预取；预取结束后由此发起 UpdatePackages（或 apt 兜底）。
+    void beginUpgradeTransaction();
     bool fallbackAptUpgrade(const QString &reason);
     void finishCheckWithMessage(const QString &text);
     void finishUpgrade(bool ok, const QString &detail);
@@ -121,6 +123,8 @@ private:
     bool m_checkViaApt = false;
     bool m_aptRunning = false;
     bool m_upgradeViaHelper = false;
+    bool m_upgradePrefetching = false;   // 已发起 apt-prefetch，等待 helper 完成后开事务
+    QStringList m_prefetchedUpgradePackages;   // 已尝试预取的包批，避免重复
     QMap<QString, QString> m_installed;
     QStringList m_updateIds;
     QMap<QString, quint64> m_updateSizes;

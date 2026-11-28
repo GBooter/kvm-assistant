@@ -55,9 +55,11 @@ SettingsDialog::SettingsDialog(AppConfig *config, QWidget *parent)
     m_autoOpenViewer = new QCheckBox(tr("创建或开机后自动打开显示"), switches);
     m_confirmForceOff = new QCheckBox(tr("强制断电前二次确认"), switches);
     m_autoResume = new QCheckBox(tr("重启或重新登录后自动续装环境"), switches);
+    m_downloadAccelerate = new QCheckBox(tr("安装或升级前用 aria2 预取软件包（会多一次授权）"), switches);
     switchLayout->addWidget(m_autoOpenViewer);
     switchLayout->addWidget(m_confirmForceOff);
     switchLayout->addWidget(m_autoResume);
+    switchLayout->addWidget(m_downloadAccelerate);
     form->addRow(tr("行为"), switches);
 
     m_poolDefault = new QLineEdit(content);
@@ -81,6 +83,7 @@ SettingsDialog::SettingsDialog(AppConfig *config, QWidget *parent)
         m_autoOpenViewer->setChecked(m_config->autoOpenViewer());
         m_confirmForceOff->setChecked(m_config->confirmForceOff());
         m_autoResume->setChecked(m_config->autoResumeSetup());
+        m_downloadAccelerate->setChecked(m_config->downloadAccelerate());
         m_poolDefault->setText(m_config->poolDefault());
     }
     if (!available) {
@@ -122,6 +125,7 @@ void SettingsDialog::save()
     ok = m_config->setAutoOpenViewer(m_autoOpenViewer->isChecked()) && ok;
     ok = m_config->setConfirmForceOff(m_confirmForceOff->isChecked()) && ok;
     ok = m_config->setAutoResumeSetup(m_autoResume->isChecked()) && ok;
+    ok = m_config->setDownloadAccelerate(m_downloadAccelerate->isChecked()) && ok;
     ok = m_config->setPoolDefault(m_poolDefault->text().trimmed()) && ok;
 
     if (!ok) {

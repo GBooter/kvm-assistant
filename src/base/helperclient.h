@@ -42,6 +42,9 @@ public:
     bool aptPackages(bool install, const QStringList &packages = QStringList());
     // M1-⑨：只升级已安装组件（apt-get install --only-upgrade），同样只允许安装集。
     bool aptUpgrade(const QStringList &packages = QStringList());
+    // M1-⑯：安装/升级前用 aria2c 把 deb 预取进 /var/cache/apt/archives（best-effort）。
+    // 包名经 prefetchlogic::packageListArg 校验后以空格分隔单参数传入；非法或空列表返回 false。
+    bool aptPrefetch(const QStringList &packages);
 
     // 纯函数：退出码 → 结果（126/127 = pkexec 授权取消）。
     static Result resultFromExitCode(int exitCode);

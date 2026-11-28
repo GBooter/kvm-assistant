@@ -38,6 +38,7 @@ QString operationName(Operation op)
     case Operation::AptRemove:    return QStringLiteral("apt-remove");
     case Operation::AptUpgrade:   return QStringLiteral("apt-upgrade");
     case Operation::SetAptMirror: return QStringLiteral("set-apt-mirror");
+    case Operation::AptPrefetch:  return QStringLiteral("apt-prefetch");
     }
     return QString();
 }
@@ -49,7 +50,7 @@ bool parseOperation(const QString &name, Operation &out)
                              Operation::BridgeCtl, Operation::ListLibvirtClients,
                              Operation::PurgeConfig, Operation::AptInstall,
                              Operation::AptRemove, Operation::AptUpgrade,
-                             Operation::SetAptMirror};
+                             Operation::SetAptMirror, Operation::AptPrefetch};
     for (Operation op : all) {
         if (operationName(op) == name) {
             out = op;
@@ -72,6 +73,7 @@ bool isAllowedOperation(Operation op)
     case Operation::AptRemove:
     case Operation::AptUpgrade:
     case Operation::SetAptMirror:
+    case Operation::AptPrefetch:
         return true;
     // v4.2 桥接灰置：一期不实现，任何 bridge-ctl 调用一律拒绝。
     case Operation::BridgeCtl:
@@ -209,6 +211,7 @@ QString binaryFor(Operation op)
     case Operation::AptRemove:
     case Operation::AptUpgrade:   return QStringLiteral("/usr/bin/apt-get");
     case Operation::SetAptMirror: return QStringLiteral("/usr/bin/apt-get");   // 仅执行 update
+    case Operation::AptPrefetch:  return QStringLiteral("/usr/bin/apt-get");   // 仅 --print-uris；aria2c 运行时定位
     case Operation::BridgeCtl:    return QString();   // 一期不提供二进制
     }
     return QString();

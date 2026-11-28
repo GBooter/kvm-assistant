@@ -17,7 +17,7 @@ namespace helperguard {
 
 enum class Operation { AddGroups, RemoveGroups, ServiceCtl, ReadVmLog, BridgeCtl,
                        ListLibvirtClients, PurgeConfig, AptInstall, AptRemove, AptUpgrade,
-                       SetAptMirror };
+                       SetAptMirror, AptPrefetch };
 enum class ServiceAction { Start, Stop, Enable, Disable };
 
 QString operationName(Operation op);

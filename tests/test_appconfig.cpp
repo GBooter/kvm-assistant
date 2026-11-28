@@ -33,7 +33,7 @@ static void checkMetaDefaults()
           "meta magic is dsg.config.meta");
 
     const auto contents = root.value(QStringLiteral("contents")).toObject();
-    check(contents.size() == 6, "meta declares exactly 6 keys");
+    check(contents.size() == 7, "meta declares exactly 7 keys");
 
     const auto isoDirectory = contents.value(QStringLiteral("isoDirectory")).toObject();
     check(isoDirectory.value(QStringLiteral("value")).toString().isEmpty(),
@@ -55,6 +55,9 @@ static void checkMetaDefaults()
     check(contents.value(QStringLiteral("poolDefault")).toObject()
               .value(QStringLiteral("value")).toString() == QLatin1String("default"),
           "meta poolDefault defaults to 'default'");
+    check(contents.value(QStringLiteral("downloadAccelerate")).toObject()
+              .value(QStringLiteral("value")).toBool() == false,
+          "meta downloadAccelerate defaults to false");
 }
 
 // 无论 DConfig 后端是否可用（meta 未安装时不可用），取值都必须是方案 §2.5 的默认值。
@@ -70,6 +73,7 @@ static void checkAppConfigDefaults()
     check(config.confirmForceOff(), "AppConfig confirmForceOff");
     check(config.autoResumeSetup(), "AppConfig autoResumeSetup");
     check(config.poolDefault() == QLatin1String("default"), "AppConfig poolDefault");
+    check(!config.downloadAccelerate(), "AppConfig downloadAccelerate defaults off");
     check(AppConfig::appId() == QLatin1String(APP_ID), "AppConfig appId");
     check(AppConfig::configId() == QLatin1String(APP_CONFIG_ID), "AppConfig configId");
 
