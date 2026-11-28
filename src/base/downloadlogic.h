@@ -5,6 +5,7 @@
 // 不触网、不起进程，便于单元测试。
 
 #include <QByteArray>
+#include <QJsonArray>
 #include <QString>
 #include <QStringList>
 
@@ -36,6 +37,10 @@ QStringList buildAria2Args(const DownloadOptions &opt);
 
 // 解析 aria2 tellStatus 的 JSON（兼容带 jsonrpc 外壳与裸 result）；缺失/非法按 0 处理。
 DownloadProgress parseTellStatus(const QByteArray &json);
+
+// aria2.addUri 的 params（不含 token，由调用方拼接）。uris 必须是字符串数组，
+// 写成裸字符串会被 aria2 拒绝为「The parameter at 0 has wrong type.」。
+QJsonArray addUriParams(const QString &url, const QString &fileName);
 
 // aria2 错误码 → 中文可执行提示；未知码回退「下载失败：<message>」。
 QString mapDownloadError(const QString &aria2ErrorCode, const QString &message);

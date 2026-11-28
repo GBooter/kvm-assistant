@@ -1,6 +1,8 @@
 #include "base/downloadlogic.h"
 
 #include <QCoreApplication>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QStringList>
 
 #include <cstdio>
@@ -199,12 +201,34 @@ static void testMapDownloadError()
           "unknown code empty message fallback");
 }
 
+static void testAddUriParams()
+{
+    const QJsonArray params =
+        downloadlogic::addUriParams(QStringLiteral("https://example.com/a.iso"),
+                                    QStringLiteral("a.iso"));
+    check(params.size() == 2, "addUri params size");
+    check(params.at(0).isArray(), "uris is array (aria2 requires array)");
+    check(params.at(0).toArray().size() == 1
+              && params.at(0).toArray().at(0).toString()
+                     == QStringLiteral("https://example.com/a.iso"),
+          "uris carries url");
+    check(params.at(1).toObject().value(QStringLiteral("out")).toString()
+              == QStringLiteral("a.iso"),
+          "out option carries file name");
+
+    const QJsonArray noName =
+        downloadlogic::addUriParams(QStringLiteral("https://example.com/b.iso"), QString());
+    check(noName.size() == 2 && noName.at(1).toObject().isEmpty(),
+          "empty file name yields empty options");
+}
+
 int main(int argc, char *argv[])
 {
     QCoreApplication app(argc, argv);
     testIsSupportedUrl();
     testSuggestedFileName();
     testBuildAria2Args();
+    testAddUriParams();
     testParseTellStatus();
     testMapDownloadError();
     std::printf("%s: downloadlogic %d checks, %d failures\n",

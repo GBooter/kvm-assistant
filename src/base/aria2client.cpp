@@ -1,5 +1,7 @@
 #include "aria2client.h"
 
+#include "downloadlogic.h"
+
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkAccessManager>
@@ -37,11 +39,7 @@ bool Aria2Client::hasEndpoint() const
 
 void Aria2Client::addUri(const QString &url, const QString &fileName, GidCallback callback)
 {
-    QJsonArray params{url};
-    QJsonObject options;
-    if (!fileName.isEmpty())
-        options.insert(QStringLiteral("out"), fileName);
-    params.append(options);
+    const QJsonArray params = downloadlogic::addUriParams(url, fileName);
 
     call(QStringLiteral("aria2.addUri"), params,
          [callback](bool ok, const QJsonValue &result, const QString &error) {

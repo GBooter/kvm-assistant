@@ -1,3 +1,25 @@
+kvm-assistant (0.5.0-28) unstable; urgency=medium
+
+  * 修复 ISO 库「从 URL 下载」在 aria2 1.37 上必然失败的问题：addUri 的
+    uris 参数必须是字符串数组，此前传成裸字符串，aria2 返回
+    “The parameter at 0 has wrong type.”。抽出 downloadlogic::addUriParams
+    并补 5 条断言。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Fri, 28 Nov 2026 11:45:00 +0800
+
+kvm-assistant (0.5.0-27) unstable; urgency=medium
+
+  * M1-⑭：修复 apt 忙判定误报（仅取 E: 行与忙碌短语白名单），新增镜像源
+    探测与一键换源（mirrorlogic/mirrorprobe + helper set-apt-mirror）。
+  * M1-⑮：新增 aria2c sidecar（downloadlogic/aria2client/aria2engine/
+    isodownloader）与 ISO 库「从 URL 下载」，支持断点续传、多连接、
+    SHA-256 校验与进度取消；deb 依赖新增 aria2。
+  * M1-⑯：新增安装/升级前 apt 预取加速。经 setup-helper `apt-prefetch`
+    取真实 URI 后由 aria2c 写入 /var/cache/apt/archives，仍走原
+    PackageKit 事务校验；新增第 7 个设置键 downloadAccelerate（默认关闭）。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Fri, 28 Nov 2026 11:20:00 +0800
+
 kvm-assistant (0.5.0-26) unstable; urgency=medium
 
   * M1-⑬：升级异常分支收口。polkit 授权取消/拒绝时按中性「升级已取消」收尾，

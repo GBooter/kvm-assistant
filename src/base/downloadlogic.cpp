@@ -129,6 +129,16 @@ DownloadProgress parseTellStatus(const QByteArray &json)
     return progress;
 }
 
+QJsonArray addUriParams(const QString &url, const QString &fileName)
+{
+    QJsonArray params{QJsonArray{url}};
+    QJsonObject options;
+    if (!fileName.isEmpty())
+        options.insert(QStringLiteral("out"), fileName);
+    params.append(options);
+    return params;
+}
+
 QString mapDownloadError(const QString &aria2ErrorCode, const QString &message)
 {
     if (aria2ErrorCode == QLatin1String("3"))
