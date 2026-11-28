@@ -662,7 +662,9 @@ void EnvManagerPage::setPackageKit(PackageKitService *packageKit)
         else if (exit == PackageKitService::Exit::NeedRestart)
             finishUpgrade(true, tr("建议重启系统以加载新版本组件。"));
         else if (exit == PackageKitService::Exit::Cancelled)
-            finishUpgrade(false, tr("升级已取消。"));
+            finishUpgradeCancelled();
+        else if (PackageKitService::isAuthorizationDenied(detail))
+            finishUpgradeCancelled();
         else
             finishUpgrade(false, detail.isEmpty() ? tr("升级失败。") : detail);
     });
@@ -677,6 +679,11 @@ void EnvManagerPage::setPackageKit(PackageKitService *packageKit)
             return;
         }
         if (m_upgradePhase == UpgradePhase::Upgrading && !m_upgradeViaHelper) {
+            // M1-⑬：授权被取消/拒绝（如关闭 polkit 密码框）不是失败，也不再回退 apt 二次授权。
+            if (PackageKitService::isAuthorizationDenied(message)) {
+                finishUpgradeCancelled();
+                return;
+            }
             if (code == 0 && fallbackAptUpgrade(message))
                 return;
             finishUpgrade(false, message);
@@ -697,7 +704,7 @@ void EnvManagerPage::setHelper(HelperClient *helper)
         if (result == HelperClient::Result::Success)
             finishUpgrade(true, output.trimmed());
         else if (result == HelperClient::Result::Cancelled)
-            finishUpgrade(false, tr("授权已取消，未执行升级。"));
+            finishUpgradeCancelled();
         else
             finishUpgrade(false, error.trimmed().isEmpty() ? tr("apt 升级失败。")
                                                            : error.trimmed());
@@ -846,6 +853,16 @@ void EnvManagerPage::finishUpgrade(bool ok, const QString &detail)
     }
     updateStageText(tr("升级失败：%1").arg(detail), true);
     QMessageBox::warning(this, tr("升级 KVM 组件"), detail);
+}
+
+void EnvManagerPage::finishUpgradeCancelled()
+{
+    // M1-⑬：取消/未授权是中性终态——不弹错误框、不写红色失败文案，也不提示升级成功。
+    if (m_upgradePhase != UpgradePhase::Upgrading)
+        return;
+    resetUpgradeUi();
+    m_progress->hide();
+    updateStageText(tr("升级已取消。"), false);
 }
 
 void EnvManagerPage::resetUpgradeUi()

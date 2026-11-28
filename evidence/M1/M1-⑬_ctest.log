@@ -1,0 +1,412 @@
+UpdateCTestConfiguration  from :/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/DartConfiguration.tcl
+Parse Config file:/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/DartConfiguration.tcl
+UpdateCTestConfiguration  from :/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/DartConfiguration.tcl
+Parse Config file:/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/DartConfiguration.tcl
+Test project /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 1
+      Start  1: appconfig
+
+1: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-appconfig
+1: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+1: Test timeout computed to be: 1500
+1: dtk.dsg.config: Can't acquire config manager. error:"Can't load resource: /io.github.kvmassistant.settings, for the appid:[io.github.kvmassistant]."
+1: dtk.dsg.config: DConfig is invalid of appid=io.github.kvmassistant name=io.github.kvmassistant.settings, subpath=
+1: INFO: DConfig backend available = no
+1: dtk.dsg.config: DConfig is invalid of appid=io.github.kvmassistant name=io.github.kvmassistant.settings, subpath=
+1: dtk.dsg.config: DConfig is invalid of appid=io.github.kvmassistant name=io.github.kvmassistant.settings, subpath=
+1: dtk.dsg.config: DConfig is invalid of appid=io.github.kvmassistant name=io.github.kvmassistant.settings, subpath=
+1: dtk.dsg.config: DConfig is invalid of appid=io.github.kvmassistant name=io.github.kvmassistant.settings, subpath=
+1: dtk.dsg.config: DConfig is invalid of appid=io.github.kvmassistant name=io.github.kvmassistant.settings, subpath=
+1: dtk.dsg.config: DConfig is invalid of appid=io.github.kvmassistant name=io.github.kvmassistant.settings, subpath=
+1: dtk.dsg.config: DConfig is invalid of appid=io.github.kvmassistant name=io.github.kvmassistant.settings, subpath=
+1: dtk.dsg.config: DConfig is invalid of appid=io.github.kvmassistant name=io.github.kvmassistant.settings, subpath=
+1: dtk.dsg.config: DConfig is invalid of appid=io.github.kvmassistant name=io.github.kvmassistant.settings, subpath=
+1: PASS: appconfig 19 checks, 0 failures
+ 1/41 Test  #1: appconfig ........................   Passed    0.01 sec
+test 2
+      Start  2: settingslogic
+
+2: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-settingslogic
+2: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+2: Test timeout computed to be: 1500
+2: PASS: settingslogic 16 checks, 0 failures
+ 2/41 Test  #2: settingslogic ....................   Passed    0.00 sec
+test 3
+      Start  3: envdetector
+
+3: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-envdetector
+3: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+3: Test timeout computed to be: 1500
+3: INFO: host card cpu-virt = GREEN ()
+3: INFO: host card kvm-module = GREEN ()
+3: INFO: host card dev-kvm = GREEN ()
+3: INFO: host card packages = GREEN ()
+3: INFO: host card libvirtd = GREEN ()
+3: INFO: host card groups = GREEN ()
+3: INFO: host card default-net = GREEN ()
+3: INFO: host card default-pool = GREEN ()
+3: INFO: host card win11-ready = GREEN ()
+3: INFO: host pool pool path=/media/Another/Date/软件/系统镜像/虚拟机 available=60913168384 bytes
+3: INFO: host pool default path=/var/lib/libvirt/images available=45902733312 bytes
+3: INFO: host pool 系统镜像 path=/media/Another/Date/软件/系统镜像 available=60913168384 bytes
+3: INFO: host pool m4-test-v1-pool path=/media/Another/Date/m4-test-v1 available=60913168384 bytes
+3: PASS: envdetector 37 checks, 0 failures
+ 3/41 Test  #3: envdetector ......................   Passed    0.03 sec
+test 4
+      Start  4: packagekitservice
+
+4: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-packagekitservice
+4: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+4: Test timeout computed to be: 1500
+4: PASS: packagekitservice 47 checks, 0 failures
+ 4/41 Test  #4: packagekitservice ................   Passed    0.02 sec
+test 5
+      Start  5: helper
+
+5: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-helper
+5: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+5: Test timeout computed to be: 1500
+5: PASS: helper 106 checks, 0 failures
+ 5/41 Test  #5: helper ...........................   Passed    0.01 sec
+test 6
+      Start  6: orchestrator
+
+6: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-orchestrator
+6: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+6: Test timeout computed to be: 1500
+6: PASS: orchestrator 106 checks, 0 failures
+ 6/41 Test  #6: orchestrator .....................   Passed    0.02 sec
+test 7
+      Start  7: xmlbuilder
+
+7: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-xmlbuilder
+7: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+7: Test timeout computed to be: 1500
+7: PASS: xmlbuilder 70 checks, 0 failures
+ 7/41 Test  #7: xmlbuilder .......................   Passed    0.00 sec
+test 8
+      Start  8: capabilitytable
+
+8: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-capabilitytable
+8: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+8: Test timeout computed to be: 1500
+8: PASS: capabilitytable 36 checks, 0 failures
+ 8/41 Test  #8: capabilitytable ..................   Passed    0.01 sec
+test 9
+      Start  9: viewerlauncher
+
+9: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-viewerlauncher
+9: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+9: Test timeout computed to be: 1500
+9: PASS: viewerlauncher 15 checks, 0 failures
+ 9/41 Test  #9: viewerlauncher ...................   Passed    0.00 sec
+test 10
+      Start 10: wizardlogic
+
+10: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-wizardlogic
+10: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+10: Test timeout computed to be: 1500
+10: PASS: wizardlogic 41 checks, 0 failures
+10/41 Test #10: wizardlogic ......................   Passed    0.01 sec
+test 11
+      Start 11: vmstate
+
+11: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-vmstate
+11: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+11: Test timeout computed to be: 1500
+11: PASS: vmstate 20 checks, 0 failures
+11/41 Test #11: vmstate ..........................   Passed    0.00 sec
+test 12
+      Start 12: libvirtmapping
+
+12: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-libvirtmapping
+12: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+12: Test timeout computed to be: 1500
+12: PASS: libvirtmapping 18 checks, 0 failures
+12/41 Test #12: libvirtmapping ...................   Passed    0.01 sec
+test 13
+      Start 13: libvirtreader
+
+13: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-libvirtreader
+13: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+13: Test timeout computed to be: 30
+13: PASS: libvirtreader 59 checks, 0 failures
+13/41 Test #13: libvirtreader ....................   Passed    0.04 sec
+test 14
+      Start 14: vmlistmodel
+
+14: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-vmlistmodel
+14: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+14: Test timeout computed to be: 1500
+14: PASS: vmlistmodel 13 checks, 0 failures
+14/41 Test #14: vmlistmodel ......................   Passed    0.01 sec
+test 15
+      Start 15: libvirtservice
+
+15: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-libvirtservice
+15: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+15: Test timeout computed to be: 30
+15: PASS: libvirtservice 4 checks, 0 failures
+15/41 Test #15: libvirtservice ...................   Passed    0.02 sec
+test 16
+      Start 16: libvirtwriter
+
+16: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-libvirtwriter
+16: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+16: Test timeout computed to be: 1500
+16: PASS: libvirtwriter 14 checks, 0 failures
+16/41 Test #16: libvirtwriter ....................   Passed    0.02 sec
+test 17
+      Start 17: libvirtwrite
+
+17: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-libvirtwrite
+17: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+17: Test timeout computed to be: 180
+17: PASS: libvirtwrite-integration 48 checks, 0 failures
+17/41 Test #17: libvirtwrite .....................   Passed    3.37 sec
+test 18
+      Start 18: osidentity
+
+18: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-osidentity
+18: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+18: Test timeout computed to be: 1500
+18: PASS: osidentity 12 checks, 0 failures
+18/41 Test #18: osidentity .......................   Passed    0.01 sec
+test 19
+      Start 19: createwizard
+
+19: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-createwizard
+19: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+19: Environment variables: 
+19:  QT_QPA_PLATFORM=offscreen
+19: Test timeout computed to be: 20
+19: This plugin does not support propagateSizeHints()
+19: PASS: createwizard smoke
+19/41 Test #19: createwizard .....................   Passed    0.22 sec
+test 20
+      Start 20: snapshotlogic
+
+20: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-snapshotlogic
+20: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+20: Test timeout computed to be: 1500
+20: PASS: snapshotlogic 24 checks, 0 failures
+20/41 Test #20: snapshotlogic ....................   Passed    0.00 sec
+test 21
+      Start 21: configtransaction
+
+21: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-configtransaction
+21: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+21: Test timeout computed to be: 1500
+21: PASS: configtransaction 16 checks, 0 failures
+21/41 Test #21: configtransaction ................   Passed    0.01 sec
+test 22
+      Start 22: poolpolicy
+
+22: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-poolpolicy
+22: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+22: Test timeout computed to be: 1500
+22: PASS: poolpolicy 13 checks, 0 failures
+22/41 Test #22: poolpolicy .......................   Passed    0.00 sec
+test 23
+      Start 23: envmanagerlogic
+
+23: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-envmanagerlogic
+23: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+23: Test timeout computed to be: 1500
+23: envmanagerlogic 64 checks, 0 failures
+23/41 Test #23: envmanagerlogic ..................   Passed    0.02 sec
+test 24
+      Start 24: snapshotwrite
+
+24: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-snapshotwrite
+24: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+24: Test timeout computed to be: 180
+24: PASS: snapshotwrite 30 checks, 0 failures
+24/41 Test #24: snapshotwrite ....................   Passed    0.21 sec
+test 25
+      Start 25: resize
+
+25: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-resize
+25: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+25: Test timeout computed to be: 180
+25: PASS: resize 21 checks, 0 failures
+25/41 Test #25: resize ...........................   Passed    0.70 sec
+test 26
+      Start 26: domaincopy
+
+26: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-domaincopy
+26: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+26: Test timeout computed to be: 1500
+26: PASS: domaincopy 42 checks, 0 failures
+26/41 Test #26: domaincopy .......................   Passed    0.01 sec
+test 27
+      Start 27: clone-migrate
+
+27: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-clone-migrate
+27: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+27: Test timeout computed to be: 300
+27: PASS: clone-migrate 39 checks, 0 failures
+27/41 Test #27: clone-migrate ....................   Passed    0.88 sec
+test 28
+      Start 28: vmconfiglogic
+
+28: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-vmconfiglogic
+28: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+28: Test timeout computed to be: 1500
+28: PASS: vmconfiglogic 33 checks, 0 failures
+28/41 Test #28: vmconfiglogic ....................   Passed    0.01 sec
+test 29
+      Start 29: compute-network
+
+29: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-compute-network
+29: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+29: Test timeout computed to be: 180
+29: PASS: compute-network 44 checks, 0 failures
+29/41 Test #29: compute-network ..................   Passed    6.00 sec
+test 30
+      Start 30: isolibrary
+
+30: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-isolibrary
+30: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+30: Test timeout computed to be: 1500
+30: PASS: isolibrary 17 checks, 0 failures
+30/41 Test #30: isolibrary .......................   Passed    0.01 sec
+test 31
+      Start 31: exportlogic
+
+31: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-exportlogic
+31: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+31: Test timeout computed to be: 1500
+31: 20 checks, 0 failures
+31/41 Test #31: exportlogic ......................   Passed    0.00 sec
+test 32
+      Start 32: importlogic
+
+32: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-importlogic
+32: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+32: Test timeout computed to be: 1500
+32: 29 checks, 0 failures
+32/41 Test #32: importlogic ......................   Passed    0.01 sec
+test 33
+      Start 33: clonelogic
+
+33: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-clonelogic
+33: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+33: Test timeout computed to be: 1500
+33: 15 checks, 0 failures
+33/41 Test #33: clonelogic .......................   Passed    0.00 sec
+test 34
+      Start 34: versioninfo
+
+34: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-versioninfo
+34: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+34: Test timeout computed to be: 1500
+34: PASS: versioninfo 45 checks, 0 failures
+34/41 Test #34: versioninfo ......................   Passed    0.02 sec
+test 35
+      Start 35: isoimport
+
+35: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-isoimport
+35: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+35: Test timeout computed to be: 180
+35: PASS: isoimport 17 checks, 0 failures
+35/41 Test #35: isoimport ........................   Passed    0.10 sec
+test 36
+      Start 36: errorl10n
+
+36: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-errorl10n
+36: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+36: Test timeout computed to be: 1500
+36: PASS: errorl10n 21 checks, 0 failures
+36/41 Test #36: errorl10n ........................   Passed    0.00 sec
+test 37
+      Start 37: nat
+
+37: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-nat
+37: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+37: Test timeout computed to be: 180
+37: PASS: nat 17 checks, 0 failures
+37/41 Test #37: nat ..............................   Passed    0.67 sec
+test 38
+      Start 38: netlogic
+
+38: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-netlogic
+38: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+38: Test timeout computed to be: 1500
+38: PASS: netlogic 27 checks, 0 failures
+38/41 Test #38: netlogic .........................   Passed    0.01 sec
+test 39
+      Start 39: ui-matrix
+
+39: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-ui-matrix
+39: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+39: Environment variables: 
+39:  QT_QPA_PLATFORM=offscreen
+39:  M4_SCREENSHOT_DIR=/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/evidence/M4/ui
+39:  M1_SCREENSHOT_DIR=/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/evidence/M1/ui
+39:  M2_SCREENSHOT_DIR=/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/evidence/M2/ui
+39: Test timeout computed to be: 30
+39: DGuiApplicationHelper: Plase check 'QGuiApplication::setPalette', Don't use it on DTK application.
+39: Use default DPlatformWindowInterface for the window 1
+39: Use default DPlatformWindowInterface for the window 1
+39: Use default DPlatformWindowInterface for the window 1
+39: DGuiApplicationHelper: Plase check 'QGuiApplication::setPalette', Don't use it on DTK application.
+39: DGuiApplicationHelper: Plase check 'QGuiApplication::setPalette', Don't use it on DTK application.
+39: DGuiApplicationHelper: Plase check 'QGuiApplication::setPalette', Don't use it on DTK application.
+39: Use default DPlatformWindowInterface for the window 3
+39: Use default DPlatformWindowInterface for the window 3
+39: This plugin does not support propagateSizeHints()
+39: DGuiApplicationHelper: Plase check 'QGuiApplication::setPalette', Don't use it on DTK application.
+39: Use default DPlatformWindowInterface for the window 3
+39: Use default DPlatformWindowInterface for the window 3
+39: This plugin does not support propagateSizeHints()
+39: This plugin does not support propagateSizeHints()
+39: This plugin does not support propagateSizeHints()
+39: PASS: ui-matrix 13 checks, 0 failures (scale=1, dpr=1.00, main=960x640, detail=900x620)
+39/41 Test #39: ui-matrix ........................   Passed    8.30 sec
+test 40
+      Start 40: ui-matrix-hidpi
+
+40: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-ui-matrix
+40: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+40: Environment variables: 
+40:  QT_QPA_PLATFORM=offscreen
+40:  QT_SCALE_FACTOR=1.75
+40:  M4_SCREENSHOT_DIR=/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/evidence/M4/ui
+40:  M1_SCREENSHOT_DIR=/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/evidence/M1/ui
+40:  M2_SCREENSHOT_DIR=/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/evidence/M2/ui
+40: Test timeout computed to be: 30
+40: DGuiApplicationHelper: Plase check 'QGuiApplication::setPalette', Don't use it on DTK application.
+40: Use default DPlatformWindowInterface for the window 1
+40: Use default DPlatformWindowInterface for the window 1
+40: Use default DPlatformWindowInterface for the window 1
+40: DGuiApplicationHelper: Plase check 'QGuiApplication::setPalette', Don't use it on DTK application.
+40: DGuiApplicationHelper: Plase check 'QGuiApplication::setPalette', Don't use it on DTK application.
+40: Use default DPlatformWindowInterface for the window 3
+40: Use default DPlatformWindowInterface for the window 3
+40: This plugin does not support propagateSizeHints()
+40: This plugin does not support propagateSizeHints()
+40: This plugin does not support propagateSizeHints()
+40: This plugin does not support propagateSizeHints()
+40: PASS: ui-matrix 13 checks, 0 failures (scale=1.75, dpr=1.75, main=1680x1120, detail=1575x1085)
+40/41 Test #40: ui-matrix-hidpi ..................   Passed    8.47 sec
+test 41
+      Start 41: vmdetailpage
+
+41: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-vmdetailpage
+41: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+41: Environment variables: 
+41:  QT_QPA_PLATFORM=offscreen
+41: Test timeout computed to be: 20
+41: PASS: vmdetailpage 59 checks, 0 failures
+41/41 Test #41: vmdetailpage .....................   Passed    0.07 sec
+
+100% tests passed, 0 tests failed out of 41
+
+Total Test time (real) =  29.33 sec

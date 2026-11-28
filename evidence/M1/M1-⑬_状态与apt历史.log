@@ -1,0 +1,36 @@
+### 时间 2026-11-28 08:13:49
+### dpkg-query
+kvm-assistant 0.5.0-26 install ok installed
+qemu-utils 1:8.2.0+ds-1deepin15 install ok installed
+### apt history (tail 30)
+
+Start-Date: 2026-11-28  08:05:30
+Commandline: apt-get install -y --allow-downgrades qemu-utils=1:8.2.0+ds-1deepin15
+Requested-By: m4tes (1000)
+Downgrade: qemu-utils:amd64 (1:8.2.0+ds-1deepin26, 1:8.2.0+ds-1deepin15)
+End-Date: 2026-11-28  08:05:36
+
+Start-Date: 2026-11-28  08:05:38
+Commandline: apt-get install -y --reinstall -o DPkg::Pre-Invoke='sleep 600' qemu-utils=1:8.2.0+ds-1deepin26
+Requested-By: m4tes (1000)
+Upgrade: qemu-utils:amd64 (1:8.2.0+ds-1deepin15, 1:8.2.0+ds-1deepin26)
+End-Date: 2026-11-28  08:05:44
+
+Start-Date: 2026-11-28  08:06:09
+Commandline: apt-get install -y --allow-downgrades qemu-utils=1:8.2.0+ds-1deepin15
+Requested-By: m4tes (1000)
+Downgrade: qemu-utils:amd64 (1:8.2.0+ds-1deepin26, 1:8.2.0+ds-1deepin15)
+End-Date: 2026-11-28  08:06:17
+
+Start-Date: 2026-11-28  08:06:19
+Commandline: apt-get install -y /var/tmp/kvm-holder-test.deb
+Requested-By: m4tes (1000)
+Install: kvm-holder-test:amd64 (1.0)
+End-Date: 2026-11-28  08:10:36
+
+Start-Date: 2026-11-28  08:10:57
+Commandline: apt-get purge -y kvm-holder-test
+Requested-By: m4tes (1000)
+Purge: kvm-holder-test:amd64 (1.0)
+End-Date: 2026-11-28  08:10:58
+### 当前锁持有者（应为空）

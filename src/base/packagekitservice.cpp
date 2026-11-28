@@ -150,6 +150,19 @@ bool PackageKitService::isBusyError(uint /*errorCode*/, const QString &detail)
     return containsAny(detail, keywords);
 }
 
+bool PackageKitService::isAuthorizationDenied(const QString &detail)
+{
+    // M1-⑬：polkit 关闭授权框/拒绝授权时，PackageKit 以错误详情返回（并非事务失败）。
+    // 与错误码数值解耦，仅按 detail 关键词识别，避免臆造 PkErrorEnum 数值。
+    static const QStringList keywords{
+        QStringLiteral("obtain authentication"),
+        QStringLiteral("not authorized"), QStringLiteral("not authorised"),
+        QStringLiteral("authorization failed"), QStringLiteral("authorisation failed"),
+        QStringLiteral("access denied"), QStringLiteral("permission denied"),
+    };
+    return containsAny(detail, keywords);
+}
+
 PackageKitService::Exit PackageKitService::exitFromFinished(uint exitCode)
 {
     switch (exitCode) {

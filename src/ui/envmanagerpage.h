@@ -81,6 +81,8 @@ private:
     bool fallbackAptUpgrade(const QString &reason);
     void finishCheckWithMessage(const QString &text);
     void finishUpgrade(bool ok, const QString &detail);
+    // M1-⑬：授权取消/拒绝不是失败，走中性「已取消」收尾（不弹错误框）。
+    void finishUpgradeCancelled();
     void resetUpgradeUi();
 
     QVector<CardUi> m_cards;

@@ -1,3 +1,12 @@
+kvm-assistant (0.5.0-26) unstable; urgency=medium
+
+  * M1-⑬：升级异常分支收口。polkit 授权取消/拒绝时按中性「升级已取消」收尾，
+    不再误报「升级失败」、不再回退 apt 触发二次授权；新增
+    PackageKitService::isAuthorizationDenied 纯函数及单元断言。apt 锁占用
+    仍走友好提示且不抢锁（T-16）。V1 内实测两种异常分支。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Sat, 28 Nov 2026 02:05:00 +0800
+
 kvm-assistant (0.5.0-25) unstable; urgency=medium
 
   * M1-⑫：修复应用内「升级 KVM 组件」的两处真实缺陷。其一，PackageKit 事务

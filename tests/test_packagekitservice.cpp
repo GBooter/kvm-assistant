@@ -125,6 +125,19 @@ static void testUpdateWhitelist()
     check(PackageKitService::whitelist().size() == 6, "update whitelist equals install set");
 }
 
+static void testAuthorizationDenied()
+{
+    // M1-⑬：polkit 关闭授权框/拒绝授权 → 中性取消，不按失败处理。
+    check(PackageKitService::isAuthorizationDenied(
+              QStringLiteral("Failed to obtain authentication")), "obtain auth denied");
+    check(PackageKitService::isAuthorizationDenied(QStringLiteral("Not authorized")), "not authorized denied");
+    check(PackageKitService::isAuthorizationDenied(
+              QStringLiteral("Authorization failed")), "authorization failed denied");
+    check(!PackageKitService::isAuthorizationDenied(
+              QStringLiteral("packagekit is locked by another process")), "lock is not auth denied");
+    check(!PackageKitService::isAuthorizationDenied(QString()), "empty detail not auth denied");
+}
+
 int main(int argc, char *argv[])
 {
     QCoreApplication app(argc, argv);
@@ -132,6 +145,7 @@ int main(int argc, char *argv[])
     testProgress();
     testSignalOwnership();
     testBusyError();
+    testAuthorizationDenied();
     testErrorMapping();
     testExitMapping();
     testRestartDecision();

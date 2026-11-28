@@ -1,0 +1,98 @@
+M1-⑬ 升级异常分支 —— V1 控制台记录（2026-11-28，Asia/Shanghai）
+环境：V1 测试 VM m4-test-v1（deepin 25.3），kvm-assistant 0.5.0-26，qemu-utils 基线 deepin15
+说明：以下为宿主 GUI 自动化（xdotool，DISPLAY=:0）与 guest 内命令的真实输出摘录。
+
+======================================================================
+场景 B：polkit 授权框取消（08:03）
+======================================================================
+[UI] 检查升级 → 「发现 1 个 KVM 组件可升级」
+     qemu-utils  1:8.2.0+ds-1deepin15 → 1:8.2.0+ds-1deepin26（未知）
+[UI] 升级组件 → polkit 密码框（The software is not from a trusted source.）
+[UI] 点击「取消」→ 界面 stage 显示「升级已取消。」（普通色，无错误弹框）
+
+----- 取消后状态核查 -----
+$ dpkg-query -W -f='${Package} ${Version} ${Status}\n' qemu-utils
+qemu-utils 1:8.2.0+ds-1deepin15 install ok installed
+
+$ tail -n 12 /var/log/apt/history.log
+Start-Date: 2026-11-28  07:44:46
+Commandline: apt-get install -y openssh-server
+Install: openssh-server:amd64 (1:10.0p1-7+deb13u4deepin11)
+End-Date: 2026-11-28  07:45:01
+
+Start-Date: 2026-11-28  07:50:01
+Commandline: apt-get install -y --allow-downgrades qemu-utils=1:8.2.0+ds-1deepin15
+Install: qemu-utils:amd64 (1:8.2.0+ds-1deepin15)
+End-Date: 2026-11-28  07:50:07
+（08:03 取消前后无新增 apt 事务，未出现二次授权）
+
+$ DISPLAY=:0 xdotool search --name "Software is not from" | wc -l
+0
+
+======================================================================
+场景 A：dpkg 锁被占用（08:06–08:10）
+======================================================================
+背景：V1 为 immutable/ostree，/var/lib/dpkg -> ../../usr/lib/dpkg/var，/usr 平时为只读 overlay，
+      包操作期间由系统切为可写。因此直接 fcntl 占锁不可行，改用临时测试包在 postinst 内 sleep 600 占住
+      dpkg 前后端锁（dpkg 真实持锁，非伪造锁文件）。
+
+----- 占锁进程启动 -----
+$ apt-get install -y /var/tmp/kvm-holder-test.deb   （后台）
+正在解压 kvm-holder-test (1.0) ...
+正在设置 kvm-holder-test (1.0) ...
+holder postinst start 08:06:20
+
+$ fuser -v /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock
+                     USER        PID ACCESS COMMAND
+/usr/lib/dpkg/var/lock-frontend:
+                     root       5582 F.... apt-get.real
+/usr/lib/dpkg/var/lock:
+                     root       5646 F.... dpkg.real
+
+$ pgrep -af "sleep 600"
+5653 sleep 600
+
+----- 持锁下 UI 升级 -----
+[UI] 重新检测（刷新已装版本）→ 检查升级 → 「发现 1 个 KVM 组件可升级」
+     qemu-utils  1:8.2.0+ds-1deepin15 → 1:8.2.0+ds-1deepin26（未知）
+[UI] 升级组件 → polkit 密码框 → 输入密码 → 确定
+[UI] 约 10s 内弹出提示「系统正在安装更新，稍后重试」，
+     stage 文本「升级失败：系统正在安装更新，稍后重试」（T-16 文案）
+
+----- 升级尝试后核查（锁仍被对方持有） -----
+$ fuser -v /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock
+/usr/lib/dpkg/var/lock-frontend:
+                     root       5582 F.... apt-get.real
+/usr/lib/dpkg/var/lock:
+                     root       5646 F.... dpkg.real
+
+$ pgrep -af "sleep 600"
+5653 sleep 600
+
+$ dpkg-query -W -f='qemu-utils=${Version}\n' qemu-utils
+qemu-utils=1:8.2.0+ds-1deepin15
+
+$ tail -2 /var/tmp/holder.log
+正在设置 kvm-holder-test (1.0) ...
+holder postinst start 08:06:20
+
+----- 释放与清理 -----
+$ kill 5653
+holder postinst start 08:06:20
+Terminated
+holder postinst end
+
+$ fuser /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock
+（空）
+
+$ apt-get purge -y kvm-holder-test
+正在卸载 kvm-holder-test (1.0) ...
+
+$ dpkg-query -W -f='${Package} ${Status}\n' kvm-holder-test
+dpkg-query: 没有找到与 kvm-holder-test 相匹配的软件包
+
+$ dpkg-query -W -f='${Version}\n' qemu-utils
+1:8.2.0+ds-1deepin15
+
+$ findmnt -T /var/lib/dpkg -o OPTIONS
+ro,relatime,... （/usr overlay 已恢复只读）

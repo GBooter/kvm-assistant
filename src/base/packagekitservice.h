@@ -48,6 +48,8 @@ public:
     static Progress progressFromPercentage(int raw, const QString &packageName = QString());
     static bool isIndeterminate(int rawPercentage);
     static bool isBusyError(uint errorCode, const QString &detail);
+    // M1-⑬：授权失败/取消（polkit 拒绝或关闭授权框）不是升级失败，UI 应按「已取消」中性展示。
+    static bool isAuthorizationDenied(const QString &detail);
     static Exit exitFromFinished(uint exitCode);
     static bool needsRestart(bool requireRestartSignal, bool rebootMarkerExists);
     static QString errorMessage(uint errorCode, const QString &fallbackDetail = QString());
