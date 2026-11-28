@@ -559,6 +559,9 @@ void CreateWizard::onSnapshot(const libvirtdata::Snapshot &snapshot)
 
 void CreateWizard::onDomainCreated(bool ok, const QString &message, const QString &domainName)
 {
+    // 创建结束后不再接收进度，避免后续排队的 importProgress 打到已销毁的进度框。
+    if (m_service)
+        disconnect(m_service, &LibvirtService::importProgress, this, nullptr);
     if (m_progress) {
         m_progress->close();
         m_progress->deleteLater();
@@ -583,10 +586,16 @@ void CreateWizard::onDomainCreated(bool ok, const QString &message, const QStrin
 
 void CreateWizard::onImportProgress(int percent, const QString &message)
 {
-    if (!m_progress)
+    QPointer<QProgressDialog> dialog = m_progress;
+    if (!m_creating || !dialog)
         return;
-    m_progress->setValue(percent);
-    m_progress->setLabelText(message);
+    dialog->setValue(percent);
+    // setValue 期间可能重入并完成创建（domainCreated 为队列连接），此时进度框已被
+    // onDomainCreated 关闭并置空，必须重新校验，否则会对空指针调用 setLabelText。
+    if (!m_creating || !dialog)
+        return;
+    if (!message.isEmpty())
+        dialog->setLabelText(message);
 }
 
 void CreateWizard::updatePoolInfo()
@@ -702,6 +711,11 @@ void CreateWizard::startCreate()
 
     m_creating = true;
     updateStep();
+
+    // 失败后重试时恢复进度连接（onDomainCreated 结束时会断开）。
+    if (m_service)
+        connect(m_service, &LibvirtService::importProgress,
+                this, &CreateWizard::onImportProgress, Qt::UniqueConnection);
 
     m_progress = new QProgressDialog(tr("正在创建虚拟机…"), QString(), 0, 100, this);
     m_progress->setWindowTitle(tr("创建虚拟机"));

@@ -343,6 +343,10 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     connect(m_model, &QAbstractItemModel::modelReset, this, &VmListPage::updateActions);
     connect(m_model, &QAbstractItemModel::rowsInserted, this, &VmListPage::updateActions);
     connect(m_model, &QAbstractItemModel::rowsRemoved, this, &VmListPage::updateActions);
+    // 模型变化时同步「空列表」占位页，否则首次连接后加载到的虚拟机会被占位页挡住。
+    connect(m_model, &QAbstractItemModel::modelReset, this, &VmListPage::updateEmptyState);
+    connect(m_model, &QAbstractItemModel::rowsInserted, this, &VmListPage::updateEmptyState);
+    connect(m_model, &QAbstractItemModel::rowsRemoved, this, &VmListPage::updateEmptyState);
     connect(m_view->selectionModel(), &QItemSelectionModel::selectionChanged,
             this, &VmListPage::updateActions);
 

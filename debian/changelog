@@ -1,3 +1,15 @@
+kvm-assistant (0.5.0-29) unstable; urgency=medium
+
+  * 修复新建虚拟机在 ISO 导入进度到 100% 时的崩溃：domainCreated（队列连接）
+    可能在 onImportProgress 的 setValue 内被投递，onDomainCreated 随即关闭并把
+    进度框置空，随后 setLabelText 对空指针解引用。改为 QPointer 局部拷贝并在
+    setValue 后重新校验，创建结束即断开 importProgress 连接。
+  * 修复虚拟机列表「暂无虚拟机」占位页不随模型变化刷新，导致已存在/新建的
+    虚拟机被占位页挡住：modelReset/rowsInserted/rowsRemoved 同步
+    updateEmptyState。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Fri, 28 Nov 2026 14:10:00 +0800
+
 kvm-assistant (0.5.0-28) unstable; urgency=medium
 
   * 修复 ISO 库「从 URL 下载」在 aria2 1.37 上必然失败的问题：addUri 的

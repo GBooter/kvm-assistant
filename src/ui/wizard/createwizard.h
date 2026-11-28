@@ -8,6 +8,7 @@
 #include "base/xmlbuilder.h"
 
 #include <QDialog>
+#include <QPointer>
 
 class LibvirtService;
 class AppConfig;
@@ -109,7 +110,7 @@ private:
     QLineEdit *m_extraIsoEdit = nullptr;
     QLabel *m_createError = nullptr;
 
-    QProgressDialog *m_progress = nullptr;
+    QPointer<QProgressDialog> m_progress;
     bool m_creating = false;
 };
 
