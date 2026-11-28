@@ -4,6 +4,7 @@
 // M3a-D6 ISO 库：本地目录扫描、池内 ISO、导入、挂载、清理入口。
 // 所有写操作转交 LibvirtService。
 
+#include "base/downloadlogic.h"
 #include "base/isolibrary.h"
 #include "base/libvirttypes.h"
 
@@ -12,6 +13,7 @@
 
 class LibvirtService;
 class AppConfig;
+class IsoDownloader;
 class QComboBox;
 class QDragEnterEvent;
 class QDropEvent;
@@ -48,6 +50,11 @@ protected:
 private slots:
     void rescan();
     void addScanDir();
+    void downloadFromUrl();
+    void cancelDownload();
+    void onDownloadProgress(const downloadlogic::DownloadProgress &progress);
+    void onDownloadFinished(bool ok, const QString &filePath, const QString &error);
+    void handleIsoImported(bool ok, const QString &sourcePath, const QString &volumePath);
     void importSelected();
     void mountSelected();
     void cleanupUnused();
@@ -60,6 +67,9 @@ private:
     const isolibrary::IsoEntry *selectedEntry() const;
     QStringList extraScanDirs() const;
     void startImport(const QString &path);
+    void startImportToPool(const QString &pool, const QString &path);
+    QString defaultPoolName() const;
+    void setDownloadActive(bool active);
 
     LibvirtService *m_service = nullptr;
     VmListModel *m_vmModel = nullptr;
@@ -71,10 +81,16 @@ private:
     QTableWidget *m_table = nullptr;
     QComboBox *m_poolCombo = nullptr;
     QComboBox *m_vmCombo = nullptr;
+    QPushButton *m_downloadButton = nullptr;
     QPushButton *m_importButton = nullptr;
     QPushButton *m_mountButton = nullptr;
     QPushButton *m_cleanupButton = nullptr;
     QProgressDialog *m_progress = nullptr;
+    IsoDownloader *m_downloader = nullptr;
+    QProgressDialog *m_downloadDialog = nullptr;
+    QString m_pendingImportPath;
+    bool m_downloadActive = false;
+    bool m_downloadCancelled = false;
 };
 
 #endif // ISOLIBRARYPAGE_H

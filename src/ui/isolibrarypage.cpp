@@ -1,25 +1,36 @@
 #include "isolibrarypage.h"
 
 #include "base/appconfig.h"
+#include "base/downloadlogic.h"
 #include "base/errorl10n.h"
+#include "base/isodownloader.h"
 #include "base/libvirtservice.h"
 #include "base/settingslogic.h"
 #include "base/wizardlogic.h"
 #include "ui/vmlistmodel.h"
 
+#include <DDialog>
+
 #include <QAbstractItemView>
 #include <QComboBox>
 #include <QDateTime>
+#include <QDebug>
+#include <QDialog>
+#include <QDir>
 #include <QDragEnterEvent>
 #include <QDropEvent>
+#include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFont>
+#include <QFormLayout>
 #include <QHBoxLayout>
 #include <QHash>
 #include <QHeaderView>
+#include <QIcon>
 #include <QInputDialog>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMessageBox>
 #include <QMimeData>
 #include <QProgressDialog>
@@ -31,6 +42,8 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+
+DWIDGET_USE_NAMESPACE
 
 namespace {
 
@@ -66,11 +79,13 @@ IsoLibraryPage::IsoLibraryPage(LibvirtService *service, VmListModel *vmModel, QW
     title->setFont(titleFont);
     m_status = new QLabel(tr("正在准备 ISO 库…"), this);
     m_status->setWordWrap(true);
+    m_downloadButton = new QPushButton(tr("从 URL 下载…"), this);
     auto *refresh = new QPushButton(tr("刷新扫描"), this);
     auto *addDir = new QPushButton(tr("添加目录…"), this);
     header->addWidget(title);
     header->addSpacing(8);
     header->addWidget(m_status, 1);
+    header->addWidget(m_downloadButton);
     header->addWidget(addDir);
     header->addWidget(refresh);
     layout->addLayout(header);
@@ -115,11 +130,20 @@ IsoLibraryPage::IsoLibraryPage(LibvirtService *service, VmListModel *vmModel, QW
 
     connect(refresh, &QPushButton::clicked, this, &IsoLibraryPage::rescan);
     connect(addDir, &QPushButton::clicked, this, &IsoLibraryPage::addScanDir);
+    connect(m_downloadButton, &QPushButton::clicked, this, &IsoLibraryPage::downloadFromUrl);
     connect(m_importButton, &QPushButton::clicked, this, &IsoLibraryPage::importSelected);
     connect(m_mountButton, &QPushButton::clicked, this, &IsoLibraryPage::mountSelected);
     connect(m_cleanupButton, &QPushButton::clicked, this, &IsoLibraryPage::cleanupUnused);
     connect(m_table, &QTableWidget::itemSelectionChanged,
             this, &IsoLibraryPage::updateActions);
+
+    m_downloader = new IsoDownloader(this);
+    connect(m_downloader, &IsoDownloader::progress, this, &IsoLibraryPage::onDownloadProgress);
+    connect(m_downloader, &IsoDownloader::finished, this, &IsoLibraryPage::onDownloadFinished);
+    if (m_service) {
+        connect(m_service, &LibvirtService::isoImported,
+                this, &IsoLibraryPage::handleIsoImported);
+    }
 
     rebuildEntries();
     updateActions();
@@ -164,6 +188,201 @@ void IsoLibraryPage::addScanDir()
         settings.setValue(QLatin1String(EXTRA_DIRS_KEY), dirs);
     }
     rebuildEntries();
+}
+
+void IsoLibraryPage::downloadFromUrl()
+{
+    DDialog dialog(this);
+    dialog.setTitle(tr("从 URL 下载 ISO"));
+    dialog.setIcon(QIcon::fromTheme(QStringLiteral("download")));
+    dialog.setMinimumWidth(560);
+    dialog.setOnButtonClickedClose(false);
+
+    auto *content = new QWidget(&dialog);
+    auto *contentLayout = new QVBoxLayout(content);
+    contentLayout->setContentsMargins(0, 0, 0, 0);
+    contentLayout->setSpacing(8);
+
+    auto *form = new QFormLayout;
+    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    auto *urlEdit = new QLineEdit(content);
+    urlEdit->setPlaceholderText(QStringLiteral("https://example.com/ubuntu.iso"));
+    auto *shaEdit = new QLineEdit(content);
+    shaEdit->setPlaceholderText(tr("可选，64 位十六进制"));
+    auto *nameEdit = new QLineEdit(content);
+    nameEdit->setReadOnly(true);
+    nameEdit->setText(downloadlogic::suggestedFileName(QString()));
+    form->addRow(tr("下载地址"), urlEdit);
+    form->addRow(tr("SHA-256"), shaEdit);
+    form->addRow(tr("文件名"), nameEdit);
+
+    auto *hint = new QLabel(content);
+    hint->setWordWrap(true);
+    hint->setStyleSheet(QStringLiteral("color: #d9534f;"));
+    hint->hide();
+
+    contentLayout->addLayout(form);
+    contentLayout->addWidget(hint);
+    dialog.addContent(content);
+
+    connect(urlEdit, &QLineEdit::textChanged, &dialog, [nameEdit](const QString &text) {
+        nameEdit->setText(downloadlogic::suggestedFileName(text.trimmed()));
+    });
+
+    dialog.addButton(tr("取消"));
+    dialog.addButton(tr("下载"), true, DDialog::ButtonRecommend);
+
+    QString url;
+    QString sha256;
+    bool accepted = false;
+    connect(&dialog, &DDialog::buttonClicked, &dialog,
+            [&](int index, const QString &) {
+                if (index != 1) {
+                    dialog.reject();
+                    return;
+                }
+                const QString candidate = urlEdit->text().trimmed();
+                if (!downloadlogic::isSupportedUrl(candidate)) {
+                    hint->setText(
+                        tr("请输入以 http:// 或 https:// 开头的地址（不能包含空格）。"));
+                    hint->show();
+                    return;
+                }
+                if (!m_downloader->aria2Available()) {
+                    QMessageBox::warning(&dialog, tr("缺少下载组件"),
+                                         tr("未检测到 aria2c，请先安装 aria2 软件包"));
+                    return;
+                }
+                url = candidate;
+                sha256 = shaEdit->text().trimmed();
+                accepted = true;
+                dialog.accept();
+            });
+
+    if (dialog.exec() != QDialog::Accepted || !accepted)
+        return;
+
+    const QString fileName = downloadlogic::suggestedFileName(url);
+    m_downloadCancelled = false;
+
+    auto *progressDialog =
+        new QProgressDialog(tr("正在准备下载 %1…").arg(fileName), tr("取消"), 0, 100, this);
+    progressDialog->setWindowTitle(tr("从 URL 下载 ISO"));
+    progressDialog->setWindowModality(Qt::WindowModal);
+    progressDialog->setMinimumDuration(0);
+    progressDialog->setAutoClose(false);
+    progressDialog->setAutoReset(false);
+    progressDialog->setValue(0);
+    connect(progressDialog, &QProgressDialog::canceled, this, &IsoLibraryPage::cancelDownload);
+    m_downloadDialog = progressDialog;
+    progressDialog->show();
+
+    setDownloadActive(true);
+    m_downloader->start(url, sha256, fileName);
+}
+
+void IsoLibraryPage::cancelDownload()
+{
+    if (!m_downloadActive)
+        return;
+    m_downloadCancelled = true;
+    setDownloadActive(false);
+    m_downloader->cancel();
+    m_status->setText(tr("已取消下载。"));
+    m_status->setStyleSheet(QString());
+    m_status->setToolTip(QString());
+}
+
+void IsoLibraryPage::onDownloadProgress(const downloadlogic::DownloadProgress &progress)
+{
+    if (!m_downloadDialog)
+        return;
+    m_downloadDialog->setValue(qBound(0, progress.percent, 100));
+    m_downloadDialog->setLabelText(
+        tr("正在下载：%1% · %2").arg(progress.percent).arg(progress.speed));
+}
+
+void IsoLibraryPage::onDownloadFinished(bool ok, const QString &filePath,
+                                        const QString &error)
+{
+    if (m_downloadDialog) {
+        QProgressDialog *dialog = m_downloadDialog;
+        m_downloadDialog = nullptr;
+        // 关闭进度框可能触发 canceled()，先断开避免误走取消清理。
+        disconnect(dialog, nullptr, this, nullptr);
+        dialog->close();
+        dialog->deleteLater();
+    }
+    if (!m_downloadActive)
+        return;
+    setDownloadActive(false);
+
+    if (!ok) {
+        if (m_downloadCancelled) {
+            m_downloadCancelled = false;
+            m_status->setText(tr("已取消下载。"));
+            m_status->setStyleSheet(QString());
+            m_status->setToolTip(QString());
+            return;
+        }
+        qWarning("ISO 下载失败：%s（文件：%s）", qUtf8Printable(error),
+                 qUtf8Printable(filePath));
+        showResult(false, error);
+        if (!filePath.isEmpty())
+            m_status->setToolTip(tr("已保留临时文件：%1").arg(filePath));
+        return;
+    }
+
+    const QString pool = defaultPoolName();
+    if (pool.isEmpty()) {
+        showResult(false, tr("没有可用的存储池，已下载文件保存在：%1").arg(filePath));
+        return;
+    }
+    m_pendingImportPath = filePath;
+    startImportToPool(pool, filePath);
+}
+
+void IsoLibraryPage::handleIsoImported(bool ok, const QString &sourcePath,
+                                       const QString &volumePath)
+{
+    if (m_pendingImportPath.isEmpty() || sourcePath != m_pendingImportPath)
+        return;
+
+    const QString source = m_pendingImportPath;
+    m_pendingImportPath.clear();
+
+    if (m_progress) {
+        m_progress->close();
+        m_progress->deleteLater();
+        m_progress = nullptr;
+    }
+
+    if (!ok || volumePath.isEmpty()) {
+        showResult(false, tr("导入失败，下载文件保留在：%1").arg(source));
+        return;
+    }
+
+    // 已复制进池，下载临时文件可以清理。
+    QFile::remove(source);
+    QDir(QFileInfo(source).absolutePath()).removeRecursively();
+    showResult(true, tr("已下载并导入：%1").arg(QFileInfo(volumePath).fileName()));
+    rebuildEntries();
+}
+
+void IsoLibraryPage::setDownloadActive(bool active)
+{
+    m_downloadActive = active;
+    m_downloadButton->setEnabled(!active);
+}
+
+QString IsoLibraryPage::defaultPoolName() const
+{
+    QString pool = m_appConfig ? m_appConfig->poolDefault() : QString();
+    if (pool.isEmpty())
+        pool = m_poolCombo->currentData().toString();
+    if (pool.isEmpty())
+        pool = QStringLiteral("default");
+    return pool;
 }
 
 void IsoLibraryPage::rebuildEntries()
@@ -327,7 +546,11 @@ void IsoLibraryPage::importSelected()
 
 void IsoLibraryPage::startImport(const QString &path)
 {
-    const QString pool = m_poolCombo->currentData().toString();
+    startImportToPool(m_poolCombo->currentData().toString(), path);
+}
+
+void IsoLibraryPage::startImportToPool(const QString &pool, const QString &path)
+{
     if (!m_service)
         return;
     if (pool.isEmpty()) {

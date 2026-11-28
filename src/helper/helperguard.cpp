@@ -1,5 +1,7 @@
 #include "helperguard.h"
 
+#include "base/mirrorlogic.h"
+
 #include <QDir>
 #include <QFileInfo>
 #include <QRegularExpression>
@@ -35,6 +37,7 @@ QString operationName(Operation op)
     case Operation::AptInstall:   return QStringLiteral("apt-install");
     case Operation::AptRemove:    return QStringLiteral("apt-remove");
     case Operation::AptUpgrade:   return QStringLiteral("apt-upgrade");
+    case Operation::SetAptMirror: return QStringLiteral("set-apt-mirror");
     }
     return QString();
 }
@@ -45,7 +48,8 @@ bool parseOperation(const QString &name, Operation &out)
                              Operation::ServiceCtl, Operation::ReadVmLog,
                              Operation::BridgeCtl, Operation::ListLibvirtClients,
                              Operation::PurgeConfig, Operation::AptInstall,
-                             Operation::AptRemove, Operation::AptUpgrade};
+                             Operation::AptRemove, Operation::AptUpgrade,
+                             Operation::SetAptMirror};
     for (Operation op : all) {
         if (operationName(op) == name) {
             out = op;
@@ -67,6 +71,7 @@ bool isAllowedOperation(Operation op)
     case Operation::AptInstall:
     case Operation::AptRemove:
     case Operation::AptUpgrade:
+    case Operation::SetAptMirror:
         return true;
     // v4.2 桥接灰置：一期不实现，任何 bridge-ctl 调用一律拒绝。
     case Operation::BridgeCtl:
@@ -203,6 +208,7 @@ QString binaryFor(Operation op)
     case Operation::AptInstall:
     case Operation::AptRemove:
     case Operation::AptUpgrade:   return QStringLiteral("/usr/bin/apt-get");
+    case Operation::SetAptMirror: return QStringLiteral("/usr/bin/apt-get");   // 仅执行 update
     case Operation::BridgeCtl:    return QString();   // 一期不提供二进制
     }
     return QString();
@@ -238,6 +244,13 @@ QStringList purgeConfigArgv()
     // rm -rf -- /etc/libvirt —— 路径固定，无任何外部参数。
     return {binaryFor(Operation::PurgeConfig), QStringLiteral("-rf"), QStringLiteral("--"),
             QStringLiteral("/etc/libvirt")};
+}
+
+bool validMirrorBase(const QString &base)
+{
+    // 与 mirrorlogic::isAllowedMirrorBase 共用同一白名单，避免两处漂移；
+    // mirrorlogic 只依赖 Qt6::Core，不引入 Network/Widgets。
+    return mirrorlogic::isAllowedMirrorBase(base);
 }
 
 QStringList kvmPackageSet()

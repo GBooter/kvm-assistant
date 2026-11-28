@@ -16,7 +16,8 @@
 namespace helperguard {
 
 enum class Operation { AddGroups, RemoveGroups, ServiceCtl, ReadVmLog, BridgeCtl,
-                       ListLibvirtClients, PurgeConfig, AptInstall, AptRemove, AptUpgrade };
+                       ListLibvirtClients, PurgeConfig, AptInstall, AptRemove, AptUpgrade,
+                       SetAptMirror };
 enum class ServiceAction { Start, Stop, Enable, Disable };
 
 QString operationName(Operation op);
@@ -59,6 +60,9 @@ bool validAptPackages(const QStringList &packages);
 QStringList aptArgv(bool install, const QStringList &packages);
 // M1-⑨：PackageKit 不可用时升级兜底，只做 --only-upgrade，不安装新包。
 QStringList aptUpgradeArgv(const QStringList &packages);
+
+// M1-⑭：只接受与 mirrorlogic 相同的四个镜像 baseUrl（https、无空格、无参数）。
+bool validMirrorBase(const QString &base);
 
 } // namespace helperguard
 

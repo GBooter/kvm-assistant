@@ -8,9 +8,13 @@
 
 #include "helperguard.h"
 
+#include "base/mirrorlogic.h"
+
 #include <QCoreApplication>
+#include <QFile>
 #include <QProcess>
 #include <QProcessEnvironment>
+#include <QSaveFile>
 #include <QStringList>
 
 #include <pwd.h>
@@ -34,6 +38,12 @@ void auditAllow(const char *op, const QString &target, uid_t caller)
 {
     syslog(LOG_AUTH | LOG_INFO, "kvm-assistant-helper ALLOW op=%s target=%s caller_uid=%u",
            op, target.toUtf8().constData(), static_cast<unsigned>(caller));
+}
+
+int ioFailure(const QString &reason)
+{
+    std::fprintf(stderr, "failed: %s\n", reason.toUtf8().constData());
+    return 3;
 }
 
 } // namespace
@@ -146,6 +156,47 @@ int main(int argc, char *argv[])
         target = packages.isEmpty() ? QStringLiteral("kvm-set") : packages.join(QLatin1Char(','));
         break;
     }
+    case helperguard::Operation::SetAptMirror: {
+        // M1-⑭：切换 /etc/apt/sources.list 中 crimson 源到白名单镜像，然后 apt-get update。
+        if (args.size() < 3)
+            return reject(opName.toUtf8().constData(), QStringLiteral("missing mirror base"), caller);
+        const QString base = args.at(2);
+        if (!helperguard::validMirrorBase(base))
+            return reject(opName.toUtf8().constData(), QStringLiteral("mirror not allowed"), caller);
+
+        const QString sourcesPath = QStringLiteral("/etc/apt/sources.list");
+        const QString backupPath = QStringLiteral("/etc/apt/sources.list.kvm-assistant.bak");
+
+        // 备份（已存在则覆盖）。
+        if (QFile::exists(backupPath) && !QFile::remove(backupPath))
+            return ioFailure(QStringLiteral("cannot replace backup %1").arg(backupPath));
+        if (!QFile::copy(sourcesPath, backupPath))
+            return ioFailure(QStringLiteral("cannot back up %1").arg(sourcesPath));
+
+        QFile source(sourcesPath);
+        if (!source.open(QIODevice::ReadOnly | QIODevice::Text))
+            return ioFailure(QStringLiteral("cannot read %1").arg(sourcesPath));
+        const QString rewritten =
+            mirrorlogic::rewriteSourcesList(QString::fromUtf8(source.readAll()), base);
+        source.close();
+        if (rewritten.isEmpty())
+            return reject(opName.toUtf8().constData(),
+                          QStringLiteral("sources.list has no crimson source"), caller);
+
+        // 原子写入：QSaveFile 先写临时文件再 rename，避免中断留下半截 sources.list。
+        QSaveFile out(sourcesPath);
+        if (!out.open(QIODevice::WriteOnly | QIODevice::Text))
+            return ioFailure(QStringLiteral("cannot open %1 for writing").arg(sourcesPath));
+        const QByteArray data = rewritten.toUtf8();
+        if (out.write(data) != data.size())
+            return ioFailure(QStringLiteral("cannot write %1").arg(sourcesPath));
+        if (!out.commit())
+            return ioFailure(QStringLiteral("cannot commit %1").arg(sourcesPath));
+
+        command = {helperguard::binaryFor(op), QStringLiteral("update")};
+        target = base;
+        break;
+    }
     case helperguard::Operation::BridgeCtl:
         // 理论不可达（上面已 isAllowedOperation 拒绝），显式兜底。
         return reject(opName.toUtf8().constData(), QStringLiteral("bridge-ctl is phase 2 only"), caller);
@@ -159,7 +210,8 @@ int main(int argc, char *argv[])
     // argv 直传，不经 shell：QProcess::start(program, arguments) 内部走 execve。
     const bool isApt = op == helperguard::Operation::AptInstall
                        || op == helperguard::Operation::AptRemove
-                       || op == helperguard::Operation::AptUpgrade;
+                       || op == helperguard::Operation::AptUpgrade
+                       || op == helperguard::Operation::SetAptMirror;
     QProcess proc;
     if (isApt) {
         // apt 非交互（避免 stdebconf 等弹交互），并放宽超时：装包可能持续数分钟。

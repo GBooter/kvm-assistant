@@ -515,12 +515,33 @@ target_include_directories(kvm-assistant-test-netlogic PRIVATE ${CMAKE_SOURCE_DI
 target_link_libraries(kvm-assistant-test-netlogic PRIVATE Qt6::Core)
 add_test(NAME netlogic COMMAND kvm-assistant-test-netlogic)
 
+# ---- M1-⑭ 镜像择优纯逻辑 ----
+add_executable(kvm-assistant-test-mirrorlogic
+    test_mirrorlogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/mirrorlogic.cpp
+)
+target_include_directories(kvm-assistant-test-mirrorlogic PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-mirrorlogic PRIVATE Qt6::Core)
+add_test(NAME mirrorlogic COMMAND kvm-assistant-test-mirrorlogic)
+
+# ---- ISO 库 URL 下载纯逻辑 ----
+add_executable(kvm-assistant-test-downloadlogic
+    test_downloadlogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/downloadlogic.cpp
+)
+target_include_directories(kvm-assistant-test-downloadlogic PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-downloadlogic PRIVATE Qt6::Core)
+add_test(NAME downloadlogic COMMAND kvm-assistant-test-downloadlogic)
+
 add_executable(kvm-assistant-test-ui-matrix
     test_ui_matrix.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/mainwindow.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/envmanagerpage.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/vmdetailpage.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/configtransaction.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/mirrorlogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/mirrorprobe.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/mirrorprobe.h
     ${CMAKE_SOURCE_DIR}/src/base/envmanagerlogic.cpp
     ${CMAKE_SOURCE_DIR}/src/base/envdetector.cpp
     ${CMAKE_SOURCE_DIR}/src/base/setuporchestrator.cpp
@@ -555,6 +576,7 @@ target_link_libraries(kvm-assistant-test-ui-matrix PRIVATE
     Qt6::Xml
     Qt6::DBus
     Qt6::Concurrent
+    Qt6::Network
     Dtk6::Core
     Dtk6::Gui
     Dtk6::Widget

@@ -55,6 +55,18 @@ set(PROJECT_SOURCES
     base/poolpolicy.h
     base/envmanagerlogic.cpp
     base/envmanagerlogic.h
+    base/mirrorlogic.cpp
+    base/mirrorlogic.h
+    base/mirrorprobe.cpp
+    base/mirrorprobe.h
+    base/downloadlogic.cpp
+    base/downloadlogic.h
+    base/aria2client.cpp
+    base/aria2client.h
+    base/aria2engine.cpp
+    base/aria2engine.h
+    base/isodownloader.cpp
+    base/isodownloader.h
     ui/configtransaction.cpp
     ui/configtransaction.h
     ui/vmlistmodel.cpp
@@ -98,6 +110,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     Qt6::DBus
     Qt6::Xml
     Qt6::Concurrent
+    Qt6::Network
     Dtk6::Core
     Dtk6::Gui
     Dtk6::Widget
@@ -116,6 +129,8 @@ install(FILES ${CMAKE_SOURCE_DIR}/resources/config/${KVM_ASSISTANT_APP_ID}.setti
 add_library(kvm-assistant-helperguard STATIC
     helper/helperguard.cpp
     helper/helperguard.h
+    base/mirrorlogic.cpp
+    base/mirrorlogic.h
 )
 target_include_directories(kvm-assistant-helperguard PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(kvm-assistant-helperguard PUBLIC Qt6::Core)

@@ -4,6 +4,8 @@
 #include "base/envmanagerlogic.h"
 #include "base/helperclient.h"
 #include "base/libvirtservice.h"
+#include "base/mirrorlogic.h"
+#include "base/mirrorprobe.h"
 #include "base/packagekitservice.h"
 #include "base/repairplan.h"
 #include "base/setuporchestrator.h"
@@ -15,12 +17,15 @@
 #include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
-#include <QLabel>
+#include <QHeaderView>
 #include <QCheckBox>
+#include <QLabel>
 #include <QMessageBox>
+#include <QProcess>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QStringList>
+#include <QTableWidget>
 #include <QVBoxLayout>
 #include <QtConcurrentRun>
 
@@ -163,6 +168,7 @@ EnvManagerPage::EnvManagerPage(LibvirtService *libvirt, QWidget *parent)
     m_repairPackages = new QPushButton(tr("修复包系统状态"), this);
     m_uninstall = new QPushButton(tr("卸载环境"), this);
     m_upgradeCheck = new QPushButton(tr("检查升级"), this);
+    m_mirror = new QPushButton(tr("镜像源"), this);
     for (QPushButton *button : {m_install, m_repair, m_repairPackages, m_uninstall})
         button->setEnabled(false);
     m_repairPackages->hide();
@@ -172,6 +178,7 @@ EnvManagerPage::EnvManagerPage(LibvirtService *libvirt, QWidget *parent)
     m_uninstall->setToolTip(tr("卸载 KVM 组件与服务；可选择保留或彻底删除 default 池内磁盘。"));
     m_upgradeCheck->setToolTip(tr("检查 6 个 KVM 组件包的仓库候选版本（只读），"
                                   "可选择仅升级这些组件；不做全系统升级、不自动升级。"));
+    m_mirror->setToolTip(tr("探测四个软件源镜像的可用性与延迟，可一键切换（需要授权）。"));
 
     m_updated = new QLabel(this);
     QFont smallFont = m_updated->font();
@@ -183,12 +190,14 @@ EnvManagerPage::EnvManagerPage(LibvirtService *libvirt, QWidget *parent)
     actions->addWidget(m_repairPackages);
     actions->addWidget(m_uninstall);
     actions->addWidget(m_upgradeCheck);
+    actions->addWidget(m_mirror);
     actions->addStretch(1);
     actions->addWidget(m_updated);
     layout->addLayout(actions);
 
     connect(m_refresh, &QPushButton::clicked, this, &EnvManagerPage::refresh);
     connect(m_upgradeCheck, &QPushButton::clicked, this, &EnvManagerPage::checkUpgrades);
+    connect(m_mirror, &QPushButton::clicked, this, &EnvManagerPage::showMirrorDialog);
     connect(m_repairPackages, &QPushButton::clicked, this, [this] {
         if (!m_orchestrator)
             return;
@@ -898,6 +907,180 @@ void EnvManagerPage::updateResumeBanner()
     }
     m_bannerText->setText(tr("上次环境配置未完成（%1）。").arg(setup::stageTitle(state.stage)));
     m_banner->show();
+}
+
+void EnvManagerPage::showMirrorDialog()
+{
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("镜像源"));
+    dialog.setMinimumWidth(560);
+    auto *layout = new QVBoxLayout(&dialog);
+
+    auto *hint = new QLabel(
+        tr("仅支持下列四个镜像。切换会改写 /etc/apt/sources.list 中的 crimson 源并执行 "
+           "apt-get update，需要管理员授权。"),
+        &dialog);
+    hint->setWordWrap(true);
+    layout->addWidget(hint);
+
+    auto *table = new QTableWidget(0, 4, &dialog);
+    table->setHorizontalHeaderLabels({tr("镜像"), tr("元数据"), tr("包索引"), tr("延迟")});
+    table->setSelectionBehavior(QAbstractItemView::SelectRows);
+    table->setSelectionMode(QAbstractItemView::SingleSelection);
+    table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    table->verticalHeader()->setVisible(false);
+    table->horizontalHeader()->setStretchLastSection(true);
+    table->setMinimumHeight(160);
+    layout->addWidget(table, 1);
+
+    auto *status = new QLabel(tr("正在探测…"), &dialog);
+    status->setWordWrap(true);
+    layout->addWidget(status);
+
+    auto *buttonRow = new QHBoxLayout;
+    auto *probeButton = new QPushButton(tr("重新探测"), &dialog);
+    auto *switchButton = new QPushButton(tr("切换到此源"), &dialog);
+    auto *closeButton = new QPushButton(tr("关闭"), &dialog);
+    buttonRow->addWidget(probeButton);
+    buttonRow->addWidget(switchButton);
+    buttonRow->addStretch(1);
+    buttonRow->addWidget(closeButton);
+    layout->addLayout(buttonRow);
+
+    auto *probe = new MirrorProbe(&dialog);
+
+    const auto fillTable = [table](const QVector<MirrorProbeResult> &results) {
+        const QVector<mirrorlogic::MirrorInfo> mirrors = mirrorlogic::candidateMirrors();
+        table->setRowCount(mirrors.size());
+        for (int i = 0; i < mirrors.size(); ++i) {
+            const mirrorlogic::MirrorInfo &mirror = mirrors.at(i);
+            MirrorProbeResult result;
+            for (const MirrorProbeResult &candidate : results) {
+                if (candidate.id == mirror.id) {
+                    result = candidate;
+                    break;
+                }
+            }
+            const bool probed = result.latencyMs >= 0;
+            auto *nameItem = new QTableWidgetItem(mirror.label);
+            nameItem->setData(Qt::UserRole, mirror.baseUrl);
+            nameItem->setToolTip(mirror.baseUrl);
+            table->setItem(i, 0, nameItem);
+            table->setItem(i, 1, new QTableWidgetItem(
+                                      !probed ? tr("未探测")
+                                              : (result.metadataOk ? tr("可用") : tr("不可用"))));
+            table->setItem(i, 2, new QTableWidgetItem(
+                                      !probed ? tr("未探测")
+                                              : (result.packageIndexOk ? tr("可用")
+                                                                       : tr("不可用"))));
+            table->setItem(i, 3, new QTableWidgetItem(
+                                      probed ? tr("%1 ms").arg(result.latencyMs)
+                                             : QStringLiteral("—")));
+        }
+    };
+
+    connect(probe, &MirrorProbe::finished, &dialog,
+            [fillTable, status, probeButton](const QVector<MirrorProbeResult> &results) {
+        fillTable(results);
+        int usable = 0;
+        for (const MirrorProbeResult &result : results) {
+            if (result.metadataOk && result.packageIndexOk)
+                ++usable;
+        }
+        status->setText(tr("探测完成：%1/%2 个镜像元数据与包索引均可用。")
+                            .arg(usable)
+                            .arg(results.size()));
+        probeButton->setEnabled(true);
+    });
+
+    connect(probeButton, &QPushButton::clicked, &dialog, [probe, status, probeButton] {
+        status->setText(tr("正在探测…"));
+        probeButton->setEnabled(false);
+        probe->probe();
+        if (!probe->isRunning())
+            probeButton->setEnabled(true);
+    });
+
+    // 切换流程：pkexec 调 setup-helper，成功/取消/失败都在对话框关闭后提示，
+    // 不在对话框内部再开模态框，避免嵌套模态。
+    QProcess process;
+    process.setProcessChannelMode(QProcess::MergedChannels);
+    bool switchRequested = false;
+    int switchExit = -1;
+    QString switchBase;
+
+    connect(&process, &QProcess::finished, &dialog,
+            [&dialog, &switchRequested, &switchExit](int exitCode,
+                                                     QProcess::ExitStatus exitStatus) {
+        if (!switchRequested)
+            return;
+        switchExit = (exitStatus == QProcess::NormalExit) ? exitCode : -1;
+        dialog.accept();
+    });
+    connect(&process, &QProcess::errorOccurred, &dialog,
+            [&dialog, &switchRequested, &switchExit](QProcess::ProcessError error) {
+        if (!switchRequested || error != QProcess::FailedToStart)
+            return;
+        switchExit = 127;   // 与 HelperClient 约定一致：pkexec 未安装/未找到
+        dialog.accept();
+    });
+    connect(closeButton, &QPushButton::clicked, &dialog, &QDialog::reject);
+
+    connect(switchButton, &QPushButton::clicked, &dialog, [&] {
+        const int row = table->currentRow();
+        if (row < 0 || !table->item(row, 0)) {
+            status->setText(tr("请先选择一个镜像。"));
+            return;
+        }
+        const QString base = table->item(row, 0)->data(Qt::UserRole).toString();
+        if (!mirrorlogic::isAllowedMirrorBase(base)) {
+            status->setText(tr("镜像不在白名单内，已拒绝。"));
+            return;
+        }
+        switchRequested = true;
+        switchBase = base;
+        switchButton->setEnabled(false);
+        probeButton->setEnabled(false);
+        closeButton->setEnabled(false);
+        status->setText(tr("正在切换并执行 apt-get update（需要授权）…"));
+        const QString helperPath =
+            m_helper ? m_helper->helperPath() : HelperClient::defaultHelperPath();
+        const QStringList argv = HelperClient::buildPkexecArgv(
+            helperPath, QStringLiteral("set-apt-mirror"), {base});
+        process.start(argv.at(0), argv.mid(1));
+    });
+
+    fillTable({});
+    status->setText(tr("正在探测…"));
+    probeButton->setEnabled(false);
+    probe->probe();
+
+    dialog.exec();
+
+    if (!switchRequested)
+        return;
+
+    QString label = switchBase;
+    for (const mirrorlogic::MirrorInfo &mirror : mirrorlogic::candidateMirrors()) {
+        if (mirror.baseUrl == switchBase) {
+            label = mirror.label;
+            break;
+        }
+    }
+
+    if (switchExit == 0) {
+        QMessageBox::information(this, tr("镜像源"),
+                                 tr("已切换到 %1，软件包索引已更新。").arg(label));
+        refresh();
+    } else if (switchExit == 126 || switchExit == 127) {
+        QMessageBox::information(this, tr("镜像源"),
+                                 tr("操作已取消或未获得授权，未修改软件源。"));
+    } else {
+        const QString code = switchExit >= 0 ? QString::number(switchExit) : tr("异常");
+        QMessageBox::warning(
+            this, tr("镜像源"),
+            tr("切换镜像源失败（退出码 %1）。可改用其它镜像后重试。").arg(code));
+    }
 }
 
 void EnvManagerPage::showEvent(QShowEvent *event)

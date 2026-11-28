@@ -55,6 +55,21 @@ bool containsAny(const QString &text, const QStringList &keywords)
     return false;
 }
 
+// 只取 apt 的错误行（E: 前缀）。W: 告警/普通输出不代表事务失败：
+// 例如 "W: Not using locking for read only lock file /var/lib/dpkg/lock-frontend"
+// 会被旧的关键字 lock 误判成「系统忙」，掩盖真实的 404 缺包错误。
+QStringList aptErrorLines(const QString &detail)
+{
+    QStringList errors;
+    const QStringList lines = detail.split(QLatin1Char('\n'));
+    for (const QString &line : lines) {
+        const QString trimmed = line.trimmed();
+        if (trimmed.startsWith(QStringLiteral("E:")))
+            errors << trimmed;
+    }
+    return errors;
+}
+
 } // namespace
 
 class PackageKitService::Private
@@ -140,14 +155,30 @@ bool PackageKitService::isIndeterminate(int rawPercentage)
 bool PackageKitService::isBusyError(uint /*errorCode*/, const QString &detail)
 {
     // T-16：apt 锁占用 / PackageKit 忙 → 友好提示稍后重试，不抢锁不删锁。
-    // 以 detail 关键词判定，与错误码数值解耦（本机无错误枚举头文件，避免臆造数值）。
-    static const QStringList keywords{
-        QStringLiteral("locked"), QStringLiteral("lock"),
-        QStringLiteral("busy"), QStringLiteral("in progress"),
-        QStringLiteral("another transaction"), QStringLiteral("daemon busy"),
+    // 只看 apt 的 E: 错误行：W: 告警（如 "Not using locking for read only lock file"）
+    // 与包名（如 qemu-block-extra）都不是忙；没有 E: 行一律判为非忙，
+    // 避免把「仓库 404 缺包」误报成「系统正在安装更新」。
+    const QStringList errors = aptErrorLines(detail);
+    if (errors.isEmpty())
+        return false;
+
+    // 明确的忙碌短语白名单（大小写不敏感），不再用裸关键字 lock/busy。
+    static const QStringList phrases{
+        QStringLiteral("could not get lock"),
+        QStringLiteral("unable to acquire the dpkg frontend lock"),
+        QStringLiteral("dpkg frontend lock"),
+        QStringLiteral("is another process using it"),
         QStringLiteral("dpkg was interrupted"),
+        QStringLiteral("无法获得锁"),
+        QStringLiteral("dpkg 前端锁"),
+        QStringLiteral("transaction in progress"),
+        QStringLiteral("another transaction is in progress"),
     };
-    return containsAny(detail, keywords);
+    for (const QString &line : errors) {
+        if (containsAny(line, phrases))
+            return true;
+    }
+    return false;
 }
 
 bool PackageKitService::isAuthorizationDenied(const QString &detail)

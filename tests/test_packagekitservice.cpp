@@ -56,17 +56,41 @@ static void testSignalOwnership()
 
 static void testBusyError()
 {
-    check(PackageKitService::isBusyError(0, QStringLiteral("packagekit is locked by another process")), "busy by lock keyword");
-    check(PackageKitService::isBusyError(0, QStringLiteral("daemon busy")), "busy by daemon busy");
-    check(PackageKitService::isBusyError(0, QStringLiteral("dpkg was interrupted")), "busy by dpkg interrupted");
-    check(PackageKitService::isBusyError(0, QStringLiteral("another transaction in progress")), "busy by in progress");
+    // M1-⑭：只分析 apt 的 E: 错误行；W: 告警与包名中的 lock/block 不得误判为忙。
+    check(!PackageKitService::isBusyError(
+              0,
+              QStringLiteral(
+                  "W: Not using locking for read only lock file /var/lib/dpkg/lock-frontend\n"
+                  "E: Failed to fetch https://community-packages.deepin.com/beige/"
+                  "pool/main/q/qemu/qemu-block-extra_7.2_amd64.deb  404 Not Found")),
+          "E: 404 missing package not busy despite W: lock warning and qemu-block-extra");
+    check(PackageKitService::isBusyError(
+              0, QStringLiteral("E: Could not get lock /var/lib/dpkg/lock-frontend")),
+          "busy by E: could not get lock");
+    check(PackageKitService::isBusyError(
+              0, QStringLiteral("E: dpkg was interrupted, you must manually run "
+                                "'dpkg --configure -a' to correct the problem.")),
+          "busy by E: dpkg was interrupted");
+    check(PackageKitService::isBusyError(
+              0, QStringLiteral("E: Unable to acquire the dpkg frontend lock "
+                                "(/var/lib/dpkg/lock-frontend), is another process using it?")),
+          "busy by dpkg frontend lock phrase");
+    check(!PackageKitService::isBusyError(
+              0, QStringLiteral("W: Not using locking for read only lock file "
+                                "/var/lib/dpkg/lock-frontend")),
+          "warning-only detail not busy");
+    // 没有 E: 行的 detail（即使含 lock/busy 字面量）一律非忙。
+    check(!PackageKitService::isBusyError(0, QStringLiteral("packagekit is locked by another process")),
+          "non-E: locked detail not busy");
+    check(!PackageKitService::isBusyError(0, QStringLiteral("daemon busy")), "non-E: daemon busy not busy");
     check(!PackageKitService::isBusyError(0, QStringLiteral("no network")), "no-network not busy");
     check(!PackageKitService::isBusyError(0, QString()), "empty detail not busy");
 }
 
 static void testErrorMapping()
 {
-    const QString busy = PackageKitService::errorMessage(0, QStringLiteral("system locked"));
+    const QString busy = PackageKitService::errorMessage(
+        0, QStringLiteral("E: Could not get lock /var/lib/dpkg/lock-frontend"));
     check(busy == QStringLiteral("系统正在安装更新，稍后重试"), "busy mapped to retry hint (T-16)");
     const QString plain = PackageKitService::errorMessage(7, QStringLiteral("failed to connect to mirror"));
     check(plain == QStringLiteral("failed to connect to mirror"), "unmapped error kept as detail (B13)");

@@ -84,6 +84,8 @@ private:
     // M1-⑬：授权取消/拒绝不是失败，走中性「已取消」收尾（不弹错误框）。
     void finishUpgradeCancelled();
     void resetUpgradeUi();
+    // M1-⑭：镜像源探测/切换对话框。
+    void showMirrorDialog();
 
     QVector<CardUi> m_cards;
     QFrame *m_banner = nullptr;
@@ -104,6 +106,7 @@ private:
     QPushButton *m_repairPackages = nullptr;
     QPushButton *m_uninstall = nullptr;
     QPushButton *m_upgradeCheck = nullptr;
+    QPushButton *m_mirror = nullptr;
     QPushButton *m_cancel = nullptr;
     SetupOrchestrator *m_orchestrator = nullptr;
     LibvirtService *m_libvirt = nullptr;
