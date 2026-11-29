@@ -1,0 +1,204 @@
+# KVM助手 项目进度与交接说明
+
+- 生成日期：2026-11-29
+- 代码基线：`master` @ `1ce4cf4`（fix(v3)：创建进度崩溃与列表空态刷新）
+- 应用版本：`0.5.0-29`（`debian/changelog`）
+- 验收矩阵：`KVM助手-验收追溯矩阵.md` v1.49
+- 回归现状：`ctest` 44/44 通过，断言 1436
+- 用途：新建会话时直接交接，不必重新盘点环境
+
+---
+
+## 0. 一句话现状
+
+**M1（环境管家）阶段按用户判定已收口；M2（虚拟机基础）正在做端到端验收收口（G3），E1/T-06 已完成。** 一期 39 条验收项中，当前 **10 条端到端通过**：M1 8 条（T-01~T-05、T-16、T-33、T-35）、M2 1 条（T-06）、M4 1 条（T-20）。其余 29 条只有单元/集成/构建级或包级子项证据，**不得记为通过**。
+
+> E1 结论：真实 deepin 25.3 ISO 在 V1 内经 Linux 模板创建 BIOS+virtio 域，ISO 导入 default 池，自动开机与 virt-viewer 自动打开进入安装器，运行态双击可重新打开显示；中文/空格 ISO 路径补充复验通过。证据见 `evidence/M2/E1_T-06_V1验证记录.md`。
+
+---
+
+## 1. 已经完成的（按阶段）
+
+| 阶段 | 状态 | 主要内容 |
+|---|---|---|
+| P0 前置门（G0） | 通过 | 7 项前置闭环；桥接灰置（一期只做 NAT）；GPL-3.0-or-later；pkexec + D-Bus 双路线 |
+| M0 骨架（G1） | 通过（待签字） | CMake/Qt6/DTK6、三页壳、DConfig、翻译、debian、单实例、亮暗截图、lintian 0E/0I |
+| M1 环境管家（G2） | 用户判定已完成 | 九卡检测、PackageKit 封装、setup-helper/polkit、S0~S6 状态机、一键安装/续装/修复/卸载、版本检测与受控升级、镜像探测换源、ISO URL 下载、aria2 预取 |
+| M2 虚拟机基础 | 实现完成，端到端进行中（T-06 已通过） | XmlBuilder、能力表、ViewerLauncher、LibvirtService 线程/事件/重连、生命周期写操作、创建向导 4 步、静默导入、U1 容量式建盘、打开显示；E1 已验证 BIOS+virtio 创建、自动/手动打开显示 |
+| M3a 配置中心 | 实现完成，端到端未做 | 六标签详情、扩容门控、快照、迁移、克隆/链接克隆、备份导出/导入恢复、ISO 库、错误本地化 |
+| M3b 网络 | 实现完成，端到端未做 | NAT 一键接入 + IP 直显；桥接入口灰置并说明（二期） |
+| M4 上架打磨 | 部分完成 | deb 打包与 V1 内干净安装/卸载已过（T-20）；i18n 全量、DCI 图标、商店材料、Wayland 矩阵待做 |
+
+### 1.1 M1 收口明细（G2）
+
+- 端到端通过：T-01（V1 内一键安装九卡全绿）、T-02（重启后断点续装幂等）、T-03（停服务/停网络/删组后一键修复）、T-04（卸载保留磁盘）、T-05（彻底删除 + 清配置）、T-16（apt 忙友好提示不抢锁）、T-33（应用内修复 dpkg 半配置）、T-35（有 virt-manager 消费者时保留服务与组）。
+- 仅子项证据：T-32a（与 virt-manager 真实共存）、T-34（`/dev/kvm` 缺失的 UI 引导）。
+- 方案功能批次 M1-⑧~⑯ 全部落地，其中 M1-⑭⑮⑯（换源、ISO URL 下载、aria2 预取）在 V1 端到端通过。
+- 已知遗留体验问题：修复成功提示仍附带「另有需手动处理的项」；修复后卡片需手动「重新检测」才转绿；预取只显示状态文字、无百分比。
+- E1 异常：文件选择器直接粘贴含空格路径会截断（路径补全可正常选择）；应用日志出现非致命「无法写入数据：断开的管道」，创建/导入/开机/显示均未受影响，根因待查。
+
+### 1.2 最近两个批次
+
+1. **E1 / T-06 创建链路**：在 V1 内用真实 deepin 25.3 ISO 走 Linux 模板完成 BIOS+virtio 创建，ISO 导入 default 池、自动开机、virt-viewer 自动打开进入安装器，运行态双击重新打开显示；中文/空格路径补充复验通过，测试资产已清理。
+2. **V3 创建链路**：在 V1 内用 Windows 10 + UEFI + 占位可引导 ISO 走通「ISO 导入 → define → 自动开机 → 列表运行中」，修复两处真实缺陷（ISO 导入 100% 时 `domainCreated` 重入导致进度框空指针崩溃；列表空态不随模型刷新）。
+3. **aria2 加速扩展**：M1-⑯ 让安装/升级前经 `apt-prefetch` 预取 .deb（默认关闭，第 7 个 DConfig 键 `downloadAccelerate`）；同时修复 aria2 1.37 的 `addUri` 参数形态缺陷（`uris` 必须为字符串数组）。
+
+---
+
+## 2. 当前正在做的
+
+**M2 端到端验收收口（G3）**。代码侧 13 条验收项均已具备子项证据，缺的是真实 guest/系统层证据：
+
+| 待闭环 | 说明 | 前置 |
+|---|---|---|
+| T-07 | Win11 UEFI+TPM+SATA/e1000e 创建，B17 显卡型号定稿 | **缺合法 Win11 ISO** |
+| T-08 | 自定义存储位置；home 因 `0750` 被拒，需改用 `/media/Another/Date` 下目录或做决策 | 目录写权限 |
+| T-22/23/24/25/27 | 换盘 guest 识别、按键送达、UEFI 保存状态、双域批量、vdagent 声音/剪贴板/绝对指针 | 已装 guest 的测试域 |
+| T-26 | IP 列真实 DHCP 租约 + guest agent 增强 | 运行中域 |
+| T-36 | 一键加盘 UI 全流程（只填容量→建卷挂载→空间不足拦截） | 运行/关机测试域 |
+| T-37 | 拖拽 ISO 真实手势 + 静默导入 + 清理入口 | 图形会话 + 测试池 |
+| T-12/T-21 | 能力层已实测通过（UEFI 关机态快照 OK、运行态拒绝；UEFI 重命名 nvram 不同步→产品已禁） | 无需再跑，补 UI 预先置灰即可 |
+
+---
+
+## 3. 即将要做的（建议顺序）
+
+1. **E2 生命周期 guest 级**：T-22/T-23/T-24/T-25/T-27；UEFI 保存状态单独取证。
+2. **E3 列表与磁盘**：T-26 IP 直显、T-36 一键加盘、T-37 拖拽 ISO、T-08 自定义目录。
+3. **E4 剩余 M1 尾巴**：T-32a（装 virt-manager 真实共存）、T-34（故障注入 `/dev/kvm` 缺失分支 + UI 引导）。
+4. **收口动作**：每个批次结束跑全量 `ctest`，补 `evidence/M2/*` 与 UI 截图，更新矩阵（把 §0 统计与行内状态对齐），单独 commit。
+5. **T-07 单列**：取得 Win11 ISO 后再排，不阻塞其他项。
+
+---
+
+## 4. 后续阶段计划
+
+### N2：M3a 端到端（G4a 正式评审）
+
+T-09 guest 内分区/文件系统扩展；T-10 运行中迁移；T-11 快照 GUI 视觉；T-13 UEFI nvram 克隆；T-14 guest 重启后资源可见；T-15 guest 识别与引导；T-28 fstrim 后宿主占用下降；T-29 导入 ISO 可启动；T-30 真实 pkexec 日志读取；T-31 真实错误中文映射与翻译视觉。
+
+### N3：M3b 端到端（G4）
+
+T-38 guest 实际上网 + DHCP 租约；桥接入口灰置文案与原因复核；确认 polkit 触点保持 2 个。
+
+### N4：M4 上架打磨（G5 → v1.0.0）
+
+- 视觉：T-17 亮/暗 × X11/Wayland 四组合（**当前只有 X11，需 Wayland 会话**）；T-18 真实 1.75 DPR 人眼验收。
+- 故障：T-19 真实 libvirtd 断线重连注入（宿主禁止重启服务，需隔离环境）；T-32b 跨版本升级安装路径。
+- 发布：i18n 全量、DCI 亮暗图标、错误/空态补全、lintian 清洁 + man page、**appId 由占位 `io.github.kvmassistant` 替换**、商店材料与隐私声明、helper/polkit 预审材料。
+- 版本 bump 到 v0.3.0（G3）→ v0.4.0（G4）→ v1.0.0（G5），并做门评审签字。
+
+---
+
+## 5. 环境情况（已实测）
+
+### 5.1 宿主
+
+| 项 | 值 |
+|---|---|
+| 系统 | deepin 25（amd64），内核加载 `kvm_intel`，`nested=Y` |
+| CPU/内存 | 8 vCPU / 15 GiB（可用约 9 GiB） |
+| 磁盘 | `/media/Another/Date` 317G，剩余 55G |
+| 会话 | X11，`DISPLAY=:0`，无 Wayland |
+| 权限 | 当前用户 `Another` 已在 `libvirt`、`kvm` 组；`libvirtd` active |
+| `/dev/kvm` | 存在，`crw-rw----+ root kvm` |
+| 连接 URI | 固定 `qemu:///system` |
+
+### 5.2 虚拟机
+
+| 名称 | 状态 | 用途 | 说明 |
+|---|---|---|---|
+| `m4-test-v1`（简称 V1） | 关闭 | **唯一测试 VM**，M1/M2 端到端验证载体 | deepin 25.3；BIOS（`pc-q35-8.2`，非 UEFI）；2 vCPU；6 GiB；磁盘 64 GiB（已分配约 22.7 GiB）；光驱 `m1-deb10.iso`；virtio 网卡接 `default`；VNC 仅监听 `127.0.0.1` |
+| `linux2022` | 关闭 | **用户生产机，禁止启动/修改/删除** | 任何测试不得触碰 |
+
+V1 磁盘与池：
+
+- 域磁盘：`/media/Another/Date/m4-test-v1/m4-test-v1.qcow2`
+- 存储池 `m4-test-v1-pool` → `/media/Another/Date/m4-test-v1`（活动，不自动启动；目录属 qemu，宿主普通用户无读权限，属正常）
+
+### 5.3 V1 登录信息
+
+| 项 | 值 |
+|---|---|
+| 用户名 | `m4tes` |
+| 密码 | `123456` |
+| sudo | 同密码 `123456`（如 V1 内未改） |
+| 图形 | LightDM 登录界面 |
+| 网络 | NAT（`default` 网络，`virbr0`） |
+
+> 该密码是此前按要求重置后的结果，T-02 重启验证即用 `m4tes/123456` 登录，已确认可用。E1 为远程取证再次安装了 `openssh-server`；临时公钥已清理，但卸载该包的命令被安全策略拦截，当前 V1 仍保留 `openssh-server`。下次具备交互授权时再卸载并清理。
+
+### 5.4 存储池 / 网络
+
+| 类型 | 名称 | 状态 | 路径/说明 |
+|---|---|---|---|
+| 池 | `default` | 活动 + 自启 | 目前为空，测试创建默认落这里 |
+| 池 | `pool` | 活动 + 自启 | `new.qcow2` → `/media/Another/Date/软件/系统镜像/虚拟机/new.qcow2`，**只读引用** |
+| 池 | `系统镜像` | 活动 + 自启 | 用户 ISO 库：deepin 25.3、openEuler 24.03、ubuntu 26.04、UOS 20、Win7、XP 等，**只读引用，导入须复制到测试池** |
+| 池 | `m4-test-v1-pool` | 活动，不自启 | 测试专用 |
+| 网络 | `default` | 活动 + 自启 | NAT，`192.168.122.0/24` |
+
+### 5.5 怎么用
+
+```bash
+# 启动 V1
+virsh -c qemu:///system start m4-test-v1
+
+# 取 IP（开机后等 20~60s；lease 查不到时用 agent）
+virsh -c qemu:///system domifaddr m4-test-v1 --source lease
+virsh -c qemu:///system domifaddr m4-test-v1 --source agent
+
+# 打开图形界面（宿主已装 virt-viewer）
+virt-viewer -c qemu:///system m4-test-v1 &
+
+# 或走 VNC（仅本机）
+virsh -c qemu:///system vncdisplay m4-test-v1
+
+# 关机
+virsh -c qemu:///system shutdown m4-test-v1
+```
+
+应用与测试：
+
+```bash
+# 编译（增量）
+cmake --build build -j8
+
+# 全量测试
+ctest --test-dir build --output-on-failure
+
+# 运行应用（宿主，X11 会话下）
+./build/src/kvm-assistant
+
+# 打 deb（建议在干净副本目录，避免污染仓库）
+dpkg-buildpackage -b -us -uc -d
+```
+
+当前 `build/src/kvm-assistant` 为 2026-11-28 13:57 产物；宿主**未安装** kvm-assistant deb（`dpkg -l` 无记录），V1 内曾装过多版用于验证。
+
+---
+
+## 6. 硬约束（务必遵守）
+
+1. 测试资产统一用 `m2-test-` / `m3-test-` / `m4-test-` 前缀，结束后清理域、池、卷。
+2. 禁止对 `linux2022`、`pool`、`系统镜像` 做任何写操作；ISO 只读引用。
+3. 不在宿主安装/卸载 KVM 组件，所有安装/卸载类验证只在 V1 内做。
+4. 宿主 `/home/Another` 权限 `0750`，qemu 无法穿越，自定义存储位置不要用该路径下目录。
+5. 本机 libvirt 9.10 已知缺陷：UEFI 域重命名时 nvram 路径不同步（产品已禁 UEFI 重命名）；不支持带 pflash 固件的运行态内部快照。
+6. 子项证据不得冒充端到端通过；失败必须有断言/截图/日志。
+7. libvirt 写操作走「专属工作线程 + 主线程门面」，事件循环自实现 poll/timer。
+
+---
+
+## 7. 待处理杂项
+
+1. **未提交内容**：3 个证据截图被修改（`evidence/M1/ui/M1_env_scale1.png`、`M1_env_scale1.75.png`、`evidence/M4/ui/M4_main_scale1.75.png`）；未跟踪 `rayburst-main/` 与 `分析项目并继续_2026-11-22_13-08.md`（817 KB）。建议：截图确认后提交；`rayburst-main/` 若非交付物则加 `.gitignore` 或移出仓库。
+2. **后台打包任务失败**：一次 `dpkg-buildpackage -b -us -uc -d` 以 exit 2 结束，且 `/tmp/build29.log` 已不存在，无法定位原因；需要时重跑并在仓库外目录取证。
+3. **矩阵统计偏差**：§0 与 §2 的 M1 端到端计数不一致（T-16），下次更新一并修正。
+4. **一期缺口收尾计划**未登记 V3 批次（矩阵 v1.48 已记录），可补一行保持两文档一致。
+
+---
+
+## 8. 新会话开场提示（可直接粘贴）
+
+> 项目在 `/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手`，先读 `KVM助手-项目进度与交接说明.md`、`KVM助手-验收追溯矩阵.md`（v1.48）、`KVM助手-一期缺口收尾计划.md`。当前 M1 已收口，正在做 M2 端到端验收（G3），测试虚拟机是 `m4-test-v1`（BIOS，2C/6G，登录 `m4tes/123456`，启动用 `virsh -c qemu:///system start m4-test-v1`）。请从「即将要做」的 E1 开始：V1 内用 deepin 25.3 ISO 走 BIOS+virtio 模板完成 T-06，并验证打开显示/自动打开。遵守：不碰 `linux2022` 与 `pool`/`系统镜像`，测试资产用 `m*-test-` 前缀并清理，子项证据不得记为端到端通过，每批结束跑全量 ctest 并更新矩阵后单独提交。
