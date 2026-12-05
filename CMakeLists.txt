@@ -15,8 +15,9 @@ set(CMAKE_AUTOMOC ON)
 include(GNUInstallDirs)
 include(CTest)
 
-# appId 单一来源：desktop basename / DConfig meta 目录 / configId / 单实例 key 全部由此派生。
-# 占位值，M4 上架前替换为真实域名（同时须重命名 resources/desktop 下的 .desktop 文件）。
+# appId 单一来源（2026-12-06 已定稿）：desktop basename / 应用图标 / DConfig meta 目录 /
+# configId / 单实例 key 全部由此派生。polkit action 属 helper 安全域，独立使用
+# org.kvmassistant.*，不与 appId 混用。
 set(KVM_ASSISTANT_APP_ID "io.github.kvmassistant")
 
 add_compile_definitions(

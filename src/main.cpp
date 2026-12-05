@@ -69,7 +69,10 @@ int main(int argc, char *argv[])
     loadTranslations(app);
 
     app.setProductName(QObject::tr("KVM Assistant"));
-    app.setProductIcon(QIcon::fromTheme(QStringLiteral("computer")));
+    QIcon productIcon = QIcon::fromTheme(QStringLiteral(APP_ID));
+    if (productIcon.isNull())
+        productIcon = QIcon::fromTheme(QStringLiteral("computer"));
+    app.setProductIcon(productIcon);
     app.setApplicationLicense(QStringLiteral("GPL-3.0-or-later"));
     app.setLicensePath(QStringLiteral("/usr/share/common-licenses/GPL-3"));
     app.setApplicationDescription(QObject::tr(

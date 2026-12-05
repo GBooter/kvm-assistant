@@ -9,7 +9,9 @@
 
 #include <QAction>
 #include <QDesktopServices>
+#include <QHBoxLayout>
 #include <QIcon>
+#include <QLabel>
 #include <QMenu>
 #include <QShortcut>
 #include <QStackedWidget>
@@ -38,11 +40,22 @@ MainWindow::MainWindow(QWidget *envPage, QWidget *vmPage, QWidget *storagePage,
     // 初始尺寸由 DMainWindow 按屏幕给出（show 前的 resize 会被覆盖），这里只约束下限。
     setMinimumSize(960, 640);
 
-    // M0 用主题图标占位，M4 换 DCI 亮暗双态应用图标。
-    titlebar()->setIcon(QIcon::fromTheme(QStringLiteral("computer")));
+    // 应用图标取 hicolor/DCI 同名图标（亮暗双态），缺失时回退主题 computer。
+    QIcon appIcon = QIcon::fromTheme(QStringLiteral(APP_ID));
+    if (appIcon.isNull())
+        appIcon = QIcon::fromTheme(QStringLiteral("computer"));
+    titlebar()->setIcon(appIcon);
     // 居中的 DTabBar 会与标题栏默认居中标题重叠，故名称改放左侧、清空居中标题。
     titlebar()->setTitle(QString());
-    titlebar()->addWidget(new DLabel(tr("KVM Assistant"), this), Qt::AlignLeft);
+    auto *titleRow = new QWidget(this);
+    auto *titleLayout = new QHBoxLayout(titleRow);
+    titleLayout->setContentsMargins(0, 0, 0, 0);
+    titleLayout->setSpacing(6);
+    auto *titleIcon = new QLabel(titleRow);
+    titleIcon->setPixmap(appIcon.pixmap(18, 18));
+    titleLayout->addWidget(titleIcon);
+    titleLayout->addWidget(new DLabel(tr("KVM Assistant"), titleRow));
+    titlebar()->addWidget(titleRow, Qt::AlignLeft);
 
     auto *tabs = new DTabBar(this);
     tabs->setVisibleAddButton(false);

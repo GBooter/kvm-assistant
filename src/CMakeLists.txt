@@ -126,6 +126,17 @@ install(FILES ${CMAKE_SOURCE_DIR}/resources/desktop/${KVM_ASSISTANT_APP_ID}.desk
         DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES ${CMAKE_SOURCE_DIR}/resources/config/${KVM_ASSISTANT_APP_ID}.settings.json
         DESTINATION ${CMAKE_INSTALL_DATADIR}/dsg/configs/${KVM_ASSISTANT_APP_ID})
+# 应用图标：hicolor 供 desktop/启动器，DCI 亮暗双态供 DTK（/usr/share/dsg/icons）。
+install(FILES ${CMAKE_SOURCE_DIR}/resources/icons/${KVM_ASSISTANT_APP_ID}.svg
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+install(FILES ${CMAKE_SOURCE_DIR}/resources/icons/hicolor/48x48/apps/${KVM_ASSISTANT_APP_ID}.png
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/48x48/apps)
+install(FILES ${CMAKE_SOURCE_DIR}/resources/icons/hicolor/64x64/apps/${KVM_ASSISTANT_APP_ID}.png
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/64x64/apps)
+install(FILES ${CMAKE_SOURCE_DIR}/resources/icons/hicolor/128x128/apps/${KVM_ASSISTANT_APP_ID}.png
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/128x128/apps)
+install(FILES ${CMAKE_SOURCE_DIR}/resources/icons/${KVM_ASSISTANT_APP_ID}.dci
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/dsg/icons)
 
 # M1-③ 特权助手：安全判定层为静态库，helper 进程与单测共用，避免判定逻辑两份漂移。
 add_library(kvm-assistant-helperguard STATIC

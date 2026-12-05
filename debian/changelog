@@ -1,3 +1,11 @@
+kvm-assistant (0.5.0-38) unstable; urgency=medium
+
+  * appId 定稿为 io.github.kvmassistant：desktop 图标名、单实例与 DConfig 同源。
+  * 新增品牌色应用图标：hicolor SVG/48/64/128 PNG 与 DCI 亮/暗双态
+    （/usr/share/dsg/icons），标题栏与产品图标改用应用图标。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Sun, 06 Dec 2026 00:30:00 +0800
+
 kvm-assistant (0.5.0-37) unstable; urgency=medium
 
   * 新增仅主机网络 hostonly0（forward mode='none'，等价 VMware VMnet1）：
