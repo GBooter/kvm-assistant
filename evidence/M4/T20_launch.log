@@ -1,0 +1,29 @@
++ export DISPLAY=:0
++ DISPLAY=:0
++ export XAUTHORITY=/home/m4tes/.Xauthority
++ XAUTHORITY=/home/m4tes/.Xauthority
+++ pgrep -u m4tes -f dde-session
+++ head -1
++ PID=1554
+++ tr '\0' '\n'
+++ sed -n 's/^DBUS_SESSION_BUS_ADDRESS=//p'
++ export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus
++ DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus
++ export XDG_RUNTIME_DIR=/run/user/1000
++ XDG_RUNTIME_DIR=/run/user/1000
++ echo DBUS=unix:path=/run/user/1000/bus
+DBUS=unix:path=/run/user/1000/bus
++ xdotool getdisplaygeometry
+1280 800
++ sleep 8
++ nohup /usr/bin/kvm-assistant
++ pgrep -a kvm-assistant
+3504 /usr/bin/kvm-assistant
++ xdotool search --name KVM getwindowname %@
+Qt Selection Owner for kvm-assistant
+kvm-assistant
++ ffmpeg -loglevel error -y -f x11grab -video_size 1280x800 -i :0 -frames:v 1 /tmp/T20_installed.png
++ ls -l /tmp/T20_installed.png
+-rw-rw-r-- 1 m4tes m4tes 519882 12月 5日 23:20 /tmp/T20_installed.png
++ ail -20 /tmp/kvm-assistant-run.log
+bash: 行 14: ail: 未找到命令

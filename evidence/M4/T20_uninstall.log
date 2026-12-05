@@ -1,0 +1,27 @@
++ pkill -f /usr/bin/kvm-assistant
++ sleep 2
++ pgrep -a kvm-assistant
+NO_PROCESS
++ echo NO_PROCESS
++ echo 123456
++ sudo -S -p '' dpkg -P kvm-assistant
+(正在读取数据库 ... 系统当前共安装有 181113 个文件和目录。)
+正在卸载 kvm-assistant (0.5.0-37) ...
+正在处理用于 dde-dconfig-daemon (1.0.47) 的触发器 ...
+Configuration trigger detected, reload completed successfully
+正在处理用于 deepin-home-appstore-daemon (9.1.9) 的触发器 ...
+正在处理用于 desktop-file-utils (0.28-1) 的触发器 ...
+验证成功
++ dpkg -l kvm-assistant
++ tail -1
+dpkg-query: 没有找到与 kvm-assistant 相匹配的软件包
++ ls -l /usr/bin/kvm-assistant /usr/lib/kvm-assistant/setup-helper /usr/share/applications/io.github.kvmassistant.desktop /usr/share/dsg/configs/io.github.kvmassistant /usr/share/kvm-assistant
+ls: 无法访问 '/usr/bin/kvm-assistant': 没有那个文件或目录
+ls: 无法访问 '/usr/lib/kvm-assistant/setup-helper': 没有那个文件或目录
+ls: 无法访问 '/usr/share/applications/io.github.kvmassistant.desktop': 没有那个文件或目录
+ls: 无法访问 '/usr/share/dsg/configs/io.github.kvmassistant': 没有那个文件或目录
+ls: 无法访问 '/usr/share/kvm-assistant': 没有那个文件或目录
++ ls /usr/share/polkit-1/actions/
++ grep -i kvm
+NO_POLICY
++ echo NO_POLICY

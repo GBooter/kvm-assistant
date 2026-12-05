@@ -1,0 +1,42 @@
++ tail -1
++ dpkg -l kvm-assistant
+ii  kvm-assistant  0.5.0-33     amd64        KVM virtual machine assistant for deepin
++ dpkg -L kvm-assistant
++ head -20
+/.
+/usr
+/usr/bin
+/usr/bin/kvm-assistant
+/usr/lib
+/usr/lib/kvm-assistant
+/usr/lib/kvm-assistant/setup-helper
+/usr/share
+/usr/share/applications
+/usr/share/applications/io.github.kvmassistant.desktop
+/usr/share/doc
+/usr/share/doc/kvm-assistant
+/usr/share/doc/kvm-assistant/changelog.Debian.gz
+/usr/share/doc/kvm-assistant/copyright
+/usr/share/dsg
+/usr/share/dsg/configs
+/usr/share/dsg/configs/io.github.kvmassistant
+/usr/share/dsg/configs/io.github.kvmassistant/io.github.kvmassistant.settings.json
+/usr/share/kvm-assistant
+/usr/share/kvm-assistant/translations
++ echo 123456
++ sudo -S -p '' dpkg -P kvm-assistant
+(正在读取数据库 ... 系统当前共安装有 181113 个文件和目录。)
+正在卸载 kvm-assistant (0.5.0-33) ...
+正在处理用于 dde-dconfig-daemon (1.0.47) 的触发器 ...
+Configuration trigger detected, reload completed successfully
+正在处理用于 deepin-home-appstore-daemon (9.1.9) 的触发器 ...
+正在处理用于 desktop-file-utils (0.28-1) 的触发器 ...
+验证成功
++ dpkg -l kvm-assistant
++ tail -2
+dpkg-query: 没有找到与 kvm-assistant 相匹配的软件包
++ ls -l /usr/bin/kvm-assistant /usr/lib/kvm-assistant/setup-helper /usr/share/applications/io.github.kvmassistant.desktop /usr/share/polkit-1/actions/io.github.kvmassistant.policy
+ls: 无法访问 '/usr/bin/kvm-assistant': 没有那个文件或目录
+ls: 无法访问 '/usr/lib/kvm-assistant/setup-helper': 没有那个文件或目录
+ls: 无法访问 '/usr/share/applications/io.github.kvmassistant.desktop': 没有那个文件或目录
+ls: 无法访问 '/usr/share/polkit-1/actions/io.github.kvmassistant.policy': 没有那个文件或目录

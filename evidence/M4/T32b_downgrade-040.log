@@ -1,0 +1,30 @@
+dpkg: 警告: 即将把 kvm-assistant 从 0.5.0-37 降级到 0.4.0-1
+正在处理用于 desktop-file-utils (0.28-1) 的触发器 ...
+正在处理用于 dde-dconfig-daemon (1.0.47) 的触发器 ...
+Configuration trigger detected, reload completed successfully
+验证成功
+Version: 0.4.0-1
+== state dir ==
+总计 12
+drwxrwxr-x 2 m4tes m4tes 4096 11月28日 12:56 .
+drwxrwxr-x 3 m4tes m4tes 4096 11月24日 23:45 ..
+-rw-rw-r-- 1 m4tes m4tes  292 11月28日 12:56 setup-state.json
+{
+    "appVersion": "0.5.0",
+    "groupsAdded": true,
+    "lastError": "",
+    "networkReady": true,
+    "packagesDone": true,
+    "pendingReboot": false,
+    "pendingRelogin": false,
+    "poolReady": true,
+    "schemaVersion": 1,
+    "stage": "S6",
+    "updatedAt": "2026-11-28T04:56:05Z"
+}
+
+== config dir ==
+总计 12
+drwxrwxr-x  2 m4tes m4tes 4096 12月 5日 19:15 .
+drwxr-xr-x 22 m4tes m4tes 4096 12月 5日 15:19 ..
+-rw-rw-r--  1 m4tes m4tes  382 12月 5日 19:15 kvm-assistant.conf

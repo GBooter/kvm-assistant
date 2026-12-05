@@ -1,0 +1,9 @@
+验证成功
+active
+ Id   名称   状态
+-------------------
+
+-rw-rw-r-- 1 m4tes m4tes 487268 12月 5日 23:23 /tmp/T19_reconnected.png
+== app log ==
+dtk.core.dsg: Identify from AM failed: can't find application:session-15
+3705 /usr/bin/kvm-assistant

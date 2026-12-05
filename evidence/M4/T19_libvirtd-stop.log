@@ -1,0 +1,8 @@
+== stop sockets + libvirtd ==
+验证成功
+inactive
+错误： 无法连接到 hypervisor
+错误： 将插槽连接到 '/var/run/libvirt/libvirt-sock' 失败: 没有那个文件或目录
+== app log during disconnect ==
+dtk.core.dsg: Identify from AM failed: can't find application:session-15
+3705 /usr/bin/kvm-assistant

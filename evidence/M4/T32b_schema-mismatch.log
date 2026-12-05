@@ -1,0 +1,31 @@
+{
+    "appVersion": "0.5.0",
+    "groupsAdded": true,
+    "lastError": "",
+    "networkReady": true,
+    "packagesDone": true,
+    "pendingReboot": false,
+    "pendingRelogin": false,
+    "poolReady": true,
+    "schemaVersion": 999,
+    "stage": "S6",
+    "updatedAt": "2026-11-28T04:56:05Z"
+}
+4639 /usr/bin/kvm-assistant
+-rw-rw-r-- 1 m4tes m4tes 518553 12月 5日 23:24 /tmp/T32b_schema_mismatch.png
+== state after mismatch launch ==
+{
+    "appVersion": "0.5.0",
+    "groupsAdded": true,
+    "lastError": "",
+    "networkReady": true,
+    "packagesDone": true,
+    "pendingReboot": false,
+    "pendingRelogin": false,
+    "poolReady": true,
+    "schemaVersion": 999,
+    "stage": "S6",
+    "updatedAt": "2026-11-28T04:56:05Z"
+}
+== app log ==
+dtk.core.dsg: Identify from AM failed: can't find application:session-38

@@ -1,0 +1,51 @@
++ echo 123456
++ sudo -S -p '' dpkg -i /tmp/kvm-assistant_0.5.0-37_amd64.deb
+正在选中未选择的软件包 kvm-assistant。
+(正在读取数据库 ... 系统当前共安装有 181100 个文件和目录。)
+准备解压 .../kvm-assistant_0.5.0-37_amd64.deb  ...
+正在解压 kvm-assistant (0.5.0-37) ...
+正在设置 kvm-assistant (0.5.0-37) ...
+正在处理用于 deepin-home-appstore-daemon (9.1.9) 的触发器 ...
+正在处理用于 desktop-file-utils (0.28-1) 的触发器 ...
+正在处理用于 dde-dconfig-daemon (1.0.47) 的触发器 ...
+Configuration trigger detected, reload completed successfully
+验证成功
++ dpkg -s kvm-assistant
++ grep -E '^(Package|Version|Status|Depends):'
+Package: kvm-assistant
+Status: install ok installed
+Version: 0.5.0-37
+Depends: libc6 (>= 2.38), libdtk6core (>= 6.7.52), libdtk6widget (>= 6.7.52), libgcc-s1 (>= 3.0), libglib2.0-0 (>= 2.12.0), libosinfo-1.0-0 (>= 0.2.6), libqt6core6 (>= 6.8.0), libqt6dbus6 (>= 6.8.0), libqt6gui6 (>= 6.8), libqt6network6 (>= 6.8.0), libqt6widgets6 (>= 6.8), libqt6xml6 (>= 6.8), libstdc++6 (>= 11), libvirt0 (>= 1.2.19~rc1), polkitd, pkexec, aria2
++ dpkg -L kvm-assistant
+/.
+/usr
+/usr/bin
+/usr/bin/kvm-assistant
+/usr/lib
+/usr/lib/kvm-assistant
+/usr/lib/kvm-assistant/setup-helper
+/usr/share
+/usr/share/applications
+/usr/share/applications/io.github.kvmassistant.desktop
+/usr/share/doc
+/usr/share/doc/kvm-assistant
+/usr/share/doc/kvm-assistant/changelog.Debian.gz
+/usr/share/doc/kvm-assistant/copyright
+/usr/share/dsg
+/usr/share/dsg/configs
+/usr/share/dsg/configs/io.github.kvmassistant
+/usr/share/dsg/configs/io.github.kvmassistant/io.github.kvmassistant.settings.json
+/usr/share/kvm-assistant
+/usr/share/kvm-assistant/translations
+/usr/share/kvm-assistant/translations/kvm-assistant_zh_CN.qm
+/usr/share/polkit-1
+/usr/share/polkit-1/actions
+/usr/share/polkit-1/actions/org.kvmassistant.setup-helper.policy
++ ls -l /usr/bin/kvm-assistant /usr/lib/kvm-assistant/setup-helper /usr/share/applications/io.github.kvmassistant.desktop /usr/share/polkit-1/actions/io.github.kvmassistant.policy /usr/share/dsg/configs/io.github.kvmassistant/io.github.kvmassistant.settings.json
+-rwxr-xr-x 1 root root 1539352 12月 5日 23:17 /usr/bin/kvm-assistant
+-rwxr-xr-x 1 root root   80304 12月 5日 23:17 /usr/lib/kvm-assistant/setup-helper
+-rw-r--r-- 1 root root     438 12月 5日 23:15 /usr/share/applications/io.github.kvmassistant.desktop
+-rw-r--r-- 1 root root    3088 12月 5日 23:15 /usr/share/dsg/configs/io.github.kvmassistant/io.github.kvmassistant.settings.json
+ls: 无法访问 '/usr/share/polkit-1/actions/io.github.kvmassistant.policy': 没有那个文件或目录
++ ls /usr/share/kvm-assistant/translations/
+kvm-assistant_zh_CN.qm

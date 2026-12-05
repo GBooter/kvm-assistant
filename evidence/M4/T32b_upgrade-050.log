@@ -1,0 +1,23 @@
+正在处理用于 dde-dconfig-daemon (1.0.47) 的触发器 ...
+Configuration trigger detected, reload completed successfully
+验证成功
+Version: 0.5.0-37
+4587 /usr/bin/kvm-assistant
+-rw-rw-r-- 1 m4tes m4tes 519892 12月 5日 23:24 /tmp/T32b_after_upgrade.png
+== state after upgrade launch ==
+{
+    "appVersion": "0.5.0",
+    "groupsAdded": true,
+    "lastError": "",
+    "networkReady": true,
+    "packagesDone": true,
+    "pendingReboot": false,
+    "pendingRelogin": false,
+    "poolReady": true,
+    "schemaVersion": 1,
+    "stage": "S6",
+    "updatedAt": "2026-11-28T04:56:05Z"
+}
+
+== app log ==
+dtk.core.dsg: Identify from AM failed: can't find application:session-36

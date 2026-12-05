@@ -1,0 +1,12 @@
+-rw-rw-r-- 1 m4tes m4tes 519798 12月 5日 23:20 /tmp/T19_before.png
+== stop libvirtd ==
+Stopping 'libvirtd.service', but its triggering units are still active:
+libvirtd.socket, libvirtd-admin.socket, libvirtd-ro.socket
+验证成功
+active
+bash: 行 10: cho: 未找到命令
+active
+== app log ==
+bash: 行 16: s: 未找到命令
+dtk.core.dsg: Identify from AM failed: can't find application:session-15
+3705 /usr/bin/kvm-assistant

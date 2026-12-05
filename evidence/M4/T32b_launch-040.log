@@ -1,0 +1,5 @@
+Version: 0.4.0-1
+4424 /usr/bin/kvm-assistant
+-rw-rw-r-- 1 m4tes m4tes 478913 12月 5日 23:23 /tmp/T32b_before_upgrade_040.png
+== app log ==
+dtk.core.dsg: Identify from AM failed: can't find application:session-34

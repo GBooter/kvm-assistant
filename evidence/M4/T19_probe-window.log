@@ -1,0 +1,6 @@
+WID=62914569
+XGetWindowProperty[_NET_WM_DESKTOP] failed (code=1)
+Window 62914569
+  Position: 0,0 (screen: 0)
+  Geometry: 1x1
+-rw-rw-r-- 1 m4tes m4tes 545701 12月 5日 23:22 /tmp/T19_vm_page_disconnected2.png
