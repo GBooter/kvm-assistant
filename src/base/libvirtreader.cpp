@@ -46,6 +46,38 @@ QString firstIpFrom(virDomainPtr domain, int source)
     return result;
 }
 
+// 运行中域：按网卡 MAC 收集 DHCP 租约 IPv4，供双网卡（NAT + 仅主机）分别展示。
+QHash<QString, QString> leaseIpsByMac(virDomainPtr domain)
+{
+    QHash<QString, QString> result;
+    virDomainInterfacePtr *ifaces = nullptr;
+    const int count = virDomainInterfaceAddresses(
+        domain, &ifaces, VIR_DOMAIN_INTERFACE_ADDRESSES_SRC_LEASE, 0);
+    if (count <= 0)
+        return result;
+
+    for (int i = 0; i < count; ++i) {
+        virDomainInterfacePtr iface = ifaces[i];
+        if (!iface || !iface->hwaddr)
+            continue;
+        for (int j = 0; j < int(iface->naddrs); ++j) {
+            const virDomainIPAddress &addr = iface->addrs[j];
+            if (addr.type == VIR_IP_ADDR_TYPE_IPV4 && addr.addr) {
+                result.insert(QString::fromUtf8(iface->hwaddr).toLower(),
+                              QString::fromUtf8(addr.addr));
+                break;
+            }
+        }
+    }
+
+    for (int i = 0; i < count; ++i) {
+        if (ifaces[i])
+            virDomainInterfaceFree(ifaces[i]);
+    }
+    free(ifaces);
+    return result;
+}
+
 QString poolTargetPath(const QString &xml)
 {
     QXmlStreamReader reader(xml);
@@ -527,11 +559,6 @@ DomainDetail readDomainDetail(virConnectPtr conn, const QString &name, QString *
     detail.snapshotCount = qMax(0, virDomainSnapshotNum(domain, 0));
     detail.hasManagedSave = virDomainHasManagedSaveImage(domain, 0) == 1;
 
-    if (detail.state == vmstate::PowerState::Running
-        || detail.state == vmstate::PowerState::Paused) {
-        detail.ip = domainIp(conn, domain, false);
-    }
-
     if (char *xml = virDomainGetXMLDesc(domain, VIR_DOMAIN_XML_INACTIVE)) {
         fillDomainDetail(conn, detail, QString::fromUtf8(xml));
         free(xml);
@@ -540,6 +567,27 @@ DomainDetail readDomainDetail(virConnectPtr conn, const QString &name, QString *
             *error = lastErrorText();
         virDomainFree(domain);
         return detail;
+    }
+
+    // 运行中按 MAC 把租约地址回填到各网卡：NAT 与仅主机双网卡时分别展示。
+    // detail.ip 供列表/概览使用，优先 NAT（default）地址，否则取首个非空。
+    if (detail.state == vmstate::PowerState::Running
+        || detail.state == vmstate::PowerState::Paused) {
+        const QHash<QString, QString> leaseIps = leaseIpsByMac(domain);
+        QString fallback;
+        for (NicInfo &nic : detail.nics) {
+            nic.ip = leaseIps.value(nic.mac.toLower());
+            if (nic.ip.isEmpty())
+                continue;
+            if (fallback.isEmpty())
+                fallback = nic.ip;
+            if (detail.ip.isEmpty() && nic.source == QLatin1String("default"))
+                detail.ip = nic.ip;
+        }
+        if (detail.ip.isEmpty())
+            detail.ip = fallback;
+        if (detail.ip.isEmpty())
+            detail.ip = domainIp(conn, domain, false);
     }
 
     virDomainFree(domain);

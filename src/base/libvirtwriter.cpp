@@ -650,6 +650,81 @@ bool redefineSnapshots(virDomainPtr source, virDomainPtr clone, const QString &n
     return true;
 }
 
+// 热插网卡：q35 域的热插槽由 libvirt 启动时按设备数自动生成，追加第二块网卡时
+// 可能已无空闲 PCIe 插槽（qemu 不支持热插 pcie-root-port）。此时降级为只写配置，
+// 并通过 note 告知用户关机重启后生效，避免功能直接失败。
+bool attachNicDevice(virDomainPtr domain, const QString &deviceXml, const QString &label,
+                     QString *error, QString *note)
+{
+    const unsigned int liveFlags =
+        VIR_DOMAIN_DEVICE_MODIFY_LIVE | VIR_DOMAIN_DEVICE_MODIFY_CONFIG;
+    const bool active = virDomainIsActive(domain) == 1;
+    virResetLastError();
+    if (active && virDomainAttachDeviceFlags(domain, deviceXml.toUtf8().constData(),
+                                             liveFlags) == 0) {
+        return true;
+    }
+    if (!active) {
+        virResetLastError();
+        if (virDomainAttachDeviceFlags(domain, deviceXml.toUtf8().constData(),
+                                       VIR_DOMAIN_DEVICE_MODIFY_CONFIG) < 0) {
+            return fail(error, label.arg(libvirtdata::lastErrorText()));
+        }
+        return true;
+    }
+
+    const QString liveError = libvirtdata::lastErrorText();
+    const bool slotShortage =
+        liveError.contains(QStringLiteral("PCI"), Qt::CaseInsensitive)
+        || liveError.contains(QStringLiteral("插槽"))
+        || liveError.contains(QStringLiteral("slot"), Qt::CaseInsensitive);
+    if (!slotShortage)
+        return fail(error, label.arg(liveError));
+
+    virResetLastError();
+    if (virDomainAttachDeviceFlags(domain, deviceXml.toUtf8().constData(),
+                                   VIR_DOMAIN_DEVICE_MODIFY_CONFIG) < 0) {
+        return fail(error, label.arg(liveError + QStringLiteral("；写入配置也失败：")
+                                               + libvirtdata::lastErrorText()));
+    }
+    if (note) {
+        *note = QStringLiteral("虚拟机正在运行且 PCI 插槽已用尽：网卡已写入配置，"
+                               "关机重启后生效。");
+    }
+    return true;
+}
+
+// 在给定连接上确保 hostonly0 存在、活动并自启；已存在时不改网段。
+bool ensureHostOnlyNetworkOn(virConnectPtr conn, QString *error, QString *note)
+{
+    const QString name = QStringLiteral("hostonly0");
+    virResetLastError();
+    virNetworkPtr network = virNetworkLookupByName(conn, name.toUtf8().constData());
+    if (!network) {
+        const QString cidr = netlogic::pickHostOnlySubnet(hostIpv4Cidrs());
+        const QString xml = netlogic::hostOnlyNetworkXml(name, cidr);
+        network = virNetworkDefineXML(conn, xml.toUtf8().constData());
+        if (!network)
+            return fail(error, QStringLiteral("定义仅主机网络 %1 失败：%2")
+                                   .arg(name, libvirtdata::lastErrorText()));
+        if (note) {
+            *note = QStringLiteral("已创建仅主机网络 %1（%2，仅本机互通，不能上外网）。")
+                        .arg(name, cidr);
+        }
+    }
+    if (virNetworkIsActive(network) != 1) {
+        virResetLastError();
+        if (virNetworkCreate(network) < 0) {
+            const QString detail = libvirtdata::lastErrorText();
+            virNetworkFree(network);
+            return fail(error, QStringLiteral("启动仅主机网络失败：%1").arg(detail));
+        }
+    }
+    virNetworkSetAutostart(network, 1);
+    virNetworkFree(network);
+    return true;
+}
+
 } // namespace
 
 QVector<uint> keyCodesFor(const QString &combo, QString *error)
@@ -1750,7 +1825,7 @@ bool setBootOrder(const QString &domainName, const QStringList &devices, QString
 }
 
 bool addNic(const QString &domainName, const QString &model, const QString &mac,
-            const QString &network, QString *error)
+            const QString &network, QString *error, QString *note)
 {
     ConnectionGuard conn;
     if (!openRw(conn, error))
@@ -1773,14 +1848,8 @@ bool addNic(const QString &domainName, const QString &model, const QString &mac,
     if (deviceXml.isEmpty())
         return fail(error, buildError);
 
-    const bool active = virDomainIsActive(domain.domain) == 1;
-    const unsigned int flags = active
-        ? (VIR_DOMAIN_DEVICE_MODIFY_LIVE | VIR_DOMAIN_DEVICE_MODIFY_CONFIG)
-        : VIR_DOMAIN_DEVICE_MODIFY_CONFIG;
-    virResetLastError();
-    if (virDomainAttachDeviceFlags(domain.domain, deviceXml.toUtf8().constData(), flags) < 0)
-        return fail(error, QStringLiteral("添加网卡失败：%1").arg(libvirtdata::lastErrorText()));
-    return true;
+    return attachNicDevice(domain.domain, deviceXml, QStringLiteral("添加网卡失败：%1"),
+                           error, note);
 }
 
 bool removeNic(const QString &domainName, const QString &mac, QString *error)
@@ -2633,7 +2702,7 @@ bool ensureDefaultPool(QString *error)
     return true;
 }
 
-bool connectNat(const QString &domainName, QString *error)
+bool connectNat(const QString &domainName, QString *error, QString *note)
 {
     ConnectionGuard conn;
     if (!openRw(conn, error))
@@ -2678,14 +2747,52 @@ bool connectNat(const QString &domainName, QString *error)
     if (deviceXml.isEmpty())
         return fail(error, buildError);
 
-    const bool active = virDomainIsActive(domain.domain) == 1;
-    const unsigned int flags = active
-        ? (VIR_DOMAIN_DEVICE_MODIFY_LIVE | VIR_DOMAIN_DEVICE_MODIFY_CONFIG)
-        : VIR_DOMAIN_DEVICE_MODIFY_CONFIG;
-    virResetLastError();
-    if (virDomainAttachDeviceFlags(domain.domain, deviceXml.toUtf8().constData(), flags) < 0)
-        return fail(error, QStringLiteral("接入 NAT 失败：%1").arg(libvirtdata::lastErrorText()));
-    return true;
+    return attachNicDevice(domain.domain, deviceXml, QStringLiteral("接入 NAT 失败：%1"),
+                           error, note);
+}
+
+bool ensureHostOnlyNetwork(QString *error, QString *note)
+{
+    ConnectionGuard conn;
+    if (!openRw(conn, error))
+        return false;
+    return ensureHostOnlyNetworkOn(conn.conn, error, note);
+}
+
+bool connectHostOnly(const QString &domainName, QString *error, QString *note)
+{
+    ConnectionGuard conn;
+    if (!openRw(conn, error))
+        return false;
+    if (!ensureHostOnlyNetworkOn(conn.conn, error, nullptr))
+        return false;
+
+    DomainGuard domain{lookup(conn.conn, domainName, error)};
+    if (!domain.domain)
+        return false;
+
+    const QString xml = domainXml(domain.domain, VIR_DOMAIN_XML_INACTIVE);
+    QDomDocument doc;
+    if (!doc.setContent(xml))
+        return fail(error, QStringLiteral("读取虚拟机 XML 失败"));
+
+    const QString networkName = QStringLiteral("hostonly0");
+    const QDomNodeList interfaces = doc.elementsByTagName(QStringLiteral("interface"));
+    for (int i = 0; i < interfaces.size(); ++i) {
+        const QDomElement interface = interfaces.at(i).toElement();
+        const QDomElement source = interface.firstChildElement(QStringLiteral("source"));
+        if (source.attribute(QStringLiteral("network")) == networkName)
+            return true;   // 已接入仅主机网络
+    }
+
+    QString buildError;
+    const QString deviceXml =
+        vmconfiglogic::nicXml(QStringLiteral("virtio"), QString(), networkName, &buildError);
+    if (deviceXml.isEmpty())
+        return fail(error, buildError);
+
+    return attachNicDevice(domain.domain, deviceXml,
+                           QStringLiteral("接入仅主机网络失败：%1"), error, note);
 }
 
 CreateResult createDomain(const CreatePlan &plan, const ProgressCallback &progress)

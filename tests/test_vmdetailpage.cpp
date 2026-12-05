@@ -276,6 +276,54 @@ int main(int argc, char *argv[])
     check(natStatus && natStatus->text().contains(QStringLiteral("未接入")),
           "NAT status shows not connected without nic");
 
+    // ---- M3b 扩展：仅主机（Host-Only）网络 ----
+    auto *hostOnlyButton = page.findChild<QPushButton *>(QStringLiteral("connectHostOnly"));
+    auto *hostOnlyStatus = page.findChild<QLabel *>(QStringLiteral("hostOnlyStatus"));
+    check(hostOnlyButton && hostOnlyStatus, "host-only widgets constructed");
+    check(hostOnlyButton && hostOnlyButton->isEnabled(), "host-only button enabled");
+    check(hostOnlyButton && hostOnlyButton->toolTip().contains(QStringLiteral("无法访问外网")),
+          "host-only tooltip explains no internet");
+    check(hostOnlyStatus && hostOnlyStatus->text().contains(QStringLiteral("未接入")),
+          "host-only status shows not connected for NAT-only nic");
+
+    libvirtdata::NicInfo natNic = nic;
+    natNic.ip = QStringLiteral("192.168.122.5");
+    libvirtdata::NicInfo hostOnlyNic = nic;
+    hostOnlyNic.mac = QStringLiteral("52:54:00:aa:bb:dd");
+    hostOnlyNic.source = QStringLiteral("hostonly0");
+    hostOnlyNic.ip = QStringLiteral("192.168.150.2");
+
+    libvirtdata::DomainDetail dual = configured;
+    dual.nics = {natNic, hostOnlyNic};
+    page.setDetail(dual.name, dual);
+    check(natStatus && natStatus->text().contains(QStringLiteral("可上外网")),
+          "NAT status confirms internet access");
+    check(hostOnlyStatus && hostOnlyStatus->text().contains(QStringLiteral("已接入仅主机")),
+          "host-only status shows connected for hostonly0 nic");
+    check(hostOnlyStatus && hostOnlyStatus->text().contains(QStringLiteral("不能上外网")),
+          "host-only status warns no internet");
+    check(ipLabel && ipLabel->text().contains(QStringLiteral("192.168.122.5"))
+              && ipLabel->text().contains(QStringLiteral("192.168.150.2")),
+          "dual nic IPs displayed per network");
+    check(nicTable && nicTable->rowCount() == 2, "dual nics listed");
+    check(nicTable && nicTable->columnCount() == 5, "nic table has IP column");
+    if (nicTable && nicTable->rowCount() == 2) {
+        check(nicTable->item(0, 4) && nicTable->item(0, 4)->text()
+                                           == QStringLiteral("192.168.122.5"),
+              "NAT nic IP cell populated");
+        check(nicTable->item(1, 4) && nicTable->item(1, 4)->text()
+                                           == QStringLiteral("192.168.150.2"),
+              "host-only nic IP cell populated");
+    }
+
+    libvirtdata::DomainDetail hostOnlyOnly = configured;
+    hostOnlyOnly.nics = {hostOnlyNic};
+    page.setDetail(hostOnlyOnly.name, hostOnlyOnly);
+    check(natStatus && natStatus->text().contains(QStringLiteral("未接入")),
+          "NAT status not connected with host-only nic alone");
+    check(hostOnlyStatus && hostOnlyStatus->text().contains(QStringLiteral("已接入仅主机")),
+          "host-only status still connected alone");
+
     // ---- 错误本地化展示（D7） ----
     auto *status = page.findChild<QLabel *>(QStringLiteral("statusLabel"));
     check(status != nullptr, "status label present");

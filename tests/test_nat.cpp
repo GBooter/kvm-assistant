@@ -21,6 +21,9 @@ constexpr char VOLUME[] = "m3-test-nat.qcow2";
 
 int failures = 0;
 int checks = 0;
+bool hostOnlyPreexisting = false;
+
+constexpr char HOSTONLY_NETWORK[] = "hostonly0";
 
 void check(bool ok, const char *what)
 {
@@ -87,6 +90,17 @@ void cleanupAll()
                 virDomainDestroy(domain);
             virDomainUndefineFlags(domain, VIR_DOMAIN_UNDEFINE_MANAGED_SAVE);
             virDomainFree(domain);
+        }
+
+        // 只清理测试自己创建的 hostonly0，避免影响宿主已有网络。
+        if (!hostOnlyPreexisting) {
+            virNetworkPtr network = virNetworkLookupByName(conn, HOSTONLY_NETWORK);
+            if (network) {
+                if (virNetworkIsActive(network) == 1)
+                    virNetworkDestroy(network);
+                virNetworkUndefine(network);
+                virNetworkFree(network);
+            }
         }
 
         virStoragePoolPtr pool = virStoragePoolLookupByName(conn, POOL);
@@ -199,6 +213,17 @@ int main(int argc, char *argv[])
     virSetErrorFunc(nullptr, quietError);
     virInitialize();
 
+    {
+        virConnectPtr conn = virConnectOpenReadOnly("qemu:///system");
+        if (conn) {
+            virNetworkPtr network = virNetworkLookupByName(conn, HOSTONLY_NETWORK);
+            hostOnlyPreexisting = network != nullptr;
+            if (network)
+                virNetworkFree(network);
+            virConnectClose(conn);
+        }
+    }
+
     QString error;
     if (!setup(&error)) {
         std::printf("FAIL: setup: %s\n", qPrintable(error));
@@ -232,6 +257,44 @@ int main(int argc, char *argv[])
     check(libvirtwrite::connectNat(QLatin1String(DOMAIN), &error), "connect NAT idempotent");
     detail = readDetail(&error);
     check(detail.nics.size() == 1, "still one nic after second connect");
+
+    // ---- 仅主机网络（Host-Only）----
+    check(libvirtwrite::ensureHostOnlyNetwork(&error), "ensure host-only network");
+    {
+        virConnectPtr conn = virConnectOpenReadOnly("qemu:///system");
+        virNetworkPtr network = virNetworkLookupByName(conn, HOSTONLY_NETWORK);
+        check(network != nullptr, "host-only network exists");
+        if (network) {
+            check(virNetworkIsActive(network) == 1, "host-only network active");
+            int autostart = 0;
+            check(virNetworkGetAutostart(network, &autostart) == 0 && autostart == 1,
+                  "host-only network autostart");
+            virNetworkFree(network);
+        }
+        virConnectClose(conn);
+    }
+
+    check(libvirtwrite::connectHostOnly(QLatin1String(DOMAIN), &error), "connect host-only");
+    detail = readDetail(&error);
+    check(detail.nics.size() == 2, "two nics after host-only connect");
+    bool foundNat = false;
+    bool foundHostOnly = false;
+    for (const libvirtdata::NicInfo &nic : detail.nics) {
+        if (nic.source == QLatin1String("default"))
+            foundNat = true;
+        if (nic.source == QLatin1String(HOSTONLY_NETWORK)) {
+            foundHostOnly = true;
+            check(nic.type == QLatin1String("network"), "host-only nic type network");
+            check(nic.model == QLatin1String("virtio"), "host-only nic model virtio");
+        }
+    }
+    check(foundNat, "NAT nic preserved after host-only connect");
+    check(foundHostOnly, "host-only nic source hostonly0");
+
+    check(libvirtwrite::connectHostOnly(QLatin1String(DOMAIN), &error),
+          "connect host-only idempotent");
+    detail = readDetail(&error);
+    check(detail.nics.size() == 2, "still two nics after second host-only connect");
 
     check(detail.ip.isEmpty(), "shutoff domain has no ip");
 

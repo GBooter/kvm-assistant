@@ -86,6 +86,8 @@ public slots:
     void ejectMedia(const QString &domainName);
     void probeSnapshot(const QString &domainName);
     void connectNat(const QString &domainName);
+    // M3b 扩展：仅主机网络 hostonly0（VMware VMnet1 等价，不能上外网）。
+    void connectHostOnly(const QString &domainName);
     // M1-⑦b：确保 default NAT 网络 / 目录池存在、活动、自启（幂等）。
     void ensureDefaultNetwork();
     void ensureDefaultPool();

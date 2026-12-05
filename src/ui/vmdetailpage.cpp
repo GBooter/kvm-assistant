@@ -375,6 +375,18 @@ QWidget *VmDetailPage::buildNetworkTab()
     natRow->addWidget(m_natStatus, 1);
     layout->addLayout(natRow);
 
+    auto *hostOnlyRow = new QHBoxLayout;
+    m_hostOnlyButton = new QPushButton(tr("接入仅主机（Host-Only，不能上外网）"), page);
+    m_hostOnlyButton->setObjectName(QStringLiteral("connectHostOnly"));
+    m_hostOnlyButton->setToolTip(
+        tr("创建/复用 hostonly0 隔离网络：虚拟机可与本机互通，但无法访问外网。"));
+    m_hostOnlyStatus = new QLabel(tr("正在读取网络状态…"), page);
+    m_hostOnlyStatus->setObjectName(QStringLiteral("hostOnlyStatus"));
+    m_hostOnlyStatus->setWordWrap(true);
+    hostOnlyRow->addWidget(m_hostOnlyButton);
+    hostOnlyRow->addWidget(m_hostOnlyStatus, 1);
+    layout->addLayout(hostOnlyRow);
+
     auto *bridgeRow = new QHBoxLayout;
     m_bridgeButton = new QPushButton(tr("桥接（局域网可见）"), page);
     m_bridgeButton->setObjectName(QStringLiteral("bridgeButton"));
@@ -397,8 +409,9 @@ QWidget *VmDetailPage::buildNetworkTab()
 
     m_nicTable = new QTableWidget(page);
     m_nicTable->setObjectName(QStringLiteral("nicTable"));
-    m_nicTable->setColumnCount(4);
-    m_nicTable->setHorizontalHeaderLabels({tr("MAC"), tr("型号"), tr("类型"), tr("来源")});
+    m_nicTable->setColumnCount(5);
+    m_nicTable->setHorizontalHeaderLabels(
+        {tr("MAC"), tr("型号"), tr("类型"), tr("来源"), tr("IP")});
     m_nicTable->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_nicTable->setSelectionMode(QAbstractItemView::SingleSelection);
     m_nicTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -416,6 +429,7 @@ QWidget *VmDetailPage::buildNetworkTab()
     layout->addLayout(buttons);
 
     connect(m_natButton, &QPushButton::clicked, this, &VmDetailPage::connectNat);
+    connect(m_hostOnlyButton, &QPushButton::clicked, this, &VmDetailPage::connectHostOnly);
     connect(m_addNicButton, &QPushButton::clicked, this, &VmDetailPage::addNic);
     connect(m_removeNicButton, &QPushButton::clicked, this, &VmDetailPage::removeNic);
     connect(m_nicTable, &QTableWidget::itemSelectionChanged,
@@ -570,7 +584,7 @@ void VmDetailPage::setDetail(const QString &name, const libvirtdata::DomainDetai
     m_nicTable->setRowCount(detail.nics.size());
     for (int row = 0; row < detail.nics.size(); ++row) {
         const libvirtdata::NicInfo &nic = detail.nics.at(row);
-        const QStringList cells{nic.mac, nic.model, nic.type, nic.source};
+        const QStringList cells{nic.mac, nic.model, nic.type, nic.source, nic.ip};
         for (int column = 0; column < cells.size(); ++column) {
             auto *item = new QTableWidgetItem(cells.at(column));
             item->setData(Qt::UserRole, nic.mac);
@@ -580,17 +594,41 @@ void VmDetailPage::setDetail(const QString &name, const libvirtdata::DomainDetai
     updateNicActions();
 
     bool natConnected = false;
+    bool hostOnlyConnected = false;
     for (const libvirtdata::NicInfo &nic : detail.nics) {
-        if (nic.type == QLatin1String("network") && nic.source == QLatin1String("default"))
+        if (nic.type != QLatin1String("network"))
+            continue;
+        if (nic.source == QLatin1String("default"))
             natConnected = true;
+        else if (nic.source == QLatin1String("hostonly0"))
+            hostOnlyConnected = true;
     }
-    m_natStatus->setText(natConnected ? tr("已接入 default NAT 网络")
+    m_natStatus->setText(natConnected ? tr("已接入 default NAT 网络（可上外网）")
                                       : tr("未接入 default NAT 网络"));
     m_natStatus->setStyleSheet(natConnected ? QStringLiteral("color: #2e7d32;")
                                             : QString());
-    m_ipLabel->setText(detail.ip.isEmpty()
-                           ? tr("IP：未获取（虚拟机运行后通过 NAT DHCP 获取）")
-                           : tr("IP：%1").arg(detail.ip));
+    m_hostOnlyStatus->setText(
+        hostOnlyConnected ? tr("已接入仅主机网络 hostonly0（与宿主互通，不能上外网）")
+                          : tr("未接入仅主机网络"));
+    m_hostOnlyStatus->setStyleSheet(hostOnlyConnected ? QStringLiteral("color: #2e7d32;")
+                                                      : QString());
+
+    // 逐网卡展示租约 IP；无租约时区分「未运行」与「运行中未获取」。
+    QStringList ipParts;
+    for (const libvirtdata::NicInfo &nic : detail.nics) {
+        if (!nic.ip.isEmpty())
+            ipParts << tr("%1：%2").arg(nic.source, nic.ip);
+    }
+    if (!ipParts.isEmpty()) {
+        m_ipLabel->setText(tr("IP：%1").arg(ipParts.join(tr("；"))));
+    } else if (detail.ip.isEmpty()) {
+        const bool running = detail.state == vmstate::PowerState::Running
+                             || detail.state == vmstate::PowerState::Paused;
+        m_ipLabel->setText(running ? tr("IP：未获取（等待 DHCP 租约）")
+                                   : tr("IP：虚拟机未运行"));
+    } else {
+        m_ipLabel->setText(tr("IP：%1").arg(detail.ip));
+    }
 
     // 引导顺序与自启
     m_bootList->clear();
@@ -1238,6 +1276,13 @@ void VmDetailPage::connectNat()
     m_service->connectNat(m_domainName);
 }
 
+void VmDetailPage::connectHostOnly()
+{
+    if (!m_detailLoaded)
+        return;
+    m_service->connectHostOnly(m_domainName);
+}
+
 void VmDetailPage::addNic()
 {
     if (!m_detailLoaded)
@@ -1258,7 +1303,7 @@ void VmDetailPage::addNic()
     form->addRow(tr("网络"), networkEdit);
     layout->addLayout(form);
     auto *note = new QLabel(
-        tr("网络默认 default 为 NAT；「能上网 / 局域网可见」的一键切换在 M3b 提供。"),
+        tr("网络可填 default（NAT，能上外网）或 hostonly0（仅主机，不能上外网）。"),
         &dialog);
     note->setWordWrap(true);
     layout->addWidget(note);

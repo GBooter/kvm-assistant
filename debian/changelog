@@ -1,3 +1,19 @@
+kvm-assistant (0.5.0-37) unstable; urgency=medium
+
+  * 新增仅主机网络 hostonly0（forward mode='none'，等价 VMware VMnet1）：
+    虚拟机可与宿主互通、不能访问外网；网段默认 192.168.150.0/24，
+    与主机冲突时自动换用备用私有网段；定义后活动并设自启。
+  * 详情页网络标签新增「接入仅主机（Host-Only，不能上外网）」入口，
+    与 NAT 按钮并列；双网卡时按 MAC 分别展示各网络 DHCP 租约 IP，
+    网卡表新增 IP 列。
+  * 修复运行中 q35 域热插第二块网卡时报「没有更多可用 PCI 插槽」：
+    QEMU 不支持热插 pcie-root-port，现降级为只写配置并提示
+    「关机重启后生效」，覆盖 NAT/仅主机/添加网卡三条路径。
+  * 新增 netlogic 仅主机网段选择与隔离网络 XML、nat 集成测试与
+    详情页双网卡展示断言。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Sat, 05 Dec 2026 23:50:00 +0800
+
 kvm-assistant (0.5.0-36) unstable; urgency=medium
 
   * Win11 模板改用 Secure Boot 固件：OVMF_CODE_4M.secboot.fd + SMM，

@@ -91,6 +91,36 @@ static void testNetworkXml()
     check(xml.contains(QStringLiteral("netmask='255.255.255.0'")), "xml netmask");
 }
 
+static void testPickHostOnlySubnet()
+{
+    using namespace netlogic;
+    const QString standard = QStringLiteral("192.168.150.0/24");
+    check(pickHostOnlySubnet({}) == standard, "hostonly: no host cidrs -> standard");
+    check(pickHostOnlySubnet({QStringLiteral("10.0.0.0/8")}) == standard,
+          "hostonly: unrelated host -> standard");
+    check(pickHostOnlySubnet({QStringLiteral("192.168.150.0/24")})
+              == QStringLiteral("10.0.150.0/24"),
+          "hostonly: conflict -> first fallback");
+    check(pickHostOnlySubnet(hostOnlySubnetCandidates()) == QStringLiteral("10.0.150.0/24"),
+          "hostonly: all conflict -> fallback");
+    check(hostOnlySubnetCandidates().size() == 4, "hostonly: four candidates");
+}
+
+static void testHostOnlyNetworkXml()
+{
+    using namespace netlogic;
+    const QString xml =
+        hostOnlyNetworkXml(QStringLiteral("hostonly0"), QStringLiteral("192.168.150.0/24"));
+    check(xml.contains(QStringLiteral("<name>hostonly0</name>")), "hostonly xml name");
+    check(xml.contains(QStringLiteral("<forward mode='none'/>")), "hostonly xml isolated forward");
+    check(!xml.contains(QStringLiteral("mode='nat'")), "hostonly xml has no nat");
+    check(xml.contains(QStringLiteral("address='192.168.150.1'")), "hostonly xml gateway .1");
+    check(xml.contains(QStringLiteral("start='192.168.150.2'")), "hostonly xml dhcp start .2");
+    check(xml.contains(QStringLiteral("end='192.168.150.254'")), "hostonly xml dhcp end .254");
+    check(xml.contains(QStringLiteral("netmask='255.255.255.0'")), "hostonly xml netmask");
+    check(!xml.contains(QStringLiteral("<bridge ")), "hostonly xml leaves bridge to libvirt");
+}
+
 int main(int argc, char *argv[])
 {
     QCoreApplication app(argc, argv);
@@ -99,6 +129,8 @@ int main(int argc, char *argv[])
     testOverlap();
     testPickSubnet();
     testNetworkXml();
+    testPickHostOnlySubnet();
+    testHostOnlyNetworkXml();
     std::printf("%s: netlogic %d checks, %d failures\n",
                 failures ? "FAIL" : "PASS", checks, failures);
     return failures ? 1 : 0;

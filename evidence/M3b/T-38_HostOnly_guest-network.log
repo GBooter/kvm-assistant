@@ -1,0 +1,47 @@
+== date ==
+2026年 12月 05日 星期六 23:04:04 CST
+== ip -4 -br addr ==
+lo               UNKNOWN        127.0.0.1/8 
+enp4s0           UP             192.168.122.195/24 
+enp5s0           UP             192.168.150.58/24 
+virbr0           DOWN           10.0.122.1/24 
+== ip route ==
+default via 192.168.122.1 dev enp4s0 proto dhcp src 192.168.122.195 metric 102 
+10.0.122.0/24 dev virbr0 proto kernel scope link src 10.0.122.1 linkdown 
+192.168.122.0/24 dev enp4s0 proto kernel scope link src 192.168.122.195 metric 102 
+192.168.150.0/24 dev enp5s0 proto kernel scope link src 192.168.150.58 metric 103 
+== nmcli ==
+enp4s0:ethernet:connected:有线连接
+enp5s0:ethernet:connected:有线连接 2
+lo:loopback:connected (externally):lo
+virbr0:bridge:connected (externally):virbr0
+== ping host-only gateway 192.168.150.1 ==
+PING 192.168.150.1 (192.168.150.1) 56(84) bytes of data.
+64 bytes from 192.168.150.1: icmp_seq=1 ttl=64 time=0.062 ms
+64 bytes from 192.168.150.1: icmp_seq=2 ttl=64 time=0.232 ms
+
+--- 192.168.150.1 ping statistics ---
+2 packets transmitted, 2 received, 0% packet loss, time 1007ms
+rtt min/avg/max/mdev = 0.062/0.147/0.232/0.085 ms
+== ping internet via NAT enp4s0 ==
+PING 223.5.5.5 (223.5.5.5) from 192.168.122.195 enp4s0: 56(84) bytes of data.
+64 bytes from 223.5.5.5: icmp_seq=1 ttl=52 time=20.6 ms
+64 bytes from 223.5.5.5: icmp_seq=2 ttl=52 time=48.5 ms
+
+--- 223.5.5.5 ping statistics ---
+2 packets transmitted, 2 received, 0% packet loss, time 1001ms
+rtt min/avg/max/mdev = 20.608/34.577/48.547/13.969 ms
+rc=0
+== ping internet via host-only enp5s0 ==
+PING 223.5.5.5 (223.5.5.5) from 192.168.150.58 enp5s0: 56(84) bytes of data.
+From 192.168.150.58 icmp_seq=1 Destination Host Unreachable
+From 192.168.150.58 icmp_seq=2 Destination Host Unreachable
+From 192.168.150.58 icmp_seq=3 Destination Host Unreachable
+
+--- 223.5.5.5 ping statistics ---
+3 packets transmitted, 0 received, +3 errors, 100% packet loss, time 2082ms
+pipe 3
+rc=1
+== curl via host-only enp5s0 ==
+http=000 exit=7
+rc=7

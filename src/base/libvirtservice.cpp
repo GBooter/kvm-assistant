@@ -445,6 +445,14 @@ void LibvirtService::connectNat(const QString &domainName)
     m_worker->postWrite(value);
 }
 
+void LibvirtService::connectHostOnly(const QString &domainName)
+{
+    LibvirtWorker::WriteRequest value;
+    value.type = LibvirtWorker::WriteRequest::ConnectHostOnly;
+    value.name = domainName;
+    m_worker->postWrite(value);
+}
+
 void LibvirtService::ensureDefaultNetwork()
 {
     LibvirtWorker::WriteRequest value;

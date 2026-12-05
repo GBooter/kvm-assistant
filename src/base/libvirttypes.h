@@ -66,6 +66,7 @@ struct NicInfo {
     QString model;
     QString type;     // network / bridge
     QString source;   // 网络名或桥名
+    QString ip;       // 运行中按 MAC 匹配的 DHCP 租约地址（只读，可能为空）
 };
 
 struct DomainDetail {

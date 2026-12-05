@@ -98,7 +98,7 @@ bool applyComputeConfig(const QString &domainName, int vcpu, int memoryMiB, bool
 bool setAutostart(const QString &domainName, bool enabled, QString *error);
 bool setBootOrder(const QString &domainName, const QStringList &devices, QString *error);
 bool addNic(const QString &domainName, const QString &model, const QString &mac,
-            const QString &network, QString *error);
+            const QString &network, QString *error, QString *note = nullptr);
 bool removeNic(const QString &domainName, const QString &mac, QString *error);
 
 // ---- ISO 库（M3a-D6 / T-29、T-37）----
@@ -138,7 +138,14 @@ bool ensureDefaultNetwork(QString *error, QString *note = nullptr);
 // M1-⑦b：确保 default 目录池存在、活动并自启（缺失时定义到 /var/lib/libvirt/images）。
 bool ensureDefaultPool(QString *error);
 // 确保 default NAT 网络活动；域无 default 网卡时自动添加一块 virtio 网卡。
-bool connectNat(const QString &domainName, QString *error);
+// note（可选）：运行中热插无空闲 PCI 插槽时，网卡仅写入配置，note 说明需重启生效。
+bool connectNat(const QString &domainName, QString *error, QString *note = nullptr);
+
+// 仅主机网络（VMware VMnet1 等价）：forward mode='none'，虚拟机仅与宿主互通、不能上外网。
+// 网络名固定 hostonly0；不存在时按不冲突网段定义，存在时只确保活动与自启（幂等）。
+bool ensureHostOnlyNetwork(QString *error, QString *note = nullptr);
+// 确保 hostonly0 就绪；域无 hostonly0 网卡时自动添加一块 virtio 网卡。
+bool connectHostOnly(const QString &domainName, QString *error, QString *note = nullptr);
 
 // ---- 创建向导编排（C6~C12）----
 struct CreatePlan {

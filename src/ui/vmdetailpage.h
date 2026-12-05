@@ -81,6 +81,7 @@ private slots:
     void openDisplay();
     void probeSnapshot();
     void connectNat();
+    void connectHostOnly();
 
 private:
     QWidget *buildComputeTab();
@@ -132,8 +133,10 @@ private:
     QPushButton *m_addNicButton = nullptr;
     QPushButton *m_removeNicButton = nullptr;
     QLabel *m_natStatus = nullptr;
+    QLabel *m_hostOnlyStatus = nullptr;
     QLabel *m_ipLabel = nullptr;
     QPushButton *m_natButton = nullptr;
+    QPushButton *m_hostOnlyButton = nullptr;
     QPushButton *m_bridgeButton = nullptr;
 
     // 磁盘

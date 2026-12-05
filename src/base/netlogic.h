@@ -88,6 +88,31 @@ inline QString pickNatSubnet(const QStringList &hostCidrs)
     return QStringLiteral("10.0.122.0/24");
 }
 
+// 仅主机（Host-Only）网段候选：默认 192.168.150.0/24，避开常见家用/办公网段。
+inline QStringList hostOnlySubnetCandidates()
+{
+    return {QStringLiteral("192.168.150.0/24"), QStringLiteral("10.0.150.0/24"),
+            QStringLiteral("10.0.151.0/24"), QStringLiteral("172.16.150.0/24")};
+}
+
+// 选择第一个不与主机地址重叠的仅主机网段；全部冲突时回退到 10.0.150.0/24。
+inline QString pickHostOnlySubnet(const QStringList &hostCidrs)
+{
+    const QStringList candidates = hostOnlySubnetCandidates();
+    for (const QString &candidate : candidates) {
+        bool clash = false;
+        for (const QString &host : hostCidrs) {
+            if (cidrOverlaps(candidate, host)) {
+                clash = true;
+                break;
+            }
+        }
+        if (!clash)
+            return candidate;
+    }
+    return QStringLiteral("10.0.150.0/24");
+}
+
 // 由网段生成 libvirt default 网络 XML：网关取 .1，DHCP 池 .2 ~ .254。
 inline QString natNetworkXml(const QString &name, const QString &cidr)
 {
@@ -102,6 +127,27 @@ inline QString natNetworkXml(const QString &name, const QString &cidr)
         "<name>%1</name>"
         "<forward mode='nat'><nat><port start='1024' end='65535'/></nat></forward>"
         "<bridge name='virbr0' stp='on' delay='0'/>"
+        "<ip address='%2' netmask='255.255.255.0'>"
+        "<dhcp><range start='%3' end='%4'/></dhcp>"
+        "</ip>"
+        "</network>")
+        .arg(name, gateway, dhcpStart, dhcpEnd);
+}
+
+// 仅主机网络 XML：forward mode='none' 等价 VMware VMnet1，仅有本机与虚拟机互通，
+// 不能访问外网。不指定 bridge 名称，由 libvirt 自动分配 virbrN，避免与已有桥冲突。
+inline QString hostOnlyNetworkXml(const QString &name, const QString &cidr)
+{
+    quint32 network = 0;
+    int prefix = 24;
+    parseCidr(cidr, network, prefix);
+    const QString gateway = uintToIpv4(network + 1);
+    const QString dhcpStart = uintToIpv4(network + 2);
+    const QString dhcpEnd = uintToIpv4(network + 254);
+    return QStringLiteral(
+        "<network>"
+        "<name>%1</name>"
+        "<forward mode='none'/>"
         "<ip address='%2' netmask='255.255.255.0'>"
         "<dhcp><range start='%3' end='%4'/></dhcp>"
         "</ip>"

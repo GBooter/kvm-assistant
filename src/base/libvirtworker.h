@@ -71,6 +71,7 @@ public:
             EjectMedia,
             ProbeSnapshot,
             ConnectNat,
+            ConnectHostOnly,
             EnsureDefaultNetwork,
             EnsureDefaultPool,
             ExportDisks,

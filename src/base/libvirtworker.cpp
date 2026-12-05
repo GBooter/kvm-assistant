@@ -336,12 +336,14 @@ void LibvirtWorker::executeWrite(const WriteRequest &request)
         if (ok)
             message = QStringLiteral("已保存引导顺序（重启后生效）");
         break;
-    case WriteRequest::AddNic:
+    case WriteRequest::AddNic: {
+        QString note;
         ok = libvirtwrite::addNic(request.name, request.arg, request.mac,
-                                  request.description, &error);
+                                  request.description, &error, &note);
         if (ok)
-            message = QStringLiteral("已添加网卡");
+            message = note.isEmpty() ? QStringLiteral("已添加网卡") : note;
         break;
+    }
     case WriteRequest::RemoveNic:
         ok = libvirtwrite::removeNic(request.name, request.arg, &error);
         if (ok)
@@ -390,11 +392,24 @@ void LibvirtWorker::executeWrite(const WriteRequest &request)
         ok = libvirtwrite::probeSnapshot(request.name, &error);
         message = ok ? QStringLiteral("快照能力探测通过") : error;
         break;
-    case WriteRequest::ConnectNat:
-        ok = libvirtwrite::connectNat(request.name, &error);
-        if (ok)
-            message = QStringLiteral("已接入 NAT（default 网络）");
+    case WriteRequest::ConnectNat: {
+        QString note;
+        ok = libvirtwrite::connectNat(request.name, &error, &note);
+        if (ok) {
+            message = note.isEmpty() ? QStringLiteral("已接入 NAT（default 网络）") : note;
+        }
         break;
+    }
+    case WriteRequest::ConnectHostOnly: {
+        QString note;
+        ok = libvirtwrite::connectHostOnly(request.name, &error, &note);
+        if (ok) {
+            message = note.isEmpty()
+                          ? QStringLiteral("已接入仅主机网络（hostonly0，不能上外网）")
+                          : note;
+        }
+        break;
+    }
     case WriteRequest::EnsureDefaultNetwork: {
         QString note;
         ok = libvirtwrite::ensureDefaultNetwork(&error, &note);

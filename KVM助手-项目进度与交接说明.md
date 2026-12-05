@@ -1,10 +1,10 @@
 # KVM助手 项目进度与交接说明
 
 - 生成日期：2026-12-05
-- 代码基线：`master`（本轮 M3b T-38 端到端验证，无代码变更）
-- 应用版本：`0.5.0-36`（`debian/changelog`）
-- 验收矩阵：`KVM助手-验收追溯矩阵.md` v1.56
-- 回归现状：`ctest` 44/44 通过，断言 1445（0.5.0-36 新增 7 条 xmlbuilder 断言）
+- 代码基线：`master`（M3b T-38 Host-Only 扩展与 G4a 正式评审）
+- 应用版本：`0.5.0-37`（`debian/changelog`）
+- 验收矩阵：`KVM助手-验收追溯矩阵.md` v1.57
+- 回归现状：`ctest` 44/44 通过，checks 1354（Host-Only 新增 netlogic/nat/vmdetailpage 断言）
 - 用途：新建会话时直接交接，不必重新盘点环境
 
 ---
@@ -26,7 +26,7 @@
 | M1 环境管家（G2） | 用户判定已完成 | 九卡检测、PackageKit 封装、setup-helper/polkit、S0~S6 状态机、一键安装/续装/修复/卸载、版本检测与受控升级、镜像探测换源、ISO URL 下载、aria2 预取 |
 | M2 虚拟机基础 | 实现完成，G3 门评审中（11/13 通过，T-12 能力层、T-27 受限） | XmlBuilder、能力表、ViewerLauncher、LibvirtService 线程/事件/重连、生命周期写操作、创建向导 4 步、静默导入、U1 容量式建盘、打开显示；E1~E3 已验证创建、换盘、保存恢复（含放弃保存）、批量启停、IP、加盘、自定义存储、拖拽 ISO、UEFI 重命名预置灰；T-07 已用产品向导创建 Win11 并通过安装器硬件检查 |
 | M3a 配置中心 | 实现完成，端到端 10/10 通过（T-09/10/11/13/14/15/28/29/30/31） | 六标签详情、扩容门控、快照、迁移、克隆（含 UEFI nvram 独立文件）、备份导出/导入恢复、ISO 库导入与启动、日志查看、错误本地化；0.5.0-35 修复 UEFI 详情解析、ISO 导入崩溃、启动失败仍拉起查看器 |
-| M3b 网络 | 实现完成，端到端 1/1 通过（T-38） | NAT 一键接入 + IP 直显；V1 内 guest 实际上网与 DHCP 租约一致；桥接入口灰置并说明（二期） |
+| M3b 网络 | 实现完成，端到端 1/1 通过（T-38） | NAT 一键接入 + IP 直显；V1 内 guest 实际上网与 DHCP 租约一致；**Host-Only（hostonly0，VMware VMnet1 等价）一键接入，双网卡租约 IP 分列，guest 经该网卡不能上外网**；桥接入口灰置并说明（二期） |
 | M4 上架打磨 | 部分完成 | deb 打包与 V1 内干净安装/卸载已过（T-20）；i18n 全量、DCI 图标、商店材料、Wayland 矩阵待做 |
 
 ### 1.1 M1 收口明细（G2）
@@ -47,6 +47,7 @@
 7. **本轮修复的 3 处缺陷**：0.5.0-30 列表 3 秒刷新清空选中（modelReset 后恢复）；0.5.0-31 向导新建目录尚未创建时误判「空间不足」；0.5.0-32 ISO 库清理候选缺 `modified` 导致恒为空。全量 ctest 44/44。
 8. **G3 前补验（2026-12-05）**：T-24「放弃保存」在真实 managed save 上验证（`管理的保存 是→否`，域定义保留）；T-21 真实 UEFI 域（pflash+OVMF）在列表页「重命名」已预置灰并提示，同屏 BIOS 域保留可用（0.5.0-33）。
 9. **T-07 端到端（2026-12-05）**：Win11 26H2 ISO 校验通过；普通 OVMF 被安装器拒绝（「必须支持安全启动」），0.5.0-36 改 secboot OVMF + SMM；在 Date 盘建 `m4-test-win11-pool`（99 GiB）后，产品向导完成创建，虚拟机进入安装器并通过检查、识别 64.0 GB SATA 盘，VGA 渲染正常 → B17 定稿 VGA。证据 `evidence/M2/ui/T07_E2E_*.png`、`evidence/M2/T07_E2E_domain.xml`。
+10. **T-38 Host-Only 扩展（2026-12-05，0.5.0-37）**：新增 `hostonly0` 隔离网络（`forward mode='none'`，virbr1=192.168.150.1/24，网段冲突自动避让）与网络页入口；V1 内 guest 取得 192.168.150.58，可与宿主双向 ping，经该网卡访问公网 100% 失败；详情页按 MAC 分列 default/hostonly0 租约 IP。期间修复运行中 q35 热插第二块网卡报「没有更多可用 PCI 插槽」：QEMU 不支持热插 pcie-root-port，现降级只写配置并提示「关机重启后生效」，NAT/仅主机/添加网卡三条路径统一处理。全量 ctest 44/44。证据 `evidence/M3b/T-38_HostOnly_验证记录.md`、`ui/T38_HostOnly_*.png`、`T-38_HostOnly_*.log`。
 
 ---
 
@@ -62,7 +63,7 @@
 | T-12 | UEFI 关机态快照能力已通过；运行态拒绝与 UI 门控为子项 | 需带 UEFI 桌面 guest 的完整快照流程 |
 | G3 评审 | **已签字通过（2026-12-05，3 项受限）**，进入 M3a 端到端 | — |
 | M3a 剩余 4 项 | **已完成（2026-12-05）**：T-13 UEFI nvram 克隆、T-29 ISO 库导入后启动、T-30 pkexec 读日志、T-31 错误中文映射 | 证据 `evidence/M3a/M3a-B_T-13_T-29_T-30_T-31_V1验证记录.md` |
-| T-38 | NAT 一键上网 + IP 直显；桥接灰置文案与原因；polkit 触点计数 | **已完成（2026-12-05）**：guest ping/DNS/curl 公网成功，guest IP 与宿主 DHCP 租约一致；应用列表/详情页直显 IP；桥接灰置原因经实机复核；polkit 2 个触点；证据 `evidence/M3b/T-38_验证记录.md` | — |
+| T-38 | NAT 一键上网 + IP 直显；桥接灰置文案与原因；polkit 触点计数 | **已完成（2026-12-05）**：guest ping/DNS/curl 公网成功，guest IP 与宿主 DHCP 租约一致；应用列表/详情页直显 IP；桥接灰置原因经实机复核；polkit 2 个触点；**Host-Only 扩展同批通过（hostonly0、双网卡 IP、外网隔离、PCI 插槽降级）**；证据 `evidence/M3b/T-38_验证记录.md`、`evidence/M3b/T-38_HostOnly_验证记录.md` | — |
 
 ---
 
@@ -73,7 +74,8 @@
 3. **T-07 已完成（2026-12-05）**：Win11 26H2 ISO 校验通过；0.5.0-36 将 Win11 模板改为 secboot OVMF + SMM（普通 OVMF 会被安装器拒绝）；随后在 Date 盘建 `m4-test-win11-pool`（99 GiB），产品向导端到端创建 `m4-test-win11`，安装器通过硬件检查并识别 64.0 GB SATA 磁盘，B17 定稿 VGA。测试域/池/ISO 副本已清理。
 4. **G3 门评审已签字（2026-12-05）**：用户接受 T-07/T-12/T-27 三项受限，G3 有条件通过；M3a-A 已完成 6 项端到端（T-09/10/11/14/15/28），期间修复计算冷配置重启与快照状态守卫两处缺陷（0.5.0-34），证据见 `evidence/M3a/M3a-A_T-09_T-10_T-11_T-14_T-15_T-28_V1验证记录.md`。
 5. **M3a-B 已完成（2026-12-05）**：T-13/29/30/31 端到端通过，M3a 收口 10/10；期间修复 UEFI 详情解析、ISO 导入 100% 崩溃、缺盘错误映射、启动失败仍拉起 virt-viewer 四处问题（0.5.0-35），证据见 `evidence/M3a/M3a-B_T-13_T-29_T-30_T-31_V1验证记录.md`。下一阶段为 M3b（T-38）与 G4a/G4 门评审。
-6. **M3b T-38 已完成（2026-12-05）**：V1 内 guest 实际访问公网（ping/DNS/curl 200）成功；guest `192.168.122.195` 与 `virsh net-dhcp-leases` 的 IP/MAC/主机名一致；应用列表与详情页直显 IP，一键 NAT 幂等；桥接按钮灰置并直接说明「宿主仅有无线网卡」（lspci 仅 Wi-Fi AX201）；polkit 保持 2 个触点；全量 ctest 44/44。证据 `evidence/M3b/T-38_验证记录.md`、`evidence/M3b/ui/T38_*.png`、`evidence/M3b/T-38_*.log`。下一步进入 G4a/G4 门评审与 M4。
+6. **M3b T-38 已完成（2026-12-05）**：V1 内 guest 实际访问公网（ping/DNS/curl 200）成功；guest `192.168.122.195` 与 `virsh net-dhcp-leases` 的 IP/MAC/主机名一致；应用列表与详情页直显 IP，一键 NAT 幂等；桥接按钮灰置并直接说明「宿主仅有无线网卡」（lspci 仅 Wi-Fi AX201）；polkit 保持 2 个触点；全量 ctest 44/44。证据 `evidence/M3b/T-38_验证记录.md`、`evidence/M3b/ui/T38_*.png`、`evidence/M3b/T-38_*.log`。
+7. **Host-Only 扩展与 G4a 正式评审（2026-12-05）**：新增 `hostonly0` 隔离网络与网络页入口，V1 内完成双网卡 IP、宿主双向互通、外网隔离实测；修复 q35 运行态热插第二块网卡无 PCIe 插槽的真实缺陷（降级写配置并提示重启）；G4a 正式评审记录见 `evidence/G4a_正式评审_2026-12-05.md`，覆盖 M3a 10/10 与 M3b 1/1。下一步为 M4 上架打磨与 G4 门评审。
 
 ---
 
