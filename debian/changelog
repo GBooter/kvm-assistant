@@ -1,3 +1,10 @@
+kvm-assistant (0.5.0-33) unstable; urgency=medium
+
+  * 列表页对关机态 UEFI 虚拟机预先置灰「重命名」并给出原因提示：libvirt
+    改名不会同步 NVRAM 路径，避免用户点开后才看到失败。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Fri, 05 Dec 2026 17:40:00 +0800
+
 kvm-assistant (0.5.0-32) unstable; urgency=medium
 
   * 修复「ISO 库 → 清理未用」永远提示「没有满足条件的池内 ISO」：池内 ISO

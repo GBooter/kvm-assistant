@@ -580,7 +580,13 @@ void VmListPage::updateActions()
     m_saveAction->setEnabled(enabled && one && vmstate::canSave(state));
     m_restoreAction->setEnabled(enabled && one && state == vmstate::PowerState::Shutoff);
     m_discardAction->setEnabled(enabled && one && state == vmstate::PowerState::Shutoff);
-    m_renameAction->setEnabled(enabled && one && state == vmstate::PowerState::Shutoff);
+    const auto *selected = selectedInfo();
+    const bool uefiRenameBlocked = selected && selected->uefi;
+    m_renameAction->setEnabled(enabled && one && state == vmstate::PowerState::Shutoff
+                               && !uefiRenameBlocked);
+    m_renameAction->setToolTip(uefiRenameBlocked
+                                   ? tr("UEFI 虚拟机重命名后 NVRAM 不会同步，已禁用")
+                                   : QString());
     m_noteAction->setEnabled(enabled && one);
     m_mediaAction->setEnabled(enabled && one);
     m_sendKeyAction->setEnabled(enabled && one && state == vmstate::PowerState::Running);

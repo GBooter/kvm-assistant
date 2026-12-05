@@ -1,5 +1,7 @@
 #include "libvirtreader.h"
 
+#include "libvirtwriter.h" // isUefiXml：重命名预置灰只需关机态判断
+
 #include <libvirt/virterror.h>
 
 #include <QXmlStreamReader>
@@ -100,6 +102,16 @@ QVector<DomainInfo> listDomains(virConnectPtr conn, QString *error)
         int autostart = 0;
         if (virDomainGetAutostart(domain, &autostart) == 0)
             info.autostart = autostart != 0;
+
+        // 仅关机态取固件类型：列表页据此预先置灰 UEFI 重命名（NVRAM 不同步）。
+        if (info.state == vmstate::PowerState::Shutoff) {
+            if (char *xml = virDomainGetXMLDesc(domain, VIR_DOMAIN_XML_INACTIVE)) {
+                info.uefi = libvirtwrite::isUefiXml(QString::fromUtf8(xml));
+                free(xml);
+            } else {
+                virResetLastError();
+            }
+        }
 
         if (char *note = virDomainGetMetadata(
                 domain, VIR_DOMAIN_METADATA_DESCRIPTION, nullptr, 0)) {

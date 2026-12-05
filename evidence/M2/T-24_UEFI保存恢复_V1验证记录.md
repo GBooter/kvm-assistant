@@ -31,7 +31,20 @@
 
 结论：**通过**——保存/恢复保留内存运行态（boot_id、开机时间不变），UEFI NVRAM 启动项在恢复后保持一致。
 
-## 4. TPM 说明（环境限制）
+## 4. 放弃保存（discard）
+
+补充于 2026-12-05（产品 0.5.0-33），使用独立 BIOS 测试域 `m2-test-discard`（256 MiB 空 qcow2，无引导介质）：
+
+| 步骤 | 操作 | 观测 |
+|---|---|---|
+| 1 | `virsh start m2-test-discard` → `virsh managedsave` | `virsh dominfo`：状态 关闭、管理的保存 **是** |
+| 2 | 产品选中该域 → 更多 → 放弃保存 | 横幅「已放弃保存状态: m2-test-discard」 |
+| 3 | 复核 | `virsh dominfo`：状态 关闭、管理的保存 **否**；域定义保留 |
+
+- 证据：`evidence/M2/ui/T24_discard_menu.png`、`evidence/M2/ui/T24_discard_done.png`。
+- 结论：通过——只删除 managed save 状态，不删除域定义与磁盘。
+
+## 5. TPM 说明（环境限制）
 
 按 `<tpm model='tpm-crb'><backend type='emulator' version='2.0'/></tpm>` 定义时 libvirt 报
 「不支持的配置：不支持 TPM 版本 '2.0'」（V1 的 swtpm 为 0.7.0，低于 libvirt 支持 TPM 2.0 所需版本；

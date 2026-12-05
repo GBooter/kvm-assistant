@@ -23,6 +23,8 @@ struct DomainInfo {
     QString ip;
     QString note;
     bool autostart = false;
+    // 仅关机态读取（供重命名预置灰）：UEFI 域改名后 NVRAM 不会同步。
+    bool uefi = false;
 };
 
 struct PoolInfo {
