@@ -51,7 +51,7 @@ DomainSpec defaultsFor(OsFamily os)
         spec.firmware = Firmware::Uefi;
         spec.diskBus = DiskBus::Sata;
         spec.nic = NicModel::E1000e;
-        spec.video = VideoModel::Vga;   // B17 待 Win11 实测定稿，先取 VGA 兼容回落
+        spec.video = VideoModel::Vga;   // B17：实测定稿 VGA（安装器无 QXL 驱动依赖）
         spec.tpm = false;
         break;
     case OsFamily::Windows11:
@@ -60,8 +60,12 @@ DomainSpec defaultsFor(OsFamily os)
         spec.firmware = Firmware::Uefi;
         spec.diskBus = DiskBus::Sata;
         spec.nic = NicModel::E1000e;
-        spec.video = VideoModel::Vga;
+        spec.video = VideoModel::Vga;   // B17：实测定稿 VGA（安装器无 QXL 驱动依赖）
         spec.tpm = true;
+        // Win11 安装器要求 Secure Boot：使用 secboot OVMF 并启用 SMM（实测非 secboot 会报
+        // “这台电脑当前不满足 Windows 11 系统要求：该电脑必须支持安全启动”）。
+        spec.ovmfCodePath = QStringLiteral("/usr/share/OVMF/OVMF_CODE_4M.secboot.fd");
+        spec.smm = true;
         break;
     case OsFamily::Linux:
     default:
@@ -131,6 +135,8 @@ BuildResult build(const DomainSpec &spec)
     if (spec.os == OsFamily::Windows11) {
         if (!spec.tpm)
             result.errors << QStringLiteral("Windows 11 必须启用 TPM 2.0");
+        if (!spec.smm)
+            result.errors << QStringLiteral("Windows 11 必须启用安全启动（SMM）");
         if (spec.memoryMiB < 4096)
             result.errors << QStringLiteral("Windows 11 内存不得低于 4 GiB");
         if (spec.vcpu < 2)
@@ -203,6 +209,11 @@ BuildResult build(const DomainSpec &spec)
     w.writeStartElement(QStringLiteral("features"));
     w.writeEmptyElement(QStringLiteral("acpi"));
     w.writeEmptyElement(QStringLiteral("apic"));
+    if (spec.smm) {
+        w.writeStartElement(QStringLiteral("smm"));
+        w.writeAttribute(QStringLiteral("state"), QStringLiteral("on"));
+        w.writeEndElement();
+    }
     w.writeEndElement();
 
     w.writeStartElement(QStringLiteral("cpu"));

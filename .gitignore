@@ -9,6 +9,7 @@
 *.user
 *.user.*
 *.autosave
+*.iso
 .DS_Store
 debian/.debhelper/
 debian/debhelper-build-stamp

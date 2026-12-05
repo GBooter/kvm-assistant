@@ -1,3 +1,16 @@
+kvm-assistant (0.5.0-36) unstable; urgency=medium
+
+  * Win11 模板改用 Secure Boot 固件：OVMF_CODE_4M.secboot.fd + SMM，
+    varstore 仍用 OVMF_VARS_4M.fd。实测普通 UEFI 固件会在安装器报
+    「这台电脑当前不满足 Windows 11 系统要求：该电脑必须支持安全启动」，
+    secboot + SMM 可正常进入许可条款与磁盘选择（识别 64.0 GB SATA 磁盘）。
+  * Win11 就绪度检测同步要求 secboot 固件在位。
+  * B17 显卡定稿 VGA：实测安装器全程渲染正常，无 QXL 驱动依赖。
+  * 新增/调整 xmlbuilder 断言：Win11 必须带 SMM 与 secboot OVMF，
+    Win10 保持普通 OVMF 且不带 SMM。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Fri, 05 Dec 2026 21:40:00 +0800
+
 kvm-assistant (0.5.0-35) unstable; urgency=medium
 
   * 修复详情页 UEFI 虚拟机固件显示为 BIOS、引导顺序为空：libvirt 9.10 的

@@ -56,6 +56,7 @@ struct DomainSpec {
     VideoModel video = VideoModel::Qxl;
     QString mac;                       // 空 = 交给 libvirt 生成
     bool tpm = false;                  // Win11 必须为 true
+    bool smm = false;                  // Win11：Secure Boot 固件（secboot OVMF）要求 SMM
     QString ovmfCodePath = QStringLiteral("/usr/share/OVMF/OVMF_CODE_4M.fd");
     QString ovmfVarsPath = QStringLiteral("/usr/share/OVMF/OVMF_VARS_4M.fd");
     QString nvramPath;                 // 空 = 由域名推导

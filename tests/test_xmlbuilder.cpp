@@ -137,10 +137,16 @@ static void testDefaults()
     check(win10.firmware == Firmware::Uefi && win10.diskBus == DiskBus::Sata
           && win10.nic == NicModel::E1000e && win10.video == VideoModel::Vga
           && !win10.tpm, "win10 defaults: UEFI/SATA/e1000e/vga/no tpm");
+    check(!win10.smm
+          && win10.ovmfCodePath == QLatin1String("/usr/share/OVMF/OVMF_CODE_4M.fd"),
+          "win10 defaults: no SMM, plain OVMF");
 
     const DomainSpec win11 = defaultsFor(OsFamily::Windows11);
     check(win11.firmware == Firmware::Uefi && win11.tpm
           && win11.diskSizeGiB == 64, "win11 defaults: UEFI + TPM + 64 GiB");
+    check(win11.smm
+          && win11.ovmfCodePath == QLatin1String("/usr/share/OVMF/OVMF_CODE_4M.secboot.fd"),
+          "win11 defaults: SMM + secboot OVMF");
 }
 
 static void testLinuxXml()
@@ -226,8 +232,11 @@ static void testWindowsXml()
     check(wellFormed(win11.xml), "win11 xml well-formed");
     const auto els = elements(win11.xml);
 
-    check(textOf(els, QStringLiteral("loader")) == QLatin1String("/usr/share/OVMF/OVMF_CODE_4M.fd"),
-          "win11 OVMF code path");
+    check(textOf(els, QStringLiteral("loader"))
+          == QLatin1String("/usr/share/OVMF/OVMF_CODE_4M.secboot.fd"),
+          "win11 secboot OVMF code path");
+    check(hasAttrValue(els, QStringLiteral("smm"), QStringLiteral("state"), QStringLiteral("on")),
+          "win11 SMM enabled for Secure Boot");
     check(textOf(els, QStringLiteral("nvram"))
           == QLatin1String("/var/lib/libvirt/qemu/nvram/m2-test-win11_VARS.fd"),
           "win11 nvram path derived from name");
@@ -243,7 +252,7 @@ static void testWindowsXml()
     check(hasAttrValue(els, QStringLiteral("model"), QStringLiteral("type"), QStringLiteral("e1000e")),
           "win11 nic e1000e");
     check(hasAttrValue(els, QStringLiteral("model"), QStringLiteral("type"), QStringLiteral("vga")),
-          "win11 video vga (B17 pending)");
+          "win11 video vga (B17)");
     check(attrOf(els, QStringLiteral("memballoon"), QStringLiteral("model")) == QLatin1String("none"),
           "win11 memballoon none");
 
@@ -251,6 +260,9 @@ static void testWindowsXml()
     check(win10.ok, "win10 build ok");
     const auto win10Els = elements(win10.xml);
     check(has(win10Els, QStringLiteral("loader")), "win10 UEFI loader");
+    check(textOf(win10Els, QStringLiteral("loader"))
+          == QLatin1String("/usr/share/OVMF/OVMF_CODE_4M.fd"), "win10 plain OVMF code path");
+    check(!has(win10Els, QStringLiteral("smm")), "win10 has no SMM");
     check(!has(win10Els, QStringLiteral("tpm")), "win10 has no TPM");
 
     // C12：第二光驱（virtio-win 驱动 ISO）
@@ -330,6 +342,10 @@ static void testValidation()
     s = windowsSpec(OsFamily::Windows11);
     s.tpm = false;
     check(errorsContain(build(s), QStringLiteral("TPM")), "win11 without TPM rejected");
+
+    s = windowsSpec(OsFamily::Windows11);
+    s.smm = false;
+    check(errorsContain(build(s), QStringLiteral("安全启动")), "win11 without SMM rejected");
 
     s = windowsSpec(OsFamily::Windows11);
     s.memoryMiB = 2048;

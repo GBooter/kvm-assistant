@@ -191,8 +191,10 @@ QVector<CardResult> EnvDetector::detectLocal()
     // detectAll() 会再按 enum 排序合并 libvirt 三项。
     results << groups(inEtcGroup, effective);
 
+    // Win11 安装器要求 Secure Boot，secboot 固件是硬前提。
     const bool ovmf = QFileInfo::exists(QStringLiteral("/usr/share/OVMF/OVMF_CODE_4M.fd"))
-                      && QFileInfo::exists(QStringLiteral("/usr/share/OVMF/OVMF_VARS_4M.fd"));
+                      && QFileInfo::exists(QStringLiteral("/usr/share/OVMF/OVMF_VARS_4M.fd"))
+                      && QFileInfo::exists(QStringLiteral("/usr/share/OVMF/OVMF_CODE_4M.secboot.fd"));
     const bool swtpm = !QStandardPaths::findExecutable(QStringLiteral("swtpm")).isEmpty();
     results << win11Ready(ovmf, swtpm);
     return results;

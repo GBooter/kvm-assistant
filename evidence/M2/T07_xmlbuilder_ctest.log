@@ -1,0 +1,27 @@
+Internal ctest changing into directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build
+UpdateCTestConfiguration  from :/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/DartConfiguration.tcl
+Parse Config file:/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/DartConfiguration.tcl
+UpdateCTestConfiguration  from :/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/DartConfiguration.tcl
+Parse Config file:/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/DartConfiguration.tcl
+Test project /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 7
+    Start 7: xmlbuilder
+
+7: Test command: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests/kvm-assistant-test-xmlbuilder
+7: Working Directory: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build/tests
+7: Test timeout computed to be: 1500
+7: PASS: xmlbuilder 76 checks, 0 failures
+1/1 Test #7: xmlbuilder .......................   Passed    0.00 sec
+
+The following tests passed:
+	xmlbuilder
+
+100% tests passed, 0 tests failed out of 1
+
+Total Test time (real) =   0.01 sec
