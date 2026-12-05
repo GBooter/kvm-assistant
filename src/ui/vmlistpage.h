@@ -51,6 +51,7 @@ private:
     const libvirtdata::DomainInfo *selectedInfo() const;
     void openDisplay(const QString &name);
     void updateEmptyState();
+    void restoreSelection(const QStringList &names);
 
     VmListModel *m_model = nullptr;
     LibvirtService *m_service = nullptr;
@@ -84,6 +85,7 @@ private:
     QProgressDialog *m_importProgress = nullptr;
 
     QVector<libvirtdata::PoolDetail> m_pools;
+    QStringList m_selectionBeforeReset;
 
     bool m_connected = false;
 };

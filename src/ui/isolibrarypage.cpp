@@ -403,6 +403,9 @@ void IsoLibraryPage::rebuildEntries()
             entry.poolName = pool.name;
             entry.sizeBytes = volume.capacityGiB * GiB;
             entry.imported = true;
+            // 池内 ISO 没有「最近使用」记录时，用文件修改时间参与「清理未用」判定，
+            // 否则导入过的镜像永远无法被清理。
+            entry.modified = QFileInfo(volume.path).lastModified();
             m_entries.append(entry);
         }
     }

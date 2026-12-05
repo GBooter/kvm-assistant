@@ -662,10 +662,15 @@ QString CreateWizard::selectedPoolName() const
 qint64 CreateWizard::selectedPoolFreeGiB() const
 {
     if (customStorage()) {
-        const QString path = m_customPath->text().trimmed();
+        const QString path = QDir::cleanPath(m_customPath->text().trimmed());
         if (path.isEmpty())
             return 0;
-        QStorageInfo storage(path);
+        // 目录可能尚未创建：向上取最近的已存在祖先判断空间，
+        // 否则新建目录会因 QStorageInfo 无效被误判为「空间不足」。
+        QDir dir(path);
+        while (!dir.exists() && !dir.isRoot() && dir.cdUp()) {
+        }
+        QStorageInfo storage(dir.exists() ? dir.absolutePath() : QDir::rootPath());
         if (!storage.isValid())
             return 0;
         return storage.bytesAvailable() / (1024LL * 1024 * 1024);

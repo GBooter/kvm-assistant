@@ -1,7 +1,7 @@
 # KVM助手 一期功能缺口收尾计划
 
-- 版本：v1.4（v1.2 补记 Track V 的 T-33/T-35/T-02 已在 V1 端到端通过；v1.3 补记 V3 创建链路跑通与两处缺陷修复：进度框空指针崩溃、列表空态不刷新；v1.4 补记 E1/T-06 与 M2-⑧ 在 V1 端到端通过）
-- 依据：《KVM助手-详细开发指导方案.md》v4.3（§2.1.4、§2.2.2、§2.4.5、§2.4.8、§2.5、§3.1）、《KVM助手-验收追溯矩阵.md》v1.49
+- 版本：v1.5（v1.2 补记 Track V 的 T-33/T-35/T-02 已在 V1 端到端通过；v1.3 补记 V3 创建链路跑通与两处缺陷修复：进度框空指针崩溃、列表空态不刷新；v1.4 补记 E1/T-06 与 M2-⑧ 在 V1 端到端通过；v1.5 补记 E2/E3/E4 收口：T-08/T-22/T-23/T-24/T-25/T-26/T-36/T-37、T-32a/T-34 在 V1 端到端通过，T-27 部分通过；修复刷新清空选中、向导新目录空间误判、ISO 清理候选缺 mtime 三处缺陷）
+- 依据：《KVM助手-详细开发指导方案.md》v4.3（§2.1.4、§2.2.2、§2.4.5、§2.4.8、§2.5、§3.1）、《KVM助手-验收追溯矩阵.md》v1.50
 - 范围：一期已声明但**尚未落地或仅部分落地**的功能项；二期内容（桥接、端口转发、固件切换等）不在本计划内；**链接克隆经用户决策以 M3a-⑫ 纳入本期收尾**。
 - 工作方式沿用现有微循环：**提案 → 影响分析 → 审计确认 → 明确授权 → 实施 → 全量 ctest → V1 证据 → 矩阵/计划更新 → git 提交**。
 - 硬约束不变：不在宿主安装/卸载 KVM 组件；不触碰宿主生产域 `linux2022` 与既有池；不改宿主网络；子项证据不记为端到端通过；仅测试环境（V1）内改 guest。
@@ -324,3 +324,8 @@ Track V 验收（环境就绪即做，可与上述并行）
 | Track V：T-33/T-35/T-02 | 已完成（V1 端到端：iU 应用内修复为 ii；装 virt-viewer 后卸载预检保留；重新登录门中断后重启自动续跑 S5→S6 且不重复装包） | `evidence/M1/T-33_T-35_V1验证记录.md`、`ui/T-33_*.png`、`ui/T-35_consumer_precheck.png`；`evidence/M1/T-02_V1验证记录.md`、`ui/T-02_*.png` |
 | V3：创建链路与两处缺陷 | 已完成（V1 内向导创建 Windows10/UEFI 测试域并运行成功；修复 ISO 导入 100% 时进度框空指针崩溃、列表空态占位页不刷新） | `evidence/M2/V3_创建与列表缺陷修复_V1验证记录.md`、`evidence/M2/ui/V3_*.png` |
 | Track V 验收闭环 | 按环境推进（剩余 M2/M3a/V3 系列） | — |
+| E2：T-22/T-23/T-24/T-25/T-26 | **已完成（V1 端到端：换盘 guest 识别、CAD 触发重启、UEFI managed save 恢复保内存与 NVRAM、批量启停/强制断电/重启、真实 DHCP 租约 IP）** | `evidence/M2/E2_T-22_23_25_V1验证记录.md`、`evidence/M2/T-24_UEFI保存恢复_V1验证记录.md`、`evidence/M2/T-26_V1验证记录.md`、`ui/E2_*.png`、`ui/T24_*.png`、`ui/T26_ip_list.png` |
+| E2：T-27 设备模板 | 部分完成（设备与 guest vdagent 在位；客机无桌面，剪贴板/绝对指针桌面级联动受限） | `evidence/M2/T-27_V1验证记录.md`、`evidence/M2/T-27_device_xml.txt` |
+| E3：T-36/T-08/T-37 | **已完成（V1 端到端：向导加盘 guest 见 vdb；自定义目录池建卷运行；0600 ISO 拖拽导入换盘且清理只删池卷）** | `evidence/M2/ui/T36_*.png`、`evidence/M2/T-08_V1验证记录.md`、`evidence/M2/T-37_V1验证记录.md`、`ui/T08_*.png`、`ui/T37_*.png` |
+| E4：T-32a/T-34 | **已完成（V1 端到端：virt-manager 共存双向操作；/dev/kvm 缺失故障注入文案与恢复）** | `evidence/M1/T-32a_V1验证记录.md`、`evidence/M1/T-34_V1验证记录.md`、`ui/T32a_*.png`、`ui/T34_kvm_*.png` |
+| 收尾缺陷修复 | 已完成（0.5.0-30 刷新保选中；0.5.0-31 新目录空间判定；0.5.0-32 ISO 清理候选 mtime；ctest 44/44） | `debian/changelog`、`src/ui/vmlistpage.cpp`、`src/ui/wizard/createwizard.cpp`、`src/ui/isolibrarypage.cpp` |

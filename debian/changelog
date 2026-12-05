@@ -1,3 +1,27 @@
+kvm-assistant (0.5.0-32) unstable; urgency=medium
+
+  * 修复「ISO 库 → 清理未用」永远提示「没有满足条件的池内 ISO」：池内 ISO
+    没有「最近使用」记录时改用文件修改时间参与判定，导入过的镜像可被清理；
+    提示中的「不会删除原始文件」保持不变。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Fri, 05 Dec 2026 17:20:00 +0800
+
+kvm-assistant (0.5.0-31) unstable; urgency=medium
+
+  * 修复新建虚拟机「新建存储位置」输入尚不存在的目录时被误判为「空间不足」：
+    改为向上取最近的已存在祖先目录计算可用空间，与创建时自动 mkpath 的行为
+    保持一致。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Fri, 05 Dec 2026 17:00:00 +0800
+
+kvm-assistant (0.5.0-30) unstable; urgency=medium
+
+  * 修复虚拟机列表每 3 秒刷新后选中行丢失，导致「更多」菜单与操作按钮在
+    刷新瞬间失效的问题：在模型 reset 前记录选中域名，reset 后按名称恢复选中
+    并同步操作可用态。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Fri, 05 Dec 2026 16:30:00 +0800
+
 kvm-assistant (0.5.0-29) unstable; urgency=medium
 
   * 修复新建虚拟机在 ISO 导入进度到 100% 时的崩溃：domainCreated（队列连接）

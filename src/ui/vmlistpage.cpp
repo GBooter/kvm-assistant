@@ -153,6 +153,16 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     layout->addWidget(m_stack, 1);
 
     // ---- 连接 ----
+    // 列表约每 3 秒刷新一次；模型 reset 会清空选中，导致「更多」菜单/操作按钮失效。
+    // 刷新前后按名称恢复选中，保证用户的选择不因后台刷新丢失。
+    connect(m_model, &QAbstractItemModel::modelAboutToBeReset, this, [this] {
+        m_selectionBeforeReset = selectedNames();
+    });
+    connect(m_model, &QAbstractItemModel::modelReset, this, [this] {
+        if (!m_selectionBeforeReset.isEmpty())
+            restoreSelection(m_selectionBeforeReset);
+        updateActions();
+    });
     connect(refresh, &QToolButton::clicked, this, &VmListPage::refreshRequested);
     connect(m_createAction, &QAction::triggered, this, &VmListPage::createRequested);
     connect(m_importAction, &QAction::triggered, this, &VmListPage::importBackup);
@@ -503,6 +513,19 @@ QStringList VmListPage::selectedNames() const
             names << info->name;
     }
     return names;
+}
+
+void VmListPage::restoreSelection(const QStringList &names)
+{
+    QItemSelectionModel *selection = m_view->selectionModel();
+    if (!selection)
+        return;
+    for (int row = 0; row < m_model->rowCount(); ++row) {
+        const auto *info = m_model->domainAt(row);
+        if (info && names.contains(info->name))
+            selection->select(m_model->index(row, 0),
+                              QItemSelectionModel::Select | QItemSelectionModel::Rows);
+    }
 }
 
 QString VmListPage::singleSelectedName()
