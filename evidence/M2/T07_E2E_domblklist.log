@@ -1,0 +1,14 @@
+ 目标   源
+---------------------------------------------------------------
+ sda    /media/Another/Date/m4-test-win11/m4-test-win11.qcow2
+ sdb    /var/tmp/t07-win11.iso
+
+名称：       m4-test-win11-pool
+UUID:           eeeb68f8-a3f8-43ad-85ab-efbb32d2284c
+状态：       运行
+持久：       是
+自动启动： 否
+容量：       316.57 GiB
+分配：       216.94 GiB
+可用：       99.64 GiB
+
