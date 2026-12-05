@@ -270,6 +270,8 @@ void fillDomainDetail(virConnectPtr conn, DomainDetail &detail, const QString &x
             const QXmlStreamAttributes attrs = reader.attributes();
             if (name == QLatin1String("os")) {
                 inOs = true;
+                if (attrs.value(QLatin1String("firmware")) == QLatin1String("efi"))
+                    detail.uefi = true;
             } else if (name == QLatin1String("devices")) {
                 inDevices = true;
             } else if (name == QLatin1String("vcpu")) {
@@ -283,8 +285,9 @@ void fillDomainDetail(virConnectPtr conn, DomainDetail &detail, const QString &x
                 if (attrs.value(QLatin1String("type")) == QLatin1String("pflash"))
                     detail.uefi = true;
             } else if (inOs && name == QLatin1String("firmware")) {
-                if (reader.readElementText() == QLatin1String("efi"))
-                    detail.uefi = true;
+                // libvirt 9.10 的 <os firmware='efi'> 下会带 <feature> 子元素；
+                // 此处不能 readElementText（遇子元素会置解析错误并吞掉后续 loader/boot）。
+                detail.uefi = true;
             } else if (inOs && name == QLatin1String("boot")) {
                 const QString dev = attrs.value(QLatin1String("dev")).toString();
                 if (!dev.isEmpty())

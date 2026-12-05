@@ -8,6 +8,7 @@
 #include "base/isolibrary.h"
 #include "base/libvirttypes.h"
 
+#include <QPointer>
 #include <QVector>
 #include <QWidget>
 
@@ -70,6 +71,7 @@ private:
     void startImportToPool(const QString &pool, const QString &path);
     QString defaultPoolName() const;
     void setDownloadActive(bool active);
+    void closeProgress();
 
     LibvirtService *m_service = nullptr;
     VmListModel *m_vmModel = nullptr;
@@ -85,7 +87,7 @@ private:
     QPushButton *m_importButton = nullptr;
     QPushButton *m_mountButton = nullptr;
     QPushButton *m_cleanupButton = nullptr;
-    QProgressDialog *m_progress = nullptr;
+    QPointer<QProgressDialog> m_progress;
     IsoDownloader *m_downloader = nullptr;
     QProgressDialog *m_downloadDialog = nullptr;
     QString m_pendingImportPath;

@@ -345,17 +345,20 @@ void IsoLibraryPage::onDownloadFinished(bool ok, const QString &filePath,
 void IsoLibraryPage::handleIsoImported(bool ok, const QString &sourcePath,
                                        const QString &volumePath)
 {
-    if (m_pendingImportPath.isEmpty() || sourcePath != m_pendingImportPath)
+    if (m_pendingImportPath.isEmpty()) {
+        // 直接从扫描目录导入（非 URL 下载）也以 isoImported 为完成信号：
+        // 先关闭进度框，避免排队中的进度信号打到已销毁的窗口。
+        closeProgress();
+        if (ok)
+            rebuildEntries();
+        return;
+    }
+    if (sourcePath != m_pendingImportPath)
         return;
 
     const QString source = m_pendingImportPath;
     m_pendingImportPath.clear();
-
-    if (m_progress) {
-        m_progress->close();
-        m_progress->deleteLater();
-        m_progress = nullptr;
-    }
+    closeProgress();
 
     if (!ok || volumePath.isEmpty()) {
         showResult(false, tr("导入失败，下载文件保留在：%1").arg(source));
@@ -531,6 +534,7 @@ void IsoLibraryPage::importSelected()
         return;
     }
 
+    closeProgress();
     auto *dialog = new QProgressDialog(tr("正在导入 ISO…"), tr("取消"), 0, 100, this);
     dialog->setWindowModality(Qt::WindowModal);
     dialog->setMinimumDuration(0);
@@ -561,6 +565,7 @@ void IsoLibraryPage::startImportToPool(const QString &pool, const QString &path)
         return;
     }
 
+    closeProgress();
     auto *dialog = new QProgressDialog(tr("正在导入 ISO…"), tr("取消"), 0, 100, this);
     dialog->setWindowModality(Qt::WindowModal);
     dialog->setMinimumDuration(0);
@@ -658,11 +663,7 @@ void IsoLibraryPage::cleanupUnused()
 
 void IsoLibraryPage::showResult(bool ok, const QString &message)
 {
-    if (m_progress) {
-        m_progress->close();
-        m_progress->deleteLater();
-        m_progress = nullptr;
-    }
+    closeProgress();
     if (ok) {
         m_status->setText(message);
         m_status->setToolTip(QString());
@@ -679,11 +680,24 @@ void IsoLibraryPage::showResult(bool ok, const QString &message)
         emit refreshRequested();
 }
 
+void IsoLibraryPage::closeProgress()
+{
+    if (!m_progress)
+        return;
+    QProgressDialog *dialog = m_progress;
+    m_progress = nullptr;
+    // 关闭进度框可能触发 canceled()，先断开避免误走取消清理。
+    dialog->disconnect(this);
+    dialog->close();
+    dialog->deleteLater();
+}
+
 void IsoLibraryPage::showImportProgress(int percent, const QString &message)
 {
     if (!m_progress)
         return;
     m_progress->setValue(qBound(0, percent, 100));
-    if (!message.isEmpty())
+    // setValue 到最大值时进度框可能已自行关闭并销毁，QPointer 随之归零。
+    if (!message.isEmpty() && m_progress)
         m_progress->setLabelText(message);
 }

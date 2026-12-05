@@ -1,3 +1,19 @@
+kvm-assistant (0.5.0-35) unstable; urgency=medium
+
+  * 修复详情页 UEFI 虚拟机固件显示为 BIOS、引导顺序为空：libvirt 9.10 的
+    <os firmware='efi'> 携带 <feature> 子元素，按文本读取会触发 XML 解析
+    错误并吞掉后续 <loader>/<boot>；改为识别 os 的 firmware 属性与
+    <firmware> 元素，不再整段读取文本。
+  * 修复 ISO 库导入完成时崩溃：进度到 100% 时 QProgressDialog 可能自行关闭
+    并销毁，随后再 setLabelText 会空指针崩溃；改用 QPointer 并在 setValue
+    后复查，同时在 isoImported 时统一关闭进度框。
+  * 补充启动缺盘错误的中文映射（中英文原文均可识别），原文保留在状态栏
+    提示中；新增 2 条 errorl10n 断言。
+  * 自动打开显示改为在域确认运行后触发；启动失败时不再残留等待中的
+    virt-viewer 窗口。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Fri, 05 Dec 2026 18:55:00 +0800
+
 kvm-assistant (0.5.0-34) unstable; urgency=medium
 
   * 修复「保存并重启」后 CPU/内存修改不生效：guest 内 reboot 不会重新加载

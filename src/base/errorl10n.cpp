@@ -57,6 +57,13 @@ Result translate(const QString &raw)
 
     if (isBusyPackageError(raw))
         return mapTo(QStringLiteral("系统正在安装或更新软件，请稍后重试（不会抢占软件包锁）。"));
+    if (text.contains(QStringLiteral("无法访问存储文件"))
+        || text.contains(QStringLiteral("cannot access storage file"))
+        || text.contains(QStringLiteral("could not open disk image"))
+        || text.contains(QStringLiteral("unable to open disk path"))) {
+        return mapTo(QStringLiteral("虚拟机磁盘文件不存在或无法访问：文件可能已被移动、删除，"
+                                    "或当前用户无读取权限；请检查磁盘配置后重试。"));
+    }
     if (containsAny(text, {QStringLiteral("permission denied"),
                            QStringLiteral("authentication"),
                            QStringLiteral("not authorized"),

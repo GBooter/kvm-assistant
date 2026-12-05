@@ -162,6 +162,7 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
         if (!m_selectionBeforeReset.isEmpty())
             restoreSelection(m_selectionBeforeReset);
         updateActions();
+        openPendingViewers();
     });
     connect(refresh, &QToolButton::clicked, this, &VmListPage::refreshRequested);
     connect(m_createAction, &QAction::triggered, this, &VmListPage::createRequested);
@@ -170,18 +171,10 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
         const QStringList names = selectedNames();
         if (names.isEmpty())
             return;
+        m_pendingAutoOpen.clear();
+        if (m_appConfig && m_appConfig->autoOpenViewer())
+            m_pendingAutoOpen = names;
         m_service->startDomains(names);
-        if (!m_appConfig || !m_appConfig->autoOpenViewer())
-            return;
-        // --wait 让 virt-viewer 等到域真正启动；批量启动只提示首条错误。
-        QString firstError;
-        for (const QString &name : names) {
-            QString error;
-            if (!viewer::launch(name, true, &error) && firstError.isEmpty())
-                firstError = error;
-        }
-        if (!firstError.isEmpty())
-            showOperationResult(false, tr("启动后打开显示失败：%1").arg(firstError));
     });
     connect(m_shutdownAction, &QAction::triggered, this, [this] {
         const QStringList names = selectedNames();
@@ -388,6 +381,8 @@ void VmListPage::showOperationResult(bool ok, const QString &message)
         m_status->setText(message);
         m_status->setToolTip(QString());
     } else {
+        // 启动失败时不要再打开显示，避免 virt-viewer 一直等待。
+        m_pendingAutoOpen.clear();
         const errorl10n::Result translated = errorl10n::translate(message);
         m_status->setText(translated.message);
         m_status->setToolTip(translated.mapped && translated.detail != translated.message
@@ -616,6 +611,33 @@ void VmListPage::openDisplay(const QString &name)
     QString error;
     if (!viewer::launch(name, false, &error))
         showOperationResult(false, tr("打开显示失败：%1").arg(error));
+}
+
+void VmListPage::openPendingViewers()
+{
+    if (m_pendingAutoOpen.isEmpty())
+        return;
+    QStringList remaining;
+    for (const QString &name : m_pendingAutoOpen) {
+        const libvirtdata::DomainInfo *info = nullptr;
+        for (int row = 0; row < m_model->rowCount(); ++row) {
+            const auto *candidate = m_model->domainAt(row);
+            if (candidate && candidate->name == name) {
+                info = candidate;
+                break;
+            }
+        }
+        if (!info)
+            continue;
+        if (vmstate::canOpenDisplay(info->state)) {
+            QString error;
+            if (!viewer::launch(name, false, &error))
+                showOperationResult(false, tr("启动后打开显示失败：%1").arg(error));
+        } else {
+            remaining << name;
+        }
+    }
+    m_pendingAutoOpen = remaining;
 }
 
 void VmListPage::updateEmptyState()

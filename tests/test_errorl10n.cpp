@@ -30,6 +30,14 @@ int main(int argc, char *argv[])
 
     check(mappedContains(QStringLiteral("Permission denied"), QStringLiteral("权限")),
           "permission mapped");
+    check(mappedContains(QStringLiteral("无法访问存储文件 '/var/lib/libvirt/images/m3-missing.qcow2'"
+                                        "（以 uid:64055、gid:64055身份）: 没有那个文件或目录"),
+                         QStringLiteral("磁盘文件")),
+          "storage file zh mapped");
+    check(mappedContains(QStringLiteral("Cannot access storage file '/x.qcow2' (as uid:1, gid:1): "
+                                        "No such file or directory"),
+                         QStringLiteral("磁盘文件")),
+          "storage file en mapped");
     check(mappedContains(QStringLiteral("Failed to connect socket: Connection refused"),
                          QStringLiteral("无法连接")),
           "connection mapped");

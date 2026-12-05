@@ -50,6 +50,7 @@ private:
     QString singleSelectedName();
     const libvirtdata::DomainInfo *selectedInfo() const;
     void openDisplay(const QString &name);
+    void openPendingViewers();
     void updateEmptyState();
     void restoreSelection(const QStringList &names);
 
@@ -86,6 +87,8 @@ private:
 
     QVector<libvirtdata::PoolDetail> m_pools;
     QStringList m_selectionBeforeReset;
+    // 启动成功后再打开显示，避免启动失败时 virt-viewer 一直等待。
+    QStringList m_pendingAutoOpen;
 
     bool m_connected = false;
 };
