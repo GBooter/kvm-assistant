@@ -137,6 +137,8 @@ install(FILES ${CMAKE_SOURCE_DIR}/resources/icons/hicolor/128x128/apps/${KVM_ASS
         DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/128x128/apps)
 install(FILES ${CMAKE_SOURCE_DIR}/resources/icons/${KVM_ASSISTANT_APP_ID}.dci
         DESTINATION ${CMAKE_INSTALL_DATADIR}/dsg/icons)
+install(FILES ${CMAKE_SOURCE_DIR}/resources/man/kvm-assistant.1
+        DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
 
 # M1-③ 特权助手：安全判定层为静态库，helper 进程与单测共用，避免判定逻辑两份漂移。
 add_library(kvm-assistant-helperguard STATIC

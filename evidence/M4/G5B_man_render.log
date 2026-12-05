@@ -1,0 +1,26 @@
+/usr/share/man/man1/kvm-assistant.1.gz
+KVM-ASSISTANT(1)                User Commands                KVM-ASSISTANT(1)
+
+NAME
+       kvm-assistant - graphical assistant for KVM virtual machines on deepin
+
+SYNOPSIS
+       kvm-assistant [options]
+
+DESCRIPTION
+       kvm-assistant  is  a  graphical  assistant for KVM virtual machines on
+       deepin.  It inspects the local KVM environment,  installs  or  repairs
+       required  packages through PackageKit and a polkit-guarded helper, and
+       creates and manages libvirt domains on qemu:///system.
+
+       The application provides:
+
+       • environment detection with one-click install, repair  and  uninstall
+         flows;
+
+       • virtual  machine  creation  (Linux  and  Windows  templates, BIOS or
+         UEFI), start, stop, reboot, force-off and delete;
+
+       • storage pools and an  ISO  library,  including  import,  attach  and
+         cleanup;
+

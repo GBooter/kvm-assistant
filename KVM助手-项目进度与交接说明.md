@@ -3,7 +3,7 @@
 - 生成日期：2026-12-05
 - 代码基线：`master`（G4a 已签字，进入 M4 上架打磨）
 - 应用版本：`0.5.0-37`（`debian/changelog`）
-- 验收矩阵：`KVM助手-验收追溯矩阵.md` v1.63
+- 验收矩阵：`KVM助手-验收追溯矩阵.md` v1.64
 - 回归现状：`ctest` 44/44 通过，checks 1354（Host-Only 新增 netlogic/nat/vmdetailpage 断言）
 - 用途：新建会话时直接交接，不必重新盘点环境
 
@@ -60,7 +60,7 @@
 |---|---|---|
 | DCI 亮暗图标 | 品牌色 SVG/hicolor PNG/DCI 双态，已接入 desktop 与标题栏；V1 亮/暗启动器实测 | **已完成（2026-12-06）** |
 | appId 定稿 | 定稿 `io.github.kvmassistant`；polkit 保持 `org.kvmassistant.*` 安全域 | **已完成（2026-12-06）** |
-| man page | lintian 唯一告警 `no-manual-page` | 未开始 |
+| man page | `kvm-assistant(1)` 已入库并安装，lintian 0E/0I/0W | **已完成（2026-12-06）** |
 | 商店材料 | 截图、描述、隐私声明 | 未开始 |
 | helper/polkit 预审材料 | policy 在位，预审说明未编写 | 未开始 |
 | i18n 全量 | 源文案中文，`lupdate`/`lrelease` 318/318 已过；英文界面非本期目标 | 已完成 |
@@ -79,6 +79,7 @@
 8. **M4-B 已完成（2026-12-05）**：T-20/T-19/T-32b 端到端通过（详见 §1.2 第 11 条），矩阵 v1.59、总 35/39。
 9. **M4-C 已完成（2026-12-05）**：T-17 X11 亮/暗各 4 页截图、T-18 1920×1200+`QT_SCALE_FACTOR=1.75` 四类界面验收，均无样式破损/截断；暗色经应用级 `themeType=2` 与 AM 启动取得，Wayland 与真实 1.75 DPR 会话受 V1 限制；设置对话框复选框指示器在模拟缩放下黑块，DCheckBox 试验更差已回退（无代码变更）。矩阵 v1.60，T-17/T-18 记受限通过待 G4 签认；证据 `evidence/M4/M4-C_T17_T18_V1验证记录.md`、`evidence/M4/ui/T17_*.png`、`T18_*.png`。**2026-12-06 用户签认 T-17/T-18 受限范围**（`evidence/M4/T-17_T-18_受限范围签认_2026-12-06.md`），矩阵升 v1.61；**G4 总门同日经用户签字有条件通过**（`evidence/G4_总门评审_2026-12-06.md`，矩阵 v1.62），M4 结项；下一步按 §2 清单推进 DCI 图标、appId、man page、商店材料与 helper/polkit 预审。
 10. **G5-A 发布材料（2026-12-06，0.5.0-38）**：DCI 亮暗图标与 appId 定稿完成。新增品牌色应用图标（亮/暗 SVG、hicolor 48/64/128/scalable、DCI 16~512×双态×1/2/3），desktop `Icon=io.github.kvmassistant`，标题栏与产品图标接入；V1 亮/暗启动器实测 DCI 双态生效，卸载无残留；ctest 44/44、lintian 0E/0I/1W。证据 `evidence/M4/G5-A_图标与appId定稿_验证记录.md`、`ui/G5_icon_light.png`、`ui/G5_launcher.png`、`ui/G5_launcher_dark.png`、`ui/G5_dci_light_dark.png`。G4 剩余清单 3 项：man page、商店材料与隐私声明、helper/polkit 预审。
+11. **G5-B man page（2026-12-06，0.5.0-39）**：新增 `kvm-assistant(1)`（英文 groff，含选项/文件/环境/许可），经 CMake 安装到 man1；V1 内 `man --where` 与首屏渲染通过；lintian `no-manual-page` 消除，达 **0E/0I/0W**；ctest 44/44。证据 `evidence/M4/G5-B_manpage与lintian清零_验证记录.md`、`G5B_man_render.log`、`deb/G5B_lintian.log`。G4 剩余清单 2 项：商店材料与隐私声明、helper/polkit 预审。
 
 ---
 

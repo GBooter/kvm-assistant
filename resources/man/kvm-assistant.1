@@ -1,0 +1,81 @@
+.TH KVM-ASSISTANT 1 "2026-12-06" "KVM Assistant 0.5.0" "User Commands"
+.SH NAME
+kvm-assistant \- graphical assistant for KVM virtual machines on deepin
+.SH SYNOPSIS
+.B kvm-assistant
+.RI [ options ]
+.SH DESCRIPTION
+.B kvm-assistant
+is a graphical assistant for KVM virtual machines on deepin.
+It inspects the local KVM environment, installs or repairs required packages
+through PackageKit and a polkit-guarded helper, and creates and manages
+libvirt domains on
+.BR qemu:///system .
+.PP
+The application provides:
+.IP \(bu 2
+environment detection with one-click install, repair and uninstall flows;
+.IP \(bu 2
+virtual machine creation (Linux and Windows templates, BIOS or UEFI),
+start, stop, reboot, force-off and delete;
+.IP \(bu 2
+storage pools and an ISO library, including import, attach and cleanup;
+.IP \(bu 2
+snapshots, disk growth, migration, clone, backup export and import;
+.IP \(bu 2
+NAT and host-only network attachment with DHCP lease display;
+.IP \(bu 2
+display console launch through virt-viewer.
+.PP
+The application is not an official deepin application.
+.SH OPTIONS
+.TP
+.B \-h, \-\-help
+Show a summary of command line options and exit.
+.TP
+.B \-v, \-\-version
+Show the application version and exit.
+.PP
+All other configuration is performed in the graphical interface.
+.SH FILES
+.TP
+.I ~/.config/kvmassistant/kvm-assistant.conf
+User settings such as auto-open display, ISO start directory and download
+acceleration. Stored through DConfig when available.
+.TP
+.I ~/.local/share/kvmassistant/kvm-assistant/setup-state.json
+Persisted environment setup state used to resume interrupted installation
+or repair flows.
+.TP
+.I /usr/lib/kvm-assistant/setup-helper
+Privileged helper invoked through
+.BR pkexec (1)
+for package operations, network setup and reading virtual machine logs.
+.TP
+.I /usr/share/polkit-1/actions/org.kvmassistant.setup-helper.policy
+polkit policy describing the helper actions.
+.TP
+.I /usr/share/dsg/configs/io.github.kvmassistant/io.github.kvmassistant.settings.json
+DConfig schema for application settings.
+.SH ENVIRONMENT
+.TP
+.B DISPLAY
+X11 display used by the graphical interface.
+.TP
+.B DBUS_SESSION_BUS_ADDRESS
+Session bus used for PackageKit, polkit and the desktop theme service.
+.TP
+.B XDG_RUNTIME_DIR
+Runtime directory for the user session.
+.SH SEE ALSO
+.BR virsh (1),
+.BR virt\-viewer (1),
+.BR virt\-manager (1)
+.SH AUTHOR
+KVM Assistant contributors.
+.SH COPYRIGHT
+Copyright \(co 2026 KVM Assistant contributors.
+License GPL\-3.0\-or\-later: GNU GPL version 3 or later
+<https://gnu.org/licenses/gpl.html>.
+This is free software: you are free to change and redistribute it.
+There is NO WARRANTY, to the extent permitted by law.
