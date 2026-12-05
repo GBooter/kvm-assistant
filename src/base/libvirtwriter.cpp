@@ -689,14 +689,6 @@ QVector<uint> keyCodesFor(const QString &combo, QString *error)
     return result;
 }
 
-bool isUefiXml(const QString &xml)
-{
-    return xml.contains(QStringLiteral("type=\"pflash\""))
-           || xml.contains(QStringLiteral("type='pflash'"))
-           || xml.contains(QStringLiteral("firmware=\"efi\""))
-           || xml.contains(QStringLiteral("firmware='efi'"));
-}
-
 QStringList diskPathsFromXml(const QString &xml)
 {
     QStringList paths;
@@ -1056,6 +1048,11 @@ bool createSnapshot(const QString &domainName, const QString &snapshotName,
     DomainGuard domain{lookup(conn.conn, domainName, error)};
     if (!domain.domain)
         return false;
+
+    // 界面状态可能滞后（例如从外部工具关机），以 libvirt 实际状态为准：
+    // 关机域不能创建含内存状态的快照。
+    if (includeMemory && virDomainIsActive(domain.domain) != 1)
+        includeMemory = false;
 
     const QByteArray xml =
         snapshotlogic::snapshotXml(snapshotName, description, includeMemory).toUtf8();
@@ -1664,9 +1661,30 @@ bool applyComputeConfig(const QString &domainName, int vcpu, int memoryMiB, bool
     virDomainFree(redefined);
 
     if (rebootNow && virDomainIsActive(domain.domain) == 1) {
+        // 冷配置（vcpu/内存）只有在 qemu 进程重建后才会生效：guest 内 reboot
+        // 不会重新加载持久 XML，因此这里做一次 ACPI 关机 + 开机。
         virResetLastError();
-        if (virDomainReboot(domain.domain, 0) < 0) {
-            return fail(error, QStringLiteral("配置已保存，但重启失败：%1")
+        if (virDomainShutdown(domain.domain) < 0) {
+            return fail(error, QStringLiteral("配置已保存，但发送关机请求失败：%1")
+                                   .arg(libvirtdata::lastErrorText()));
+        }
+        bool shutoff = false;
+        for (int i = 0; i < 80; ++i) {
+            virDomainInfo info;
+            if (virDomainGetInfo(domain.domain, &info) == 0
+                && info.state == VIR_DOMAIN_SHUTOFF) {
+                shutoff = true;
+                break;
+            }
+            usleep(500 * 1000);
+        }
+        if (!shutoff) {
+            return fail(error, QStringLiteral("配置已保存，但虚拟机未在 40 秒内关机；"
+                                              "请手动关闭后再开机生效"));
+        }
+        virResetLastError();
+        if (virDomainCreate(domain.domain) < 0) {
+            return fail(error, QStringLiteral("配置已保存，但重新开机失败：%1")
                                    .arg(libvirtdata::lastErrorText()));
         }
     }

@@ -1,3 +1,13 @@
+kvm-assistant (0.5.0-34) unstable; urgency=medium
+
+  * 修复「保存并重启」后 CPU/内存修改不生效：guest 内 reboot 不会重新加载
+    持久 XML，改为 ACPI 关机等待关停后再开机，冷配置随 qemu 进程重建生效；
+    40 秒内未关停时保留已保存配置并提示手动关机。
+  * 修复详情页状态滞后时（外部关机）创建快照误带内存标志而失败：以 libvirt
+    实际运行状态决定是否包含内存状态。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Fri, 05 Dec 2026 18:20:00 +0800
+
 kvm-assistant (0.5.0-33) unstable; urgency=medium
 
   * 列表页对关机态 UEFI 虚拟机预先置灰「重命名」并给出原因提示：libvirt

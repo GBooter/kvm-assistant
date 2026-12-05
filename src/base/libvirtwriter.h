@@ -20,7 +20,13 @@ constexpr char RW_URI[] = "qemu:///system";
 // ---- 纯函数（可单测）----
 // "Ctrl+Alt+Del" → Linux input-event-codes；未知键或空串返回空并写 error。
 QVector<uint> keyCodesFor(const QString &combo, QString *error);
-bool isUefiXml(const QString &xml);
+inline bool isUefiXml(const QString &xml)
+{
+    return xml.contains(QStringLiteral("type=\"pflash\""))
+           || xml.contains(QStringLiteral("type='pflash'"))
+           || xml.contains(QStringLiteral("firmware=\"efi\""))
+           || xml.contains(QStringLiteral("firmware='efi'"));
+}
 // 仅返回 device='disk' 且 type='file' 的 source file，跳过光驱与网络盘。
 QStringList diskPathsFromXml(const QString &xml);
 bool canRename(bool uefi, bool active, QString *reason);
