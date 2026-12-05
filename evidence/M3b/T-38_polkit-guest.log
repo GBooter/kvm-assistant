@@ -1,0 +1,22 @@
+== guest: kvm-assistant package ==
+||/ 名称           版本         体系结构     描述
++++-==============-============-============-========================================
+ii  kvm-assistant  0.5.0-33     amd64        KVM virtual machine assistant for deepin
+
+== guest: polkit actions named kvm ==
+org.kvmassistant.setup-helper.policy
+
+== guest: pkaction kvm ==
+org.kvmassistant.setup-helper.exec
+
+== guest: helper bridge-ctl probe (expect reject) ==
+helper_present
+== guest: count project-owned polkit actions ==
+1
+
+== guest: PackageKit policy actions (second touchpoint, system-provided) ==
+org.freedesktop.packagekit.package-install
+org.freedesktop.packagekit.package-install-untrusted
+
+== guest: total kvmassistant action list ==
+org.kvmassistant.setup-helper.exec

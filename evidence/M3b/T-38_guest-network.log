@@ -1,0 +1,126 @@
+== date ==
+2026年 12月 05日 星期六 22:01:17 CST
+
+== host: virsh domifaddr --source lease ==
+ 名称     MAC 地址           协议       地址
+-------------------------------------------------------------------------------
+ vnet0      52:54:00:36:d4:28    ipv4         192.168.122.195/24
+
+
+== host: net-dhcp-leases default ==
+ 到期时间              MAC 地址            协议   IP 地址              主机名     客户端 ID 或 DUID
+--------------------------------------------------------------------------------------------------------
+ 2026-12-05 22:57:51   52:54:00:36:d4:28   ipv4   192.168.122.195/24   m4tes-PC   01:52:54:00:36:d4:28
+
+
+== guest: ip -4 addr ==
+1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN group default qlen 1000
+    inet 127.0.0.1/8 scope host lo
+       valid_lft forever preferred_lft forever
+2: enp4s0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000
+    inet 192.168.122.195/24 brd 192.168.122.255 scope global dynamic noprefixroute enp4s0
+       valid_lft 3394sec preferred_lft 3394sec
+3: virbr0: <NO-CARRIER,BROADCAST,MULTICAST,UP> mtu 1500 qdisc noqueue state DOWN group default qlen 1000
+    inet 10.0.122.1/24 brd 10.0.122.255 scope global virbr0
+       valid_lft forever preferred_lft forever
+
+== guest: ip route ==
+default via 192.168.122.1 dev enp4s0 proto dhcp src 192.168.122.195 metric 100 
+10.0.122.0/24 dev virbr0 proto kernel scope link src 10.0.122.1 linkdown 
+192.168.122.0/24 dev enp4s0 proto kernel scope link src 192.168.122.195 metric 100 
+
+== guest: resolv.conf ==
+# This is /run/systemd/resolve/stub-resolv.conf managed by man:systemd-resolved(8).
+# Do not edit.
+#
+# This file might be symlinked as /etc/resolv.conf. If you're looking at
+# /etc/resolv.conf and seeing this text, you have followed the symlink.
+#
+# This is a dynamic resolv.conf file for connecting local clients to the
+# internal DNS stub resolver of systemd-resolved. This file lists all
+# configured search domains.
+#
+# Run "resolvectl status" to see details about the uplink DNS servers
+# currently in use.
+#
+# Third party programs should typically not access this file directly, but only
+# through the symlink at /etc/resolv.conf. To manage man:resolv.conf(5) in a
+# different way, replace this symlink by a static file or a different symlink.
+#
+# See man:systemd-resolved.service(8) for details about the supported modes of
+# operation for /etc/resolv.conf.
+
+nameserver 127.0.0.53
+options edns0 trust-ad
+search .
+
+== guest: nmcli ==
+IP4.ADDRESS[1]:192.168.122.195/24
+IP4.GATEWAY:192.168.122.1
+IP4.DNS[1]:192.168.122.1
+
+IP4.ADDRESS[1]:127.0.0.1/8
+IP4.GATEWAY:
+
+IP4.ADDRESS[1]:10.0.122.1/24
+IP4.GATEWAY:
+
+== guest: ping gateway ==
+PING 192.168.122.1 (192.168.122.1) 56(84) bytes of data.
+64 bytes from 192.168.122.1: icmp_seq=1 ttl=64 time=0.110 ms
+64 bytes from 192.168.122.1: icmp_seq=2 ttl=64 time=0.092 ms
+64 bytes from 192.168.122.1: icmp_seq=3 ttl=64 time=0.118 ms
+
+--- 192.168.122.1 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 2081ms
+rtt min/avg/max/mdev = 0.092/0.106/0.118/0.010 ms
+
+== guest: ping 223.5.5.5 ==
+PING 223.5.5.5 (223.5.5.5) 56(84) bytes of data.
+64 bytes from 223.5.5.5: icmp_seq=1 ttl=52 time=7.85 ms
+64 bytes from 223.5.5.5: icmp_seq=2 ttl=52 time=7.31 ms
+64 bytes from 223.5.5.5: icmp_seq=3 ttl=52 time=16.9 ms
+
+--- 223.5.5.5 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss, time 2004ms
+rtt min/avg/max/mdev = 7.312/10.680/16.874/4.385 ms
+
+== guest: DNS getent ==
+162.159.45.32   cloudflare-cn.getdeepin.org www.deepin.org
+
+== guest: curl https ==
+curl: (28) Operation timed out after 15002 milliseconds with 0 bytes received
+http_code=302 remote_ip=162.159.45.32 time=15.002384
+CURL_FAIL
+
+== guest: dhcp lease file ==
+== guest: curl baidu https ==
+http_code=200 remote_ip=110.242.70.57 time=0.137628
+
+== guest: curl deepin http ==
+http_code=301 remote_ip=162.159.45.32 time=0.654425
+
+== guest: curl ustc https ==
+http_code=200 remote_ip=202.38.95.110 time=0.167932
+
+== guest: resolvectl ==
+Global
+         Protocols: -LLMNR -mDNS -DNSOverTLS DNSSEC=no/unsupported
+  resolv.conf mode: stub
+
+Link 2 (enp4s0)
+    Current Scopes: DNS
+         Protocols: +DefaultRoute -LLMNR -mDNS -DNSOverTLS DNSSEC=no/unsupported
+Current DNS Server: 192.168.122.1
+       DNS Servers: 192.168.122.1
+
+Link 3 (virbr0)
+    Current Scopes: none
+         Protocols: -DefaultRoute -LLMNR -mDNS -DNSOverTLS DNSSEC=no/unsupported
+
+== guest: NetworkManager dhcp log ==
+
+== guest: nmcli connected ==
+enp4s0:connected:有线连接
+lo:connected (externally):lo
+virbr0:connected (externally):virbr0

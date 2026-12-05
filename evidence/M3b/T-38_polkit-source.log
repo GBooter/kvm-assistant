@@ -1,0 +1,56 @@
+== project polkit action ids ==
+9:  <action id="org.kvmassistant.setup-helper.exec">
+
+== action count ==
+1
+
+== polkit policy files in repo ==
+org.kvmassistant.setup-helper.policy
+
+== helper whitelist operations ==
+30:    case Operation::AddGroups:    return QStringLiteral("add-groups");
+31:    case Operation::RemoveGroups: return QStringLiteral("remove-groups");
+32:    case Operation::ServiceCtl:   return QStringLiteral("service-ctl");
+33:    case Operation::ReadVmLog:    return QStringLiteral("read-vm-log");
+34:    case Operation::BridgeCtl:    return QStringLiteral("bridge-ctl");
+35:    case Operation::ListLibvirtClients: return QStringLiteral("list-libvirt-clients");
+36:    case Operation::PurgeConfig:  return QStringLiteral("purge-libvirt-config");
+37:    case Operation::AptInstall:   return QStringLiteral("apt-install");
+38:    case Operation::AptRemove:    return QStringLiteral("apt-remove");
+39:    case Operation::AptUpgrade:   return QStringLiteral("apt-upgrade");
+40:    case Operation::SetAptMirror: return QStringLiteral("set-apt-mirror");
+41:    case Operation::AptPrefetch:  return QStringLiteral("apt-prefetch");
+66:    case Operation::AddGroups:
+67:    case Operation::RemoveGroups:
+68:    case Operation::ServiceCtl:
+69:    case Operation::ReadVmLog:
+70:    case Operation::ListLibvirtClients:
+71:    case Operation::PurgeConfig:
+72:    case Operation::AptInstall:
+73:    case Operation::AptRemove:
+74:    case Operation::AptUpgrade:
+75:    case Operation::SetAptMirror:
+76:    case Operation::AptPrefetch:
+79:    case Operation::BridgeCtl:
+204:    case Operation::AddGroups:    return QStringLiteral("/usr/sbin/usermod");
+205:    case Operation::RemoveGroups: return QStringLiteral("/usr/bin/gpasswd");
+206:    case Operation::ServiceCtl:   return QStringLiteral("/usr/bin/systemctl");
+207:    case Operation::ReadVmLog:    return QStringLiteral("/usr/bin/cat");
+208:    case Operation::PurgeConfig:  return QStringLiteral("/usr/bin/rm");
+209:    case Operation::ListLibvirtClients: return QString();   // 内置只读扫描，不执行外部程序
+210:    case Operation::AptInstall:
+211:    case Operation::AptRemove:
+212:    case Operation::AptUpgrade:   return QStringLiteral("/usr/bin/apt-get");
+213:    case Operation::SetAptMirror: return QStringLiteral("/usr/bin/apt-get");   // 仅执行 update
+214:    case Operation::AptPrefetch:  return QStringLiteral("/usr/bin/apt-get");   // 仅 --print-uris；aria2c 运行时定位
+215:    case Operation::BridgeCtl:    return QString();   // 一期不提供二进制
+
+== bridge-ctl handling ==
+src/helper/helperguard.cpp:34:    case Operation::BridgeCtl:    return QStringLiteral("bridge-ctl");
+src/helper/helperguard.cpp:50:                             Operation::BridgeCtl, Operation::ListLibvirtClients,
+src/helper/helperguard.cpp:78:    // v4.2 桥接灰置：一期不实现，任何 bridge-ctl 调用一律拒绝。
+src/helper/helperguard.cpp:79:    case Operation::BridgeCtl:
+src/helper/helperguard.cpp:215:    case Operation::BridgeCtl:    return QString();   // 一期不提供二进制
+src/helper/setup_helper.cpp:3://   - 只接受白名单操作，未知/bridge-ctl 一律拒绝
+src/helper/setup_helper.cpp:306:    case helperguard::Operation::BridgeCtl:
+src/helper/setup_helper.cpp:308:        return reject(opName.toUtf8().constData(), QStringLiteral("bridge-ctl is phase 2 only"), caller);
