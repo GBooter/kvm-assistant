@@ -3,7 +3,7 @@
 - 生成日期：2026-12-05
 - 代码基线：`master`（G4a 已签字，进入 M4 上架打磨）
 - 应用版本：`0.5.0-37`（`debian/changelog`）
-- 验收矩阵：`KVM助手-验收追溯矩阵.md` v1.65
+- 验收矩阵：`KVM助手-验收追溯矩阵.md` v1.66
 - 回归现状：`ctest` 44/44 通过，checks 1354（Host-Only 新增 netlogic/nat/vmdetailpage 断言）
 - 用途：新建会话时直接交接，不必重新盘点环境
 
@@ -61,7 +61,9 @@
 | DCI 亮暗图标 | 品牌色 SVG/hicolor PNG/DCI 双态，已接入 desktop 与标题栏；V1 亮/暗启动器实测 | **已完成（2026-12-06）** |
 | appId 定稿 | 定稿 `io.github.kvmassistant`；polkit 保持 `org.kvmassistant.*` 安全域 | **已完成（2026-12-06）** |
 | man page | `kvm-assistant(1)` 已入库并安装，lintian 0E/0I/0W | **已完成（2026-12-06）** |
-| 商店材料 | 截图、描述、隐私声明 | 未开始 |
+| 商店材料 | 文案、3 张 1.75 缩放截图、隐私声明已成文 | **已完成（2026-12-06）** |
+
+**G4 条件清单 5/5 全部闭环**（i18n、DCI 图标与 appId、man page、helper/polkit 预审、商店材料），可进入 G5/v1.0.0 发布流程。
 | helper/polkit 预审材料 | 单 action、11 项白名单、审计与授权证据已成文 | **已完成（2026-12-06）** |
 | i18n 全量 | 源文案中文，`lupdate`/`lrelease` 318/318 已过；英文界面非本期目标 | 已完成 |
 
@@ -81,6 +83,7 @@
 10. **G5-A 发布材料（2026-12-06，0.5.0-38）**：DCI 亮暗图标与 appId 定稿完成。新增品牌色应用图标（亮/暗 SVG、hicolor 48/64/128/scalable、DCI 16~512×双态×1/2/3），desktop `Icon=io.github.kvmassistant`，标题栏与产品图标接入；V1 亮/暗启动器实测 DCI 双态生效，卸载无残留；ctest 44/44、lintian 0E/0I/1W。证据 `evidence/M4/G5-A_图标与appId定稿_验证记录.md`、`ui/G5_icon_light.png`、`ui/G5_launcher.png`、`ui/G5_launcher_dark.png`、`ui/G5_dci_light_dark.png`。G4 剩余清单 3 项：man page、商店材料与隐私声明、helper/polkit 预审。
 11. **G5-B man page（2026-12-06，0.5.0-39）**：新增 `kvm-assistant(1)`（英文 groff，含选项/文件/环境/许可），经 CMake 安装到 man1；V1 内 `man --where` 与首屏渲染通过；lintian `no-manual-page` 消除，达 **0E/0I/0W**；ctest 44/44。证据 `evidence/M4/G5-B_manpage与lintian清零_验证记录.md`、`G5B_man_render.log`、`deb/G5B_lintian.log`。G4 剩余清单 2 项：商店材料与隐私声明、helper/polkit 预审。
 12. **G5-C helper/polkit 预审（2026-12-06）**：材料成文 `evidence/G5-C_helper_polkit_预审材料_2026-12-06.md`——单 action `org.kvmassistant.setup-helper.exec`（`auth_admin_keep`）、11 项白名单操作 + `bridge-ctl` 拒绝、kvm 组件 6 包白名单、固定路径、argv 直传、ALLOW/DENY 审计；附 helper 108 checks 与 T-01/T-04/T-05/T-16/T-30/T-33/T-35/T-38 证据；5 条低风险建议。G4 剩余清单 1 项：商店材料与隐私声明。
+13. **G5-D 商店材料（2026-12-06）**：`store/商店文案.md`（简介/详细描述/亮点/系统要求/截图说明/关键词）、`store/隐私声明.md`（不收集数据、本地数据清单与删除方式、四类网络访问、polkit 权限与审计、第三方组件）、`store/screenshots/`（01 环境检测、02 虚拟机管理、03 虚拟机配置，1.75 缩放 1680×1120/1575×1085）。截图在 V1 内用 0.5.0-39 采集，演示域 `deepin-25.3` 与磁盘已删除、包已卸载、分辨率复位。**G4 条件清单 5/5 闭环**，进入 G5/v1.0.0 发布流程。
 
 ---
 
