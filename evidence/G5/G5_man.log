@@ -1,0 +1,8 @@
+/usr/share/man/man1/kvm-assistant.1.gz
+KVM-ASSISTANT(1)                User Commands                KVM-ASSISTANT(1)
+
+NAME
+       kvm-assistant - graphical assistant for KVM virtual machines on deepin
+
+SYNOPSIS
+       kvm-assistant [options]

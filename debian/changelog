@@ -1,3 +1,11 @@
+kvm-assistant (1.0.0-1) unstable; urgency=medium
+
+  * 首个正式版本 v1.0.0：环境管家、虚拟机创建与生命周期、配置中心
+    （快照/扩容/迁移/克隆/备份恢复）、存储池与 ISO 库、NAT/Host-Only
+    网络、DCI 亮暗图标、man page、隐私声明与商店材料。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Sun, 06 Dec 2026 10:00:00 +0800
+
 kvm-assistant (0.5.0-39) unstable; urgency=medium
 
   * 新增 kvm-assistant(1) man page，lintian 告警清零（0E/0I/0W）。
