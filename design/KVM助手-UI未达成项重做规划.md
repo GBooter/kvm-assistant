@@ -28,6 +28,13 @@
 
 > 复杂度：S=单文件小改 / M=1~3 文件、逻辑局部 / L=多文件、触碰交互链路。
 
+### 施工进度（滚动更新）
+
+| 批次 | 状态 | 版本 | 关键结果 |
+|---|---|---|---|
+| B0 | **已完成（2026-12-09）** | 1.2.3-1 | `uitokens` 扩充为亮/暗双主题语义令牌；91 checks 全过，72 组组合达 AA（最低 4.56:1）；报告 `evidence/P2/contrast/CONTRAST.md`；零视觉回归 |
+| B1~B7 | 待施工 | — | 见 §3 授权节奏 |
+
 ---
 
 ## 1. 冻结清单（已达成，本轮不动）
@@ -153,7 +160,7 @@
 
 ### P2 · 设计系统
 
-#### 【B0】令牌底座 + 对比度实测 —— 部分实现（前置批次）
+#### 【B0】令牌底座 + 对比度实测 —— 已完成（1.2.3-1，2026-12-09）
 - **现状**：`src/base/uitokens.h:4-6` 仅两色（error `#c62828` / success `#2e7d32`），无全局 QSS（Glob 零 `.qss`）；`evidence/P2/theme/` 只有 4 张截图，`tests/theme_probe.cpp:148-154` 仅"暗色平均亮度低于亮色"断言，**无任何 WCAG 前景/背景对比度计算**。
 - **目标**：扩充令牌到语义齐全（primary/danger/warning/text1-3/bg/surface/border/radius/space）；新增对比度实测工具，对每处"文字色/背景色"组合算出对比度并断言 ≥4.5:1（大字 ≥3:1）。
 - **影响文件**：`src/base/uitokens.h/.cpp`（令牌扩充）、新增 `tests/theme_contrast.cpp`（WCAG 计算）、`tests/CMakeLists.txt`、`resources/`（可选 QSS 文件，B7 再 apply）。
@@ -161,6 +168,13 @@
 - **验收口径**：
   - 断言：`contrast(fg,bg) ≥ 4.5` 对所有已登记组合通过；亮/暗两套都测。
   - 报告：输出一张对比度矩阵表到 `evidence/P2/contrast/`，替代"无实测证据"的现状。
+
+- **实施结果（2026-12-09）**：
+  - 实际改 `src/base/uitokens.h/.cpp` + 扩展现有 `tests/test_uitokens.cpp`（未新建 theme_contrast.cpp，也无需改 CMake——`uitokens` 测试目标已在 `tests/CMakeLists.txt:117` 注册）。
+  - 旧 API（errorColor/successColor/errorTextStyle/successTextStyle/statusTextStyle）签名与返回值原样保留；新 API 为 `roleColor(Theme,Role)`、`spacingToken()`、`radiusToken()`、`relativeLuminance()`、`contrastRatio()`、`meetsTextAA()`、`meetsLargeTextAA()`。
+  - 实测发现提案值有 6 处亮色 + 2 处暗色不达 4.5:1（详见报告），已就地加深/提亮、色相不变；新页面样式未改，零视觉回归。
+  - 验收：`uitokens` 91 checks 全过（含 72 组组合断言 + WCAG 计算自检 + 几何令牌 + 旧 API 回归）；全量 ctest 46/48（仅既有 appconfig/libvirtwrite 环境性失败）。报告 `evidence/P2/contrast/CONTRAST.md`。
+  - 坑：Qt6 移除 `QString::midRef()`，改用 `mid()`；WCAG 线性化是 `pow(x,2.4)` 不是平方，误写会让对比度系统性偏低。
 
 #### 【B7】散落样式收敛到令牌 —— 部分实现（收尾批次）
 - **现状**：各页 `setStyleSheet` 全是内联字符串（`envmanagerpage.cpp:127`、`vmlistpage.cpp:285`、`vmdetailpage.cpp:237,297` 等 26+ 处）。

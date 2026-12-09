@@ -1,3 +1,15 @@
+kvm-assistant (1.2.3-1) unstable; urgency=medium
+
+  * 设计令牌（B0）：uitokens 扩充为亮/暗双主题的语义令牌体系（文字三级、
+    品牌/成功/警告/危险/信息、四级表面与徽章底色、间距与圆角几何令牌），
+    旧两色 API 签名与返回值保持不变。
+  * 无障碍：新增 WCAG 2.1 对比度计算与实测——72 组已登记组合全部达 AA
+    （≥4.5:1，最低 4.56:1）；实测发现提案若干色值不达标，已就地加深/提亮，
+    色相不变，明细见 evidence/P2/contrast/CONTRAST.md。
+  * 本批次只加令牌与测试，不改任何页面样式，零视觉回归。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Wed, 09 Dec 2026 22:10:00 +0800
+
 kvm-assistant (1.2.2-1) unstable; urgency=medium
 
   * 显示：单窗口标签页模式改为默认开启（meta 默认值与代码回退值同步为 true），
