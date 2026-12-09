@@ -1,6 +1,10 @@
 #include "mainwindow.h"
 
 #include "settingsdialog.h"
+#include "viewertabbar.h"
+
+#include "base/appconfig.h"
+#include "base/viewersession.h"
 
 #include <DApplication>
 #include <DLabel>
@@ -9,10 +13,9 @@
 
 #include <QAction>
 #include <QDesktopServices>
-#include <QHBoxLayout>
 #include <QIcon>
-#include <QLabel>
 #include <QMenu>
+#include <QMessageBox>
 #include <QShortcut>
 #include <QStackedWidget>
 #include <QToolButton>
@@ -44,18 +47,10 @@ MainWindow::MainWindow(QWidget *envPage, QWidget *vmPage, QWidget *storagePage,
     QIcon appIcon = QIcon::fromTheme(QStringLiteral(APP_ID));
     if (appIcon.isNull())
         appIcon = QIcon::fromTheme(QStringLiteral("computer"));
+    // 标题栏自带 setIcon 已是唯一品牌标识；不再额外自绘 QLabel 图标（左上双图标问题）。
     titlebar()->setIcon(appIcon);
-    // 居中的 DTabBar 会与标题栏默认居中标题重叠，故名称改放左侧、清空居中标题。
+    // 居中的 DTabBar 会与标题栏默认居中标题重叠，故清空居中标题、名称交给标题栏图标自带文案。
     titlebar()->setTitle(QString());
-    auto *titleRow = new QWidget(this);
-    auto *titleLayout = new QHBoxLayout(titleRow);
-    titleLayout->setContentsMargins(0, 0, 0, 0);
-    titleLayout->setSpacing(6);
-    auto *titleIcon = new QLabel(titleRow);
-    titleIcon->setPixmap(appIcon.pixmap(18, 18));
-    titleLayout->addWidget(titleIcon);
-    titleLayout->addWidget(new DLabel(tr("KVM Assistant"), titleRow));
-    titlebar()->addWidget(titleRow, Qt::AlignLeft);
 
     auto *tabs = new DTabBar(this);
     tabs->setVisibleAddButton(false);
@@ -78,10 +73,9 @@ MainWindow::MainWindow(QWidget *envPage, QWidget *vmPage, QWidget *storagePage,
     connect(tabs, &DTabBar::currentChanged, pages, &QStackedWidget::setCurrentIndex);
 
     // ---- 右侧：设置 + 菜单 ----
-    // DTitlebar 会自动追加「主题/关于/退出」，这里只补设置与帮助，避免重复项。
+    // DTitlebar 会自动追加「主题/关于/退出」。设置只保留标题栏齿轮这一个入口，
+    // 菜单里不再重复（否则出现两个「设置」）；菜单只补帮助。
     auto *menu = new QMenu(this);
-    auto *settingsAction = menu->addAction(tr("设置…"));
-    menu->addSeparator();
     auto *helpAction = menu->addAction(tr("帮助"));
     titlebar()->setMenu(menu);
 
@@ -99,10 +93,8 @@ MainWindow::MainWindow(QWidget *envPage, QWidget *vmPage, QWidget *storagePage,
     auto *settingsShortcut = new QShortcut(QKeySequence::Preferences, this);
     connect(settingsShortcut, &QShortcut::activated, this, &MainWindow::openSettings);
 
-    settingsAction->setEnabled(m_config != nullptr);
     settingsButton->setVisible(m_config != nullptr);
 
-    connect(settingsAction, &QAction::triggered, this, &MainWindow::openSettings);
     connect(settingsButton, &QToolButton::clicked, this, &MainWindow::openSettings);
     connect(helpAction, &QAction::triggered, this, [] {
         auto *dapp = qobject_cast<DApplication *>(qApp);
@@ -118,4 +110,68 @@ void MainWindow::openSettings()
         return;
     SettingsDialog dialog(m_config, this);
     dialog.exec();
+}
+
+void MainWindow::setViewerIntegration(AppConfig *config, viewer::ViewerSessionManager *manager)
+{
+    if (config)
+        m_config = config;
+    m_viewerSessions = manager;
+    if (!manager)
+        return;
+
+    m_viewerTabs = new ViewerTabBar(this);
+    m_viewerTabs->setObjectName(QStringLiteral("viewerTabBar"));
+    m_viewerTabs->hide();
+
+    // 把已有 centralWidget（三页 QStackedWidget）搬到标签栏下方。
+    // takeCentralWidget 避免 setCentralWidget 自动 delete 旧 central widget。
+    auto *wrapper = new QWidget(this);
+    auto *layout = new QVBoxLayout(wrapper);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+    layout->addWidget(m_viewerTabs);
+    layout->addWidget(takeCentralWidget());
+    setCentralWidget(wrapper);
+
+    connect(manager, &viewer::ViewerSessionManager::sessionsChanged,
+            this, [this] {
+                if (m_viewerTabs && m_viewerSessions)
+                    m_viewerTabs->setSessions(m_viewerSessions->sessions());
+                refreshViewerTabs();
+            });
+    connect(manager, &viewer::ViewerSessionManager::activationFailed,
+            this, [this](const QString &name, const QString &message) {
+                QMessageBox::warning(this, tr("切换显示"),
+                                     tr("无法切换到「%1」：%2").arg(name, message));
+            });
+    connect(m_viewerTabs, &ViewerTabBar::activateRequested,
+            this, [this](const QString &name) {
+                QString error;
+                if (m_viewerSessions && !m_viewerSessions->activate(name, &error)) {
+                    QMessageBox::warning(this, tr("切换显示"), error);
+                }
+            });
+    connect(m_viewerTabs, &ViewerTabBar::closeRequested,
+            this, [this](const QString &name) {
+                if (m_viewerSessions)
+                    m_viewerSessions->close(name);
+            });
+
+    if (m_config) {
+        connect(m_config, &AppConfig::changed, this, [this](const QString &key) {
+            if (key == QStringLiteral("tabbedViewerMode"))
+                refreshViewerTabs();
+        });
+    }
+    refreshViewerTabs();
+}
+
+void MainWindow::refreshViewerTabs()
+{
+    if (!m_viewerTabs)
+        return;
+    const bool enabled = m_config && m_config->tabbedViewerMode();
+    const bool hasSessions = m_viewerSessions && m_viewerSessions->count() > 0;
+    m_viewerTabs->setVisible(enabled && hasSessions);
 }

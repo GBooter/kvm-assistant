@@ -35,6 +35,8 @@ bool canRename(bool uefi, bool active, QString *reason);
 bool startDomain(const QString &name, QString *error);
 bool shutdownDomain(const QString &name, QString *error);
 bool forceOffDomain(const QString &name, QString *error);
+// 强制重启：等价于先 forceOff（destroy）再 start（create），供系统卡死时使用。
+bool forceRebootDomain(const QString &name, QString *error);
 bool pauseDomain(const QString &name, QString *error);
 bool resumeDomain(const QString &name, QString *error);
 bool rebootDomain(const QString &name, QString *error);

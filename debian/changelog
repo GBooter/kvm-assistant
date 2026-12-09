@@ -1,3 +1,30 @@
+kvm-assistant (1.2.0-1) unstable; urgency=medium
+
+  * 界面改版：虚拟机列表改为卡片式两行布局，增加状态徽章、总览/详情/批量
+    三态详情栏，并针对窗口宽度做三档适配（文件夹栏可退化为下拉）。
+  * 虚拟机分类：支持自建文件夹、拖拽归类与拖拽排序，归属和顺序持久化；
+    重命名时自动迁移归属，不再掉进“未分类”。
+  * 电源操作：新增强制重启/强制关机，复用二次确认，适配虚拟机卡死场景。
+  * 显示窗口：新增“单窗口标签页模式”设置开关（默认关闭），集中管理已打开
+    的显示，点击标签置前、关闭标签仅关显示；默认仍为每台独立窗口。
+  * 启动与主题：消除启动黑闪与左上双图标，设置入口统一到标题栏齿轮；
+    virt-viewer 按主程序亮/暗主题注入 GTK_THEME；显示窗口不再改变列表顺序。
+  * ISO 与存储页改为池列表/卷表格主从布局，适应多个目录池。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Tue, 08 Dec 2026 21:35:55 +0800
+
+kvm-assistant (1.1.0-1) unstable; urgency=medium
+
+  * 新增 Windows 98 SE / XP / 7 旧系统模板：i440fx + BIOS + IDE 与免驱
+    网卡/显卡/声卡，修正旧系统 ISO 识别、向导资源限制与配置校验。
+  * 详情页「显示」新增文件互通：SPICE 共享目录、SMB 共享（支持只读、
+    展示客机访问地址，并提示 Win98/XP 需启用 SMB1）。
+  * 新增客机工具助手：应用内下载 spice-guest-tools 与 spice-webdavd，
+    生成所有虚拟机共用的工具盘并挂载光驱，支持缓存复用与上游更新检查。
+  * Linux 客机提供一键复制 spice-vdagent / spice-webdavd 安装命令。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Sun, 06 Dec 2026 14:40:00 +0800
+
 kvm-assistant (1.0.0-1) unstable; urgency=medium
 
   * 首个正式版本 v1.0.0：环境管家、虚拟机创建与生命周期、配置中心

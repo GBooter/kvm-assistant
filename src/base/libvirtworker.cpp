@@ -201,7 +201,11 @@ void LibvirtWorker::executeWrite(const WriteRequest &request)
         break;
     case WriteRequest::ForceOff:
         ok = libvirtwrite::forceOffDomain(request.name, &error);
-        if (ok) finish(QStringLiteral("已强制断电"));
+        if (ok) finish(QStringLiteral("已强制关机"));
+        break;
+    case WriteRequest::ForceReboot:
+        ok = libvirtwrite::forceRebootDomain(request.name, &error);
+        if (ok) finish(QStringLiteral("已强制重启"));
         break;
     case WriteRequest::Pause:
         ok = libvirtwrite::pauseDomain(request.name, &error);
@@ -229,8 +233,10 @@ void LibvirtWorker::executeWrite(const WriteRequest &request)
         break;
     case WriteRequest::Rename:
         ok = libvirtwrite::renameDomain(request.name, request.arg, &error);
-        if (ok)
+        if (ok) {
             message = QStringLiteral("已重命名：%1 → %2").arg(request.name, request.arg);
+            emit domainRenamed(request.name, request.arg);
+        }
         break;
     case WriteRequest::SetNote:
         ok = libvirtwrite::setNote(request.name, request.arg, &error);

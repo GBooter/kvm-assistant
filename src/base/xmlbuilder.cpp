@@ -25,7 +25,14 @@ bool validMac(const QString &value)
 
 const char *nicModelName(NicModel model)
 {
-    return model == NicModel::E1000e ? "e1000e" : "virtio";
+    switch (model) {
+    case NicModel::E1000e:  return "e1000e";
+    case NicModel::E1000:   return "e1000";
+    case NicModel::Rtl8139: return "rtl8139";
+    case NicModel::Ne2k:    return "ne2k_pci";
+    case NicModel::Virtio:
+    default:                return "virtio";
+    }
 }
 
 const char *videoModelName(VideoModel model)
@@ -33,8 +40,81 @@ const char *videoModelName(VideoModel model)
     switch (model) {
     case VideoModel::Vga:    return "vga";
     case VideoModel::Virtio: return "virtio";
+    case VideoModel::Cirrus: return "cirrus";
     case VideoModel::Qxl:
     default:                 return "qxl";
+    }
+}
+
+const char *soundModelName(SoundModel model)
+{
+    switch (model) {
+    case SoundModel::Ac97: return "ac97";
+    case SoundModel::Sb16: return "sb16";
+    case SoundModel::Ich9:
+    default:               return "ich9";
+    }
+}
+
+const char *usbModelName(UsbModel model)
+{
+    return model == UsbModel::Uhci ? "piix3-uhci" : "qemu-xhci";
+}
+
+const char *machineName(MachineType machine)
+{
+    return machine == MachineType::Pc ? "pc" : "q35";
+}
+
+bool isLegacyWindows(OsFamily os)
+{
+    return os == OsFamily::Windows98 || os == OsFamily::WindowsXp
+           || os == OsFamily::Windows7;
+}
+
+const char *diskDeviceName(DiskBus bus)
+{
+    switch (bus) {
+    case DiskBus::Ide:  return "hda";
+    case DiskBus::Sata: return "sda";
+    case DiskBus::Virtio:
+    default:            return "vda";
+    }
+}
+
+const char *diskBusName(DiskBus bus)
+{
+    switch (bus) {
+    case DiskBus::Ide:  return "ide";
+    case DiskBus::Sata: return "sata";
+    case DiskBus::Virtio:
+    default:            return "virtio";
+    }
+}
+
+const char *cdromBusName(DiskBus bus)
+{
+    // 光驱不支持 virtio 总线：IDE 系统用 IDE，其余（virtio/SATA 系统盘）统一走 SATA。
+    return bus == DiskBus::Ide ? "ide" : "sata";
+}
+
+const char *cdromDeviceName(DiskBus bus)
+{
+    switch (bus) {
+    case DiskBus::Ide:  return "hdb";
+    case DiskBus::Sata: return "sdb";
+    case DiskBus::Virtio:
+    default:            return "sda";
+    }
+}
+
+const char *extraCdromDeviceName(DiskBus bus)
+{
+    switch (bus) {
+    case DiskBus::Ide:  return "hdc";
+    case DiskBus::Sata: return "sdc";
+    case DiskBus::Virtio:
+    default:            return "sdb";
     }
 }
 
@@ -45,6 +125,52 @@ DomainSpec defaultsFor(OsFamily os)
     DomainSpec spec;
     spec.os = os;
     switch (os) {
+    case OsFamily::Windows98:
+        // 98/Me 系列：必须 i440fx + BIOS + IDE，且关闭 ACPI/APIC。
+        // 显卡用 Cirrus（98 自带驱动）、声卡 SB16、网卡 NE2000、USB 1.1。
+        spec.memoryMiB = 512;
+        spec.vcpu = 1;
+        spec.diskSizeGiB = 8;
+        spec.firmware = Firmware::Bios;
+        spec.machine = MachineType::Pc;
+        spec.diskBus = DiskBus::Ide;
+        spec.nic = NicModel::Ne2k;
+        spec.video = VideoModel::Cirrus;
+        spec.sound = SoundModel::Sb16;
+        spec.usb = UsbModel::Uhci;
+        spec.acpi = false;
+        spec.apic = false;
+        spec.tablet = false;
+        spec.virtioChannels = false;
+        spec.cpuModel = QStringLiteral("pentium3");
+        spec.tpm = false;
+        break;
+    case OsFamily::WindowsXp:
+        spec.memoryMiB = 1024;
+        spec.vcpu = 1;
+        spec.diskSizeGiB = 20;
+        spec.firmware = Firmware::Bios;
+        spec.machine = MachineType::Pc;
+        spec.diskBus = DiskBus::Ide;
+        spec.nic = NicModel::E1000;
+        spec.video = VideoModel::Vga;
+        spec.sound = SoundModel::Ac97;
+        spec.usb = UsbModel::Uhci;
+        spec.tpm = false;
+        break;
+    case OsFamily::Windows7:
+        spec.memoryMiB = 2048;
+        spec.vcpu = 2;
+        spec.diskSizeGiB = 40;
+        spec.firmware = Firmware::Bios;
+        spec.machine = MachineType::Pc;
+        spec.diskBus = DiskBus::Ide;
+        spec.nic = NicModel::E1000;
+        spec.video = VideoModel::Vga;
+        spec.sound = SoundModel::Ich9;
+        spec.usb = UsbModel::Uhci;
+        spec.tpm = false;
+        break;
     case OsFamily::Windows10:
         spec.memoryMiB = 4096;
         spec.diskSizeGiB = 64;
@@ -130,7 +256,27 @@ BuildResult build(const DomainSpec &spec)
 
     if (spec.os == OsFamily::Windows10 || spec.os == OsFamily::Windows11) {
         if (spec.firmware != Firmware::Uefi)
-            result.errors << QStringLiteral("Windows 必须使用 UEFI 固件");
+            result.errors << QStringLiteral("Windows 10/11 必须使用 UEFI 固件");
+    }
+    if (isLegacyWindows(spec.os)) {
+        if (spec.firmware != Firmware::Bios)
+            result.errors << QStringLiteral("Windows 98/XP/7 必须使用 BIOS 固件");
+        if (spec.diskBus != DiskBus::Ide)
+            result.errors << QStringLiteral("Windows 98/XP/7 必须使用 IDE 磁盘");
+    }
+    if (spec.os == OsFamily::Windows98) {
+        if (spec.vcpu > 1)
+            result.errors << QStringLiteral("Windows 98 只支持 1 个 CPU");
+        if (spec.memoryMiB > 1024)
+            result.errors << QStringLiteral("Windows 98 内存不得超过 1 GiB");
+        if (spec.diskSizeGiB > 128)
+            result.errors << QStringLiteral("Windows 98 磁盘不得超过 128 GiB");
+    }
+    if (spec.os == OsFamily::WindowsXp) {
+        if (spec.vcpu > 2)
+            result.errors << QStringLiteral("Windows XP 最多支持 2 个 CPU");
+        if (spec.memoryMiB > 4096)
+            result.errors << QStringLiteral("Windows XP 内存不得超过 4 GiB");
     }
     if (spec.os == OsFamily::Windows11) {
         if (!spec.tpm)
@@ -175,7 +321,7 @@ BuildResult build(const DomainSpec &spec)
     w.writeStartElement(QStringLiteral("os"));
     w.writeStartElement(QStringLiteral("type"));
     w.writeAttribute(QStringLiteral("arch"), QStringLiteral("x86_64"));
-    w.writeAttribute(QStringLiteral("machine"), QStringLiteral("q35"));
+    w.writeAttribute(QStringLiteral("machine"), QLatin1String(machineName(spec.machine)));
     w.writeCharacters(QStringLiteral("hvm"));
     w.writeEndElement();
 
@@ -206,25 +352,47 @@ BuildResult build(const DomainSpec &spec)
     w.writeEndElement(); // os
 
     // ---- 通用特性（E6：UEFI 缺 ACPI 会直接 define 失败）----
-    w.writeStartElement(QStringLiteral("features"));
-    w.writeEmptyElement(QStringLiteral("acpi"));
-    w.writeEmptyElement(QStringLiteral("apic"));
-    if (spec.smm) {
-        w.writeStartElement(QStringLiteral("smm"));
-        w.writeAttribute(QStringLiteral("state"), QStringLiteral("on"));
+    if (spec.acpi || spec.apic || spec.smm) {
+        w.writeStartElement(QStringLiteral("features"));
+        if (spec.acpi)
+            w.writeEmptyElement(QStringLiteral("acpi"));
+        if (spec.apic)
+            w.writeEmptyElement(QStringLiteral("apic"));
+        if (spec.smm) {
+            w.writeStartElement(QStringLiteral("smm"));
+            w.writeAttribute(QStringLiteral("state"), QStringLiteral("on"));
+            w.writeEndElement();
+        }
         w.writeEndElement();
     }
-    w.writeEndElement();
 
-    w.writeStartElement(QStringLiteral("cpu"));
-    w.writeAttribute(QStringLiteral("mode"), QStringLiteral("host-passthrough"));
-    w.writeEndElement();
+    if (spec.cpuModel.isEmpty()) {
+        w.writeStartElement(QStringLiteral("cpu"));
+        w.writeAttribute(QStringLiteral("mode"), QStringLiteral("host-passthrough"));
+        w.writeEndElement();
+    } else {
+        // 旧系统（如 Windows 98）无法处理现代 CPU 的部分特性，使用固定模型。
+        w.writeStartElement(QStringLiteral("cpu"));
+        w.writeAttribute(QStringLiteral("mode"), QStringLiteral("custom"));
+        w.writeAttribute(QStringLiteral("match"), QStringLiteral("exact"));
+        w.writeAttribute(QStringLiteral("check"), QStringLiteral("none"));
+        w.writeStartElement(QStringLiteral("model"));
+        w.writeAttribute(QStringLiteral("fallback"), QStringLiteral("allow"));
+        w.writeCharacters(spec.cpuModel);
+        w.writeEndElement();
+        w.writeEndElement();
+    }
 
     // ---- 设备 ----
     w.writeStartElement(QStringLiteral("devices"));
 
-    const bool sataDisk = spec.diskBus == DiskBus::Sata;
-    if (sataDisk || !spec.isoPath.isEmpty()) {
+    if (spec.diskBus == DiskBus::Ide) {
+        w.writeStartElement(QStringLiteral("controller"));
+        w.writeAttribute(QStringLiteral("type"), QStringLiteral("ide"));
+        w.writeAttribute(QStringLiteral("index"), QStringLiteral("0"));
+        w.writeEndElement();
+    } else if (spec.diskBus == DiskBus::Sata
+               || (spec.diskBus == DiskBus::Virtio && !spec.isoPath.isEmpty())) {
         w.writeStartElement(QStringLiteral("controller"));
         w.writeAttribute(QStringLiteral("type"), QStringLiteral("sata"));
         w.writeAttribute(QStringLiteral("index"), QStringLiteral("0"));
@@ -234,13 +402,15 @@ BuildResult build(const DomainSpec &spec)
     w.writeStartElement(QStringLiteral("controller"));
     w.writeAttribute(QStringLiteral("type"), QStringLiteral("usb"));
     w.writeAttribute(QStringLiteral("index"), QStringLiteral("0"));
-    w.writeAttribute(QStringLiteral("model"), QStringLiteral("qemu-xhci"));
+    w.writeAttribute(QStringLiteral("model"), QLatin1String(usbModelName(spec.usb)));
     w.writeEndElement();
 
-    w.writeStartElement(QStringLiteral("controller"));
-    w.writeAttribute(QStringLiteral("type"), QStringLiteral("virtio-serial"));
-    w.writeAttribute(QStringLiteral("index"), QStringLiteral("0"));
-    w.writeEndElement();
+    if (spec.virtioChannels) {
+        w.writeStartElement(QStringLiteral("controller"));
+        w.writeAttribute(QStringLiteral("type"), QStringLiteral("virtio-serial"));
+        w.writeAttribute(QStringLiteral("index"), QStringLiteral("0"));
+        w.writeEndElement();
+    }
 
     // 系统盘
     w.writeStartElement(QStringLiteral("disk"));
@@ -256,10 +426,8 @@ BuildResult build(const DomainSpec &spec)
     w.writeAttribute(QStringLiteral("file"), spec.diskPath);
     w.writeEndElement();
     w.writeStartElement(QStringLiteral("target"));
-    w.writeAttribute(QStringLiteral("dev"), sataDisk ? QStringLiteral("sda")
-                                                     : QStringLiteral("vda"));
-    w.writeAttribute(QStringLiteral("bus"), sataDisk ? QStringLiteral("sata")
-                                                     : QStringLiteral("virtio"));
+    w.writeAttribute(QStringLiteral("dev"), QLatin1String(diskDeviceName(spec.diskBus)));
+    w.writeAttribute(QStringLiteral("bus"), QLatin1String(diskBusName(spec.diskBus)));
     w.writeEndElement();
     w.writeEndElement();
 
@@ -276,9 +444,8 @@ BuildResult build(const DomainSpec &spec)
         w.writeAttribute(QStringLiteral("file"), spec.isoPath);
         w.writeEndElement();
         w.writeStartElement(QStringLiteral("target"));
-        w.writeAttribute(QStringLiteral("dev"), sataDisk ? QStringLiteral("sdb")
-                                                         : QStringLiteral("sda"));
-        w.writeAttribute(QStringLiteral("bus"), QStringLiteral("sata"));
+        w.writeAttribute(QStringLiteral("dev"), QLatin1String(cdromDeviceName(spec.diskBus)));
+        w.writeAttribute(QStringLiteral("bus"), QLatin1String(cdromBusName(spec.diskBus)));
         w.writeEndElement();
         w.writeEmptyElement(QStringLiteral("readonly"));
         w.writeEndElement();
@@ -297,9 +464,8 @@ BuildResult build(const DomainSpec &spec)
         w.writeAttribute(QStringLiteral("file"), spec.extraIsoPath);
         w.writeEndElement();
         w.writeStartElement(QStringLiteral("target"));
-        w.writeAttribute(QStringLiteral("dev"), sataDisk ? QStringLiteral("sdc")
-                                                         : QStringLiteral("sdb"));
-        w.writeAttribute(QStringLiteral("bus"), QStringLiteral("sata"));
+        w.writeAttribute(QStringLiteral("dev"), QLatin1String(extraCdromDeviceName(spec.diskBus)));
+        w.writeAttribute(QStringLiteral("bus"), QLatin1String(cdromBusName(spec.diskBus)));
         w.writeEndElement();
         w.writeEmptyElement(QStringLiteral("readonly"));
         w.writeEndElement();
@@ -334,51 +500,55 @@ BuildResult build(const DomainSpec &spec)
     w.writeEndElement();
     w.writeEndElement();
 
-    // 声音（q35 用 ich9 HDA）+ SPICE 音频后端
+    // 声音 + SPICE 音频后端
     w.writeStartElement(QStringLiteral("audio"));
     w.writeAttribute(QStringLiteral("id"), QStringLiteral("1"));
     w.writeAttribute(QStringLiteral("type"), QStringLiteral("spice"));
     w.writeEndElement();
 
     w.writeStartElement(QStringLiteral("sound"));
-    w.writeAttribute(QStringLiteral("model"), QStringLiteral("ich9"));
+    w.writeAttribute(QStringLiteral("model"), QLatin1String(soundModelName(spec.sound)));
     w.writeStartElement(QStringLiteral("audio"));
     w.writeAttribute(QStringLiteral("id"), QStringLiteral("1"));
     w.writeEndElement();
     w.writeEndElement();
 
-    // 绝对指针
-    w.writeStartElement(QStringLiteral("input"));
-    w.writeAttribute(QStringLiteral("type"), QStringLiteral("tablet"));
-    w.writeAttribute(QStringLiteral("bus"), QStringLiteral("usb"));
-    w.writeEndElement();
+    // 绝对指针（Windows 98 使用 PS/2 相对指针）
+    if (spec.tablet) {
+        w.writeStartElement(QStringLiteral("input"));
+        w.writeAttribute(QStringLiteral("type"), QStringLiteral("tablet"));
+        w.writeAttribute(QStringLiteral("bus"), QStringLiteral("usb"));
+        w.writeEndElement();
+    }
 
-    // 剪贴板/自动分辨率（宿主侧通道）
-    w.writeStartElement(QStringLiteral("channel"));
-    w.writeAttribute(QStringLiteral("type"), QStringLiteral("spicevmc"));
-    w.writeStartElement(QStringLiteral("target"));
-    w.writeAttribute(QStringLiteral("type"), QStringLiteral("virtio"));
-    w.writeAttribute(QStringLiteral("name"), QStringLiteral("com.redhat.spice.0"));
-    w.writeEndElement();
-    w.writeEndElement();
+    if (spec.virtioChannels) {
+        // 剪贴板/自动分辨率（宿主侧通道）
+        w.writeStartElement(QStringLiteral("channel"));
+        w.writeAttribute(QStringLiteral("type"), QStringLiteral("spicevmc"));
+        w.writeStartElement(QStringLiteral("target"));
+        w.writeAttribute(QStringLiteral("type"), QStringLiteral("virtio"));
+        w.writeAttribute(QStringLiteral("name"), QStringLiteral("com.redhat.spice.0"));
+        w.writeEndElement();
+        w.writeEndElement();
 
-    // qemu-guest-agent
-    w.writeStartElement(QStringLiteral("channel"));
-    w.writeAttribute(QStringLiteral("type"), QStringLiteral("unix"));
-    w.writeStartElement(QStringLiteral("target"));
-    w.writeAttribute(QStringLiteral("type"), QStringLiteral("virtio"));
-    w.writeAttribute(QStringLiteral("name"), QStringLiteral("org.qemu.guest_agent.0"));
-    w.writeEndElement();
-    w.writeEndElement();
+        // qemu-guest-agent
+        w.writeStartElement(QStringLiteral("channel"));
+        w.writeAttribute(QStringLiteral("type"), QStringLiteral("unix"));
+        w.writeStartElement(QStringLiteral("target"));
+        w.writeAttribute(QStringLiteral("type"), QStringLiteral("virtio"));
+        w.writeAttribute(QStringLiteral("name"), QStringLiteral("org.qemu.guest_agent.0"));
+        w.writeEndElement();
+        w.writeEndElement();
 
-    // 熵源
-    w.writeStartElement(QStringLiteral("rng"));
-    w.writeAttribute(QStringLiteral("model"), QStringLiteral("virtio"));
-    w.writeStartElement(QStringLiteral("backend"));
-    w.writeAttribute(QStringLiteral("model"), QStringLiteral("random"));
-    w.writeCharacters(QStringLiteral("/dev/urandom"));
-    w.writeEndElement();
-    w.writeEndElement();
+        // 熵源
+        w.writeStartElement(QStringLiteral("rng"));
+        w.writeAttribute(QStringLiteral("model"), QStringLiteral("virtio"));
+        w.writeStartElement(QStringLiteral("backend"));
+        w.writeAttribute(QStringLiteral("model"), QStringLiteral("random"));
+        w.writeCharacters(QStringLiteral("/dev/urandom"));
+        w.writeEndElement();
+        w.writeEndElement();
+    }
 
     if (spec.tpm) {
         w.writeStartElement(QStringLiteral("tpm"));

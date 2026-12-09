@@ -31,9 +31,12 @@ static bool hasLabel(const QString &label)
 static void testCurated()
 {
     const QVector<OsOption> options = curated();
-    check(options.size() == 7, "curated has 7 options");
+    check(options.size() == 10, "curated has 10 options");
     check(hasLabel(QStringLiteral("deepin / UOS")), "curated deepin");
     check(hasLabel(QStringLiteral("Ubuntu")), "curated ubuntu");
+    check(hasLabel(QStringLiteral("Windows 98 SE")), "curated win98");
+    check(hasLabel(QStringLiteral("Windows XP")), "curated winxp");
+    check(hasLabel(QStringLiteral("Windows 7")), "curated win7");
     check(hasLabel(QStringLiteral("Windows 10")), "curated win10");
     check(hasLabel(QStringLiteral("Windows 11")), "curated win11");
     check(hasLabel(QStringLiteral("其他 Linux")), "curated other linux");
@@ -41,6 +44,18 @@ static void testCurated()
 
 static void testHeuristics()
 {
+    check(detectFromIso(QStringLiteral("/tmp/win98.iso")).family == OsFamily::Windows98,
+          "filename win98 -> Windows98");
+    check(detectFromIso(QStringLiteral("/tmp/Windows 98 SE.iso")).family == OsFamily::Windows98,
+          "filename 'Windows 98' -> Windows98");
+    check(detectFromIso(QStringLiteral("/tmp/winxp.iso")).family == OsFamily::WindowsXp,
+          "filename winxp -> WindowsXp");
+    check(detectFromIso(QStringLiteral("/tmp/Windows XP SP3.iso")).family == OsFamily::WindowsXp,
+          "filename 'Windows XP' -> WindowsXp");
+    check(detectFromIso(QStringLiteral("/tmp/win7.iso")).family == OsFamily::Windows7,
+          "filename win7 -> Windows7");
+    check(detectFromIso(QStringLiteral("/tmp/Windows 7 Ultimate.iso")).family == OsFamily::Windows7,
+          "filename 'Windows 7' -> Windows7");
     check(detectFromIso(QStringLiteral("/tmp/win11.iso")).family == OsFamily::Windows11,
           "filename win11 -> Windows11");
     check(detectFromIso(QStringLiteral("/tmp/Windows 11 23H2.iso")).family == OsFamily::Windows11,

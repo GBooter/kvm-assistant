@@ -3,6 +3,8 @@
 #include "base/helperclient.h"
 #include "base/appconfig.h"
 #include "base/libvirtservice.h"
+#include "base/viewerlauncher.h"
+#include "base/viewersession.h"
 #include "base/packagekitservice.h"
 #include "base/setuporchestrator.h"
 #include "ui/envmanagerpage.h"
@@ -14,6 +16,7 @@
 #include "ui/wizard/createwizard.h"
 
 #include <DApplication>
+#include <DGuiApplicationHelper>
 
 #include <QCommandLineParser>
 #include <QDialog>
@@ -24,6 +27,7 @@
 #include <QPointer>
 #include <QStandardPaths>
 #include <QTabWidget>
+#include <QTimer>
 #include <QTranslator>
 #include <QVBoxLayout>
 
@@ -80,6 +84,13 @@ int main(int argc, char *argv[])
         "This is not an official deepin application."));
     app.setApplicationHomePage(QStringLiteral("https://github.com/kvmassistant/kvm-assistant"));
     app.setAutoActivateWindows(true);
+
+    // 让 virt-viewer 继承主程序亮/暗主题：注册主题读取器，base 层不依赖 DTK。
+    viewer::setThemeProvider([] {
+        auto *helper = DGuiApplicationHelper::instance();
+        return helper ? viewer::gtkThemeName(static_cast<int>(helper->themeType()))
+                      : QString();
+    });
 
     QCommandLineParser parser;
     parser.addHelpOption();
@@ -209,10 +220,20 @@ int main(int argc, char *argv[])
     storageTabs->addTab(storagePage, QObject::tr("存储池"));
     storageTabs->addTab(isoPage, QObject::tr("ISO 库"));
 
-    MainWindow window(envPage, vmPage, storageTabs, &appConfig);
-    window.show();
+    // 单窗口标签页模式：会话管理器由应用持有，注入列表页（打开显示时登记）
+    // 与主窗口（标签栏置前/关闭）。开关关闭时两条路径都不走它，行为与旧版一致。
+    viewer::ViewerSessionManager viewerSessions;
+    vmPage->setViewerIntegration(&appConfig, &viewerSessions);
 
+    MainWindow window(envPage, vmPage, storageTabs, &appConfig);
+    window.setViewerIntegration(&appConfig, &viewerSessions);
+
+    // 消除首次启动黑闪：先让 libvirt 工作线程跑起来取首帧数据，
+    // 再用 singleShot(0) 把 show 推到事件循环首个 tick——此时窗口布局、
+    // 样式与首帧内容已就绪，避免先显示一块黑色空白区域再填充内容。
     libvirt.start();
+    QTimer::singleShot(0, &window, [&window] { window.show(); });
+
     const int exitCode = app.exec();
     libvirt.stop();
     return exitCode;

@@ -30,6 +30,7 @@ private:
     QLineEdit *m_isoDir = nullptr;
     QPlainTextEdit *m_scanDirs = nullptr;
     QCheckBox *m_autoOpenViewer = nullptr;
+    QCheckBox *m_tabbedViewer = nullptr;
     QCheckBox *m_confirmForceOff = nullptr;
     QCheckBox *m_autoResume = nullptr;
     QCheckBox *m_downloadAccelerate = nullptr;

@@ -825,6 +825,27 @@ bool forceOffDomain(const QString &name, QString *error)
     });
 }
 
+bool forceRebootDomain(const QString &name, QString *error)
+{
+    // 强制重启 = destroy + create。与正常 reboot(virDomainReboot) 区别：
+    // 客机系统卡死时无法响应正常重启请求，只能在宿主机层面断电再开机。
+    ConnectionGuard conn;
+    if (!openRw(conn, error))
+        return false;
+    DomainGuard domain{lookup(conn.conn, name, error)};
+    if (!domain.domain)
+        return false;
+    virResetLastError();
+    if (virDomainDestroy(domain.domain) < 0)
+        return fail(error, QStringLiteral("强制重启失败（断电）：%1").arg(
+                               libvirtdata::lastErrorText()));
+    virResetLastError();
+    if (virDomainCreate(domain.domain) < 0)
+        return fail(error, QStringLiteral("强制重启失败（开机）：%1").arg(
+                               libvirtdata::lastErrorText()));
+    return true;
+}
+
 bool pauseDomain(const QString &name, QString *error)
 {
     return callDomainAction(name, error, "暂停", [](virDomainPtr d) {

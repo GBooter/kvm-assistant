@@ -23,6 +23,19 @@ static void testArguments()
 {
     check(programName() == QLatin1String("virt-viewer"), "program name");
 
+    // 主题映射（DGuiApplicationHelper::ColorType: 1=Light, 2=Dark）。
+    check(gtkThemeName(1) == QLatin1String("Adwaita"), "light theme maps to Adwaita");
+    check(gtkThemeName(2) == QLatin1String("Adwaita:dark"), "dark theme maps to Adwaita:dark");
+    check(gtkThemeName(0).isEmpty(), "unknown theme not injected");
+    check(gtkThemeName(99).isEmpty(), "invalid theme not injected");
+
+    // 主题提供者：未注册时为空；注册后返回注入值。
+    setThemeProvider(ThemeProvider());
+    check(currentGtkTheme().isEmpty(), "no provider -> no theme injected");
+    setThemeProvider([] { return QStringLiteral("Adwaita:dark"); });
+    check(currentGtkTheme() == QLatin1String("Adwaita:dark"), "provider supplies theme");
+    setThemeProvider(ThemeProvider()); // 复位，避免影响后续启动测试。
+
     const QStringList plain = buildArguments(QStringLiteral("m2-test-vm"), false);
     check(plain.size() == 3 && plain.at(0) == QLatin1String("-c")
           && plain.at(1) == QLatin1String("qemu:///system")
@@ -33,6 +46,12 @@ static void testArguments()
     const QStringList waiting = buildArguments(QStringLiteral("m2-test-vm"), true);
     check(waiting.contains(QStringLiteral("--wait")), "--wait when requested");
     check(waiting.last() == QLatin1String("m2-test-vm"), "domain stays last");
+
+    const QStringList shared = buildArguments(QStringLiteral("m2-test-vm"), false,
+                                               QStringLiteral("/tmp/m2 share"));
+    check(shared.contains(QStringLiteral("--spice-shared-dir=/tmp/m2 share")),
+          "shared dir option emitted");
+    check(shared.last() == QLatin1String("m2-test-vm"), "domain stays last with shared dir");
 
     check(isValidDomainName(QStringLiteral("vm-1")), "valid domain name");
     check(!isValidDomainName(QString()), "empty domain name rejected");

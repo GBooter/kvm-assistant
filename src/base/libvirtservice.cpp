@@ -48,6 +48,8 @@ LibvirtService::LibvirtService(QObject *parent)
             this, &LibvirtService::isoImported, Qt::QueuedConnection);
     connect(m_worker, &LibvirtWorker::domainCreated,
             this, &LibvirtService::domainCreated, Qt::QueuedConnection);
+    connect(m_worker, &LibvirtWorker::domainRenamed,
+            this, &LibvirtService::domainRenamed, Qt::QueuedConnection);
     connect(m_worker, &LibvirtWorker::domainDetailReady,
             this, &LibvirtService::domainDetailReady, Qt::QueuedConnection);
     connect(m_worker, &LibvirtWorker::snapshotsReady,
@@ -99,6 +101,11 @@ void LibvirtService::shutdownDomain(const QString &name)
 void LibvirtService::forceOffDomain(const QString &name)
 {
     m_worker->postWrite(request(LibvirtWorker::WriteRequest::ForceOff, name));
+}
+
+void LibvirtService::forceRebootDomain(const QString &name)
+{
+    m_worker->postWrite(request(LibvirtWorker::WriteRequest::ForceReboot, name));
 }
 
 void LibvirtService::pauseDomain(const QString &name)

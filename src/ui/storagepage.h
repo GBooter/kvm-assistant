@@ -11,7 +11,6 @@
 
 class LibvirtService;
 class QLabel;
-class QPlainTextEdit;
 class QPushButton;
 class QTableWidget;
 
@@ -43,8 +42,9 @@ private:
     LibvirtService *m_service = nullptr;
     QVector<libvirtdata::PoolDetail> m_pools;
     QLabel *m_status = nullptr;
-    QTableWidget *m_table = nullptr;
-    QPlainTextEdit *m_volumes = nullptr;
+    QTableWidget *m_table = nullptr;          // 左侧池列表
+    QTableWidget *m_volumesTable = nullptr;   // 右侧卷详情表格
+    QLabel *m_usageSummary = nullptr;         // 选中池容量摘要
     QPushButton *m_deleteButton = nullptr;
 };
 

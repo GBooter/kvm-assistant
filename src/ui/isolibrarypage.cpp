@@ -1,6 +1,7 @@
 #include "isolibrarypage.h"
 
 #include "base/appconfig.h"
+#include "base/uitokens.h"
 #include "base/downloadlogic.h"
 #include "base/errorl10n.h"
 #include "base/isodownloader.h"
@@ -218,7 +219,7 @@ void IsoLibraryPage::downloadFromUrl()
 
     auto *hint = new QLabel(content);
     hint->setWordWrap(true);
-    hint->setStyleSheet(QStringLiteral("color: #d9534f;"));
+    hint->setStyleSheet(uitokens::errorTextStyle());
     hint->hide();
 
     contentLayout->addLayout(form);
@@ -674,8 +675,8 @@ void IsoLibraryPage::showResult(bool ok, const QString &message)
                                  ? tr("原文：%1").arg(translated.detail)
                                  : QString());
     }
-    m_status->setStyleSheet(ok ? QStringLiteral("color: #2e7d32;")
-                               : QStringLiteral("color: #d9534f;"));
+    m_status->setStyleSheet(ok ? uitokens::successTextStyle()
+                               : uitokens::errorTextStyle());
     if (ok)
         emit refreshRequested();
 }

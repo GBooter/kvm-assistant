@@ -1,18 +1,35 @@
+#include "base/appconfig.h"
 #include "base/libvirtservice.h"
+#include "base/viewersession.h"
+#include "base/vmorganization.h"
 #include "ui/envmanagerpage.h"
 #include "ui/mainwindow.h"
 #include "ui/vmdetailpage.h"
+#include "ui/viewertabbar.h"
+#include "ui/vmlistmodel.h"
+#include "ui/vmlistpage.h"
 
 #include <DApplication>
 #include <DGuiApplicationHelper>
 
 #include <QDateTime>
 #include <QDir>
+#include <QDragEnterEvent>
+#include <QDropEvent>
 #include <QElapsedTimer>
+#include <QComboBox>
+#include <QItemSelectionModel>
+#include <QLabel>
 #include <QFrame>
+#include <QHeaderView>
+#include <QListWidget>
+#include <QMimeData>
 #include <QPixmap>
 #include <QPushButton>
 #include <QStackedWidget>
+#include <QTabBar>
+#include <QTableView>
+#include <QToolButton>
 #include <QTabBar>
 #include <QThread>
 
@@ -75,9 +92,232 @@ static libvirtdata::DomainDetail sampleDetail()
     return detail;
 }
 
-int main(int argc, char *argv[])
+// 虚拟机列表页：文件夹导航 + 归类拖放的真实构造验证（离屏）。
+static libvirtdata::Snapshot sampleVmSnapshot()
 {
-    DApplication app(argc, argv);
+    struct Row {
+        const char *name;
+        vmstate::PowerState state;
+        int vcpu;
+        int memoryMiB;
+        const char *ip;
+        const char *note;
+    };
+    const Row rows[] = {
+        {"web-prod-01", vmstate::PowerState::Running, 4, 8192, "192.168.122.11", "对外站点"},
+        {"db-prod-01", vmstate::PowerState::Running, 8, 16384, "192.168.122.12", "主库"},
+        {"dev-build-02", vmstate::PowerState::Shutoff, 4, 4096, "", "编译机"},
+        {"兼容性验证-名字很长的旧系统虚拟机", vmstate::PowerState::Shutoff, 2, 4096, "", "长名字回归"},
+        {"cache-redis-03", vmstate::PowerState::Paused, 2, 2048, "192.168.122.13", ""},
+        {"archive-old-xp", vmstate::PowerState::Shutoff, 1, 512, "", "归档"},
+    };
+    libvirtdata::Snapshot snapshot;
+    for (const Row &row : rows) {
+        libvirtdata::DomainInfo domain;
+        domain.name = QString::fromUtf8(row.name);
+        domain.state = row.state;
+        domain.vcpu = row.vcpu;
+        domain.memoryMiB = row.memoryMiB;
+        domain.ip = QString::fromUtf8(row.ip);
+        domain.note = QString::fromUtf8(row.note);
+        snapshot.domains << domain;
+    }
+    return snapshot;
+}
+
+static void testVmListPage(DApplication &app, const QString &scale, LibvirtService *service)
+{
+    const QString shotDir = qEnvironmentVariable("P1_SCREENSHOT_DIR");
+    if (!shotDir.isEmpty())
+        QDir().mkpath(shotDir);
+
+    VmListModel model;
+    model.setSnapshot(sampleVmSnapshot());
+
+    // 组织数据先落盘，页面构造时会从 AppDataLocation 读取（测试已隔离 XDG_DATA_HOME）。
+    vmorg::Data org;
+    org.folders << vmorg::Folder{QStringLiteral("生产环境"), QStringLiteral("#0d9488")}
+                << vmorg::Folder{QStringLiteral("开发测试"), QStringLiteral("#3b82f6")}
+                << vmorg::Folder{QStringLiteral("归档"), QString()};
+    org.assignments.insert(QStringLiteral("web-prod-01"), QStringLiteral("生产环境"));
+    org.assignments.insert(QStringLiteral("db-prod-01"), QStringLiteral("生产环境"));
+    org.assignments.insert(QStringLiteral("dev-build-02"), QStringLiteral("开发测试"));
+    org.assignments.insert(QStringLiteral("archive-old-xp"), QStringLiteral("归档"));
+    vmorg::Store store;
+    check(store.save(org), "org store saved");
+    check(store.load().folders.size() == 3, "org store reload");
+
+    VmListPage page(&model, service);
+    page.setConnectionState(true, QStringLiteral("已连接 libvirt"));
+    // 宽屏三栏：文件夹栏 + 列表 + 详情栏。
+    page.resize(1360, 620);
+    page.show();
+    app.processEvents();
+
+    auto *detailPane = page.findChild<QWidget *>(QStringLiteral("vmDetailPane"));
+    auto *folderPane = page.findChild<QWidget *>(QStringLiteral("vmFolderPane"));
+    auto *folderCombo = page.findChild<QComboBox *>(QStringLiteral("vmFolderCombo"));
+    auto *detailStack = page.findChild<QStackedWidget *>(QStringLiteral("vmDetailStack"));
+    auto *overviewCount = page.findChild<QLabel *>(QStringLiteral("vmOverviewCount"));
+    auto *detailName = page.findChild<QLabel *>(QStringLiteral("vmDetailName"));
+    auto *table = page.findChild<QTableView *>(QStringLiteral("vmTableView"));
+
+    check(detailPane && detailPane->isVisible(), "wide layout shows detail pane");
+    check(folderPane && folderPane->isVisible(), "wide layout shows folder pane");
+    check(folderCombo && !folderCombo->isVisible(), "wide layout hides folder combo");
+    check(detailStack && detailStack->currentIndex() == 0, "no selection -> overview state");
+    check(overviewCount && overviewCount->text().contains(QStringLiteral("6")),
+          "overview counts every vm");
+
+    auto *folders = page.findChild<QListWidget *>();
+    check(folders != nullptr, "folder nav exists");
+    // 全部 + 未分类 + 3 个自定义文件夹（另有一个不可选的分隔项）。
+    int navEntries = 0;
+    if (folders) {
+        for (int i = 0; i < folders->count(); ++i)
+            if (!folders->item(i)->data(Qt::UserRole).toString().isEmpty())
+                ++navEntries;
+    }
+    check(navEntries == 5, "folder nav entry count");
+    check(model.rowCount() == 6, "list page shows every vm");
+
+    // 卡片式行：无表头、CPU/内存/IP 收进摘要、行高 56。
+    if (table) {
+        check(!table->horizontalHeader()->isVisible(), "card rows hide the header");
+        check(table->isColumnHidden(VmListModel::Vcpu)
+                  && table->isColumnHidden(VmListModel::Memory)
+                  && table->isColumnHidden(VmListModel::Ip),
+              "card rows fold cpu/memory/ip into summary");
+        check(!table->isColumnHidden(VmListModel::Note), "wide layout keeps note column");
+        check(table->verticalHeader()->defaultSectionSize() == 56, "card row height is 56");
+        check(table->rowHeight(0) == 56, "card row actually renders at 56");
+        const QString summary = model.data(model.index(0, VmListModel::Name),
+                                          VmListModel::SummaryRole).toString();
+        check(summary.contains(QStringLiteral("vCPU")), "summary carries cpu spec");
+        check(summary.contains(QStringLiteral("·")), "summary joins specs with separator");
+    }
+
+    const QPixmap overview = page.grab();
+    check(!overview.isNull() && overview.width() > 0, "vm list overview grab ok");
+    if (!shotDir.isEmpty())
+        overview.save(shotDir + QStringLiteral("/P1_vmlist_folders_scale%1.png").arg(scale));
+
+    // 单选：详情栏切到单台详情，并显示选中的名字。
+    if (table) {
+        table->selectRow(1);
+        app.processEvents();
+        check(detailStack && detailStack->currentIndex() == 1, "single selection -> detail state");
+        check(detailName && !detailName->text().isEmpty()
+                  && detailName->text() == model.data(model.index(1, VmListModel::Name)).toString(),
+              "detail shows selected vm name");
+        const QPixmap selected = page.grab();
+        check(!selected.isNull(), "vm list selected grab ok");
+        if (!shotDir.isEmpty())
+            selected.save(shotDir + QStringLiteral("/P1_vmlist_detail_scale%1.png").arg(scale));
+
+        // 多选：切到批量摘要。
+        QItemSelectionModel *selection = table->selectionModel();
+        if (selection) {
+            selection->select(model.index(2, 0),
+                              QItemSelectionModel::Select | QItemSelectionModel::Rows);
+            app.processEvents();
+            check(detailStack && detailStack->currentIndex() == 2, "multi selection -> batch state");
+            selection->clearSelection();
+            app.processEvents();
+        }
+    }
+
+    // 中屏 960：详情栏自动收起，文件夹栏保留。
+    page.resize(960, 600);
+    app.processEvents();
+    check(detailPane && !detailPane->isVisible(), "medium width folds detail pane");
+    check(folderPane && folderPane->isVisible(), "medium width keeps folder pane");
+    if (table)
+        check(table->isColumnHidden(VmListModel::Note), "medium width hides note column");
+    const QPixmap medium = page.grab();
+    check(!medium.isNull(), "medium layout grab ok");
+    if (!shotDir.isEmpty())
+        medium.save(shotDir + QStringLiteral("/P1_vmlist_medium_scale%1.png").arg(scale));
+
+    // 收起后用户仍可从头部“详情”按钮手动展开。
+    auto *detailToggle = page.findChild<QToolButton *>(QStringLiteral("vmDetailToggle"));
+    check(detailToggle != nullptr, "detail toggle exists");
+    if (detailToggle) {
+        detailToggle->click();
+        app.processEvents();
+        check(detailPane && detailPane->isVisible(), "manual expand reopens detail pane");
+        detailToggle->click();
+        app.processEvents();
+        check(detailPane && !detailPane->isVisible(), "manual collapse hides detail pane");
+    }
+
+    // 窄屏 820：文件夹栏退化为下拉。
+    page.resize(820, 600);
+    app.processEvents();
+    check(folderPane && !folderPane->isVisible(), "narrow width hides folder pane");
+    check(folderCombo && folderCombo->isVisible(), "narrow width shows folder combo");
+    const QPixmap narrow = page.grab();
+    check(!narrow.isNull(), "narrow layout grab ok");
+    if (!shotDir.isEmpty())
+        narrow.save(shotDir + QStringLiteral("/P1_vmlist_narrow_scale%1.png").arg(scale));
+
+    // 回到宽屏继续做文件夹相关验证。
+    page.resize(1360, 620);
+    app.processEvents();
+
+    if (folders) {
+        // 切到「生产环境」：只剩 2 台，验证主从过滤。
+        int productionRow = -1;
+        int archiveRow = -1;
+        for (int i = 0; i < folders->count(); ++i) {
+            const QString key = folders->item(i)->data(Qt::UserRole).toString();
+            if (key == QStringLiteral("生产环境"))
+                productionRow = i;
+            if (key == QStringLiteral("归档"))
+                archiveRow = i;
+        }
+        check(productionRow > 0 && archiveRow > 0, "custom folders present in nav");
+
+        folders->setCurrentRow(productionRow);
+        app.processEvents();
+        check(model.rowCount() == 2, "folder filter narrows list");
+        const QPixmap filtered = page.grab();
+        check(!filtered.isNull() && filtered.width() > 0, "filtered folder grab ok");
+        if (!shotDir.isEmpty())
+            filtered.save(shotDir + QStringLiteral("/P1_vmlist_folder_filtered_scale%1.png").arg(scale));
+
+        // 回到「全部」，再把一台虚拟机拖到「归档」文件夹上。
+        folders->setCurrentRow(0);
+        app.processEvents();
+        check(model.rowCount() == 6, "back to all folders");
+
+        if (archiveRow >= 0) {
+            QMimeData mime;
+            mime.setData(QString::fromUtf8(VmListModel::kVmNameMime),
+                         QByteArray("cache-redis-03"));
+            const QPoint pos = folders->visualItemRect(folders->item(archiveRow)).center();
+            QDragEnterEvent enter(pos, Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(folders->viewport(), &enter);
+            QDragMoveEvent move(pos, Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(folders->viewport(), &move);
+            QDropEvent drop(QPointF(pos), Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(folders->viewport(), &drop);
+            // 归类是延迟执行的（等拖拽循环结束），需要跑两轮事件循环。
+            app.processEvents();
+            app.processEvents();
+
+            check(vmorg::Store().load().assignments.value(QStringLiteral("cache-redis-03"))
+                      == QStringLiteral("归档"),
+                  "drop assigns vm to folder and persists");
+            folders->setCurrentRow(archiveRow);
+            app.processEvents();
+            check(model.rowCount() == 2, "dropped vm appears inside target folder");
+        }
+    }
+}
+
+int main(int argc, char *argv[])
+{    DApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("kvm-assistant"));
     app.setOrganizationName(QStringLiteral("kvmassistant"));
 
@@ -96,6 +336,58 @@ int main(int argc, char *argv[])
           "main window minimum size 960x640");
     auto *mainStack = window.findChild<QStackedWidget *>();
     check(mainStack && mainStack->count() == 3, "main window three pages");
+
+    // 单窗口标签页模式：注入会话管理器后三页仍完整；开关默认关闭时标签栏隐藏。
+    AppConfig viewerConfig;
+    viewer::ViewerSessionManager viewerManager;
+    window.setViewerIntegration(&viewerConfig, &viewerManager);
+    app.processEvents();
+    auto *viewerTabs = window.findChild<QWidget *>(QStringLiteral("viewerTabBar"));
+    auto *stackAfterInject = window.findChild<QStackedWidget *>();
+    check(viewerTabs != nullptr, "viewer tab bar installed on main window");
+    check(stackAfterInject && stackAfterInject->count() == 3,
+          "viewer integration keeps three pages");
+    check(viewerTabs && !viewerTabs->isVisible(), "viewer tab bar hidden with mode off");
+    viewerManager.registerSession(QStringLiteral("vm-alpha"), 1111);
+    app.processEvents();
+    check(viewerTabs && !viewerTabs->isVisible(), "viewer tab bar stays hidden with mode off");
+
+    // 标签栏控件：会话展示、切换与关闭信号（不触发真实 xdotool）。
+    ViewerTabBar tabBar;
+    tabBar.resize(520, 64);
+    QVector<viewer::SessionInfo> sessions;
+    sessions.append({QStringLiteral("vm-alpha"), 1111});
+    sessions.append({QStringLiteral("vm-beta"), 2222});
+    tabBar.setSessions(sessions);
+    auto *tabList = tabBar.findChild<QTabBar *>(QStringLiteral("viewerTabList"));
+    auto *tabCount = tabBar.findChild<QLabel *>(QStringLiteral("viewerTabCount"));
+    check(tabList && tabList->count() == 2, "viewer tabs show both sessions");
+    check(tabCount && tabCount->text().contains(QStringLiteral("2")), "viewer tab count label");
+
+    QString activatedName;
+    QObject::connect(&tabBar, &ViewerTabBar::activateRequested, &app,
+                     [&activatedName](const QString &name) { activatedName = name; });
+    QString closedName;
+    QObject::connect(&tabBar, &ViewerTabBar::closeRequested, &app,
+                     [&closedName](const QString &name) { closedName = name; });
+    if (tabList) {
+        tabList->setCurrentIndex(1);
+        app.processEvents();
+        check(activatedName == QStringLiteral("vm-beta"), "tab click requests activation");
+        auto *closeButton = qobject_cast<QToolButton *>(tabList->tabButton(0, QTabBar::RightSide));
+        check(closeButton != nullptr, "each tab has a close button");
+        if (closeButton) {
+            closeButton->click();
+            app.processEvents();
+            check(closedName == QStringLiteral("vm-alpha"), "close button requests close");
+        }
+    }
+    tabBar.show();
+    app.processEvents();
+    const QPixmap tabShot = tabBar.grab();
+    check(!tabShot.isNull(), "viewer tab bar grab ok");
+    if (!outputDir.isEmpty())
+        tabShot.save(outputDir + QStringLiteral("/P1_viewer_tabs_scale%1.png").arg(scale));
 
     const auto applyTheme = [&](DGuiApplicationHelper::ColorType type) {
         DGuiApplicationHelper::instance()->setPaletteType(type);
@@ -146,12 +438,22 @@ int main(int argc, char *argv[])
     check(!detail.isNull() && detail.width() > 0, "detail grab ok");
     saveShot(detail, QStringLiteral("M4_detail_scale%1.png").arg(scale));
 
+    // P2-A：左侧分类导航 + 单页聚焦；事务栏保持在底部。
+    auto *detailTabs = page.findChild<QListWidget *>(QStringLiteral("configSectionList"));
+    auto *sectionPages = page.findChild<QStackedWidget *>(QStringLiteral("configSectionPages"));
+    check(detailTabs && detailTabs->count() == 6, "detail section nav constructed");
+    check(sectionPages && sectionPages->count() == 6, "detail section pages constructed");
+    check(page.findChild<QPushButton *>(QStringLiteral("applyConfig")) != nullptr,
+          "transaction bar still present");
+    check(page.findChild<QPushButton *>(QStringLiteral("revertConfig")) != nullptr,
+          "revert button still present");
+
     // M2-⑧：显示标签的「打开显示」入口截图。
-    auto *detailTabs = page.findChild<QTabBar *>();
-    check(detailTabs && detailTabs->count() == 6, "detail tab bar constructed");
     if (detailTabs && detailTabs->count() == 6) {
-        detailTabs->setCurrentIndex(5);
+        detailTabs->setCurrentRow(5);
         app.processEvents();
+        check(sectionPages && sectionPages->currentIndex() == 5,
+              "section nav switches page");
         auto *displayButton = page.findChild<QPushButton *>(QStringLiteral("openDisplay"));
         check(displayButton && displayButton->isVisible(), "open display button visible");
         const QPixmap display = page.grab();
@@ -163,9 +465,14 @@ int main(int argc, char *argv[])
         } else {
             saveShot(display, QStringLiteral("M2_8_detail_display_scale%1.png").arg(scale));
         }
-        detailTabs->setCurrentIndex(0);
+        detailTabs->setCurrentRow(0);
         app.processEvents();
+        check(sectionPages && sectionPages->currentIndex() == 0,
+              "section nav returns to first page");
     }
+
+    // P1 第二批：虚拟机列表页的文件夹导航与归类拖放。
+    testVmListPage(app, scale, &service);
 
     // M1-⑦a 环境管家只读仪表盘：九卡构造 + 异步检测完成后抓图（离屏不看亮暗，只看几何与文案）。
     EnvManagerPage envPage;

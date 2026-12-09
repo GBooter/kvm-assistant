@@ -1,11 +1,13 @@
 #include "vmdetailpage.h"
 
 #include "base/libvirtservice.h"
+#include "base/uitokens.h"
 #include "base/clonelogic.h"
 #include "base/domaincopy.h"
 #include "base/errorl10n.h"
 #include "base/appconfig.h"
 #include "base/vmconfiglogic.h"
+#include "base/sharelogic.h"
 #include "base/vmstate.h"
 #include "base/viewerlauncher.h"
 #include "base/wizardlogic.h"
@@ -13,18 +15,25 @@
 #include <QAbstractItemView>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QApplication>
+#include <QClipboard>
 #include <QDateTime>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QDir>
 #include <QDragMoveEvent>
 #include <QDropEvent>
 #include <QEvent>
 #include <QFile>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QFont>
 #include <QFormLayout>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QItemSelectionModel>
 #include <QLabel>
 #include <QLineEdit>
@@ -32,16 +41,22 @@
 #include <QListWidgetItem>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
 #include <QProgressDialog>
+#include <QSplitter>
+#include <QProcess>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QStandardItem>
 #include <QStandardItemModel>
+#include <QStandardPaths>
 #include <QSysInfo>
-#include <QTabBar>
 #include <QTableWidget>
 #include <QTableWidgetItem>
 #include <QThread>
@@ -98,6 +113,68 @@ int hostMemoryMiB()
     return ok ? int(kib / 1024) : 4096;
 }
 
+QString toolsCacheDir()
+{
+    // 使用 AppDataLocation 而不是 CacheLocation：工具盘是可复用的安装介质，
+    // 不应被系统缓存清理器轻易删除；所有虚拟机共用同一份。
+    QString base = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    if (base.isEmpty())
+        base = QDir(QDir::homePath()).filePath(QStringLiteral(".local/share/kvm-assistant"));
+    return QDir(base).filePath(QStringLiteral("guest-tools"));
+}
+
+QString toolsMetaPath()
+{
+    return QDir(toolsCacheDir()).filePath(QStringLiteral("tools.json"));
+}
+
+QJsonObject readToolsMeta()
+{
+    QFile file(toolsMetaPath());
+    if (!file.open(QIODevice::ReadOnly))
+        return QJsonObject();
+    return QJsonDocument::fromJson(file.readAll()).object();
+}
+
+bool writeToolsMeta(const QJsonObject &meta)
+{
+    const QString dir = toolsCacheDir();
+    if (!QDir().mkpath(dir))
+        return false;
+    QSaveFile file(toolsMetaPath());
+    if (!file.open(QIODevice::WriteOnly))
+        return false;
+    file.write(QJsonDocument(meta).toJson(QJsonDocument::Compact));
+    return file.commit();
+}
+
+// 返回 ISO 生成程序与“输出文件之前/之后”的参数；找不到返回空。
+bool findIsoCreator(QString *program, QStringList *prefixArgs)
+{
+    QString exe = QStandardPaths::findExecutable(QStringLiteral("genisoimage"));
+    if (!exe.isEmpty()) {
+        *program = exe;
+        *prefixArgs = {QStringLiteral("-quiet"), QStringLiteral("-J"), QStringLiteral("-R"),
+                       QStringLiteral("-V"), QStringLiteral("KVM-TOOLS")};
+        return true;
+    }
+    exe = QStandardPaths::findExecutable(QStringLiteral("mkisofs"));
+    if (!exe.isEmpty()) {
+        *program = exe;
+        *prefixArgs = {QStringLiteral("-quiet"), QStringLiteral("-J"), QStringLiteral("-R"),
+                       QStringLiteral("-V"), QStringLiteral("KVM-TOOLS")};
+        return true;
+    }
+    exe = QStandardPaths::findExecutable(QStringLiteral("xorriso"));
+    if (!exe.isEmpty()) {
+        *program = exe;
+        *prefixArgs = {QStringLiteral("-as"), QStringLiteral("mkisofs"), QStringLiteral("-J"),
+                       QStringLiteral("-R"), QStringLiteral("-V"), QStringLiteral("KVM-TOOLS")};
+        return true;
+    }
+    return false;
+}
+
 } // namespace
 
 VmDetailPage::VmDetailPage(const QString &domainName, LibvirtService *service, QWidget *parent)
@@ -105,6 +182,16 @@ VmDetailPage::VmDetailPage(const QString &domainName, LibvirtService *service, Q
     , m_domainName(domainName)
     , m_service(service)
 {
+    m_toolsUrls = {
+        QStringLiteral("https://www.spice-space.org/download/windows/spice-guest-tools/spice-guest-tools-latest.exe"),
+        QStringLiteral("https://www.spice-space.org/download/windows/spice-webdavd/spice-webdavd-x64-latest.msi"),
+        QStringLiteral("https://www.spice-space.org/download/windows/spice-webdavd/spice-webdavd-x86-latest.msi"),
+    };
+    m_toolsNames = {
+        QStringLiteral("spice-guest-tools-latest.exe"),
+        QStringLiteral("spice-webdavd-x64-latest.msi"),
+        QStringLiteral("spice-webdavd-x86-latest.msi"),
+    };
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(16, 12, 16, 12);
     layout->setSpacing(8);
@@ -136,28 +223,48 @@ VmDetailPage::VmDetailPage(const QString &domainName, LibvirtService *service, Q
     header->addWidget(refresh);
     layout->addLayout(header);
 
-    // ---- 六标签 ----
-    auto *tabs = new QTabBar(this);
-    tabs->setExpanding(false);
-    tabs->addTab(tr("计算"));
-    tabs->addTab(tr("磁盘与存储"));
-    tabs->addTab(tr("快照"));
-    tabs->addTab(tr("网络"));
-    tabs->addTab(tr("引导"));
-    tabs->addTab(tr("显示"));
+    // ---- P2：左侧分类导航 + 右侧单页 ----
+    // 原来是横向 QTabBar 把六个标签全摊开；改为左侧固定导航后，
+    // 右侧 QStackedWidget 与六个 build*Tab() 完全不动，降低回归面。
+    auto *body = new QSplitter(Qt::Horizontal, this);
+    body->setObjectName(QStringLiteral("configBody"));
 
-    auto *pages = new QStackedWidget(this);
-    pages->addWidget(buildComputeTab());
+    m_sectionList = new QListWidget(body);
+    m_sectionList->setObjectName(QStringLiteral("configSectionList"));
+    m_sectionList->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_sectionList->setFixedWidth(148);
+    m_sectionList->setFrameShape(QFrame::NoFrame);
+    m_sectionList->setStyleSheet(QStringLiteral(
+        "QListWidget::item { padding: 7px 10px; border-radius: 6px; }"
+        "QListWidget::item:selected { background: palette(highlight);"
+        " color: palette(highlighted-text); }"));
+
+    // 虚拟机名与状态已在页面顶部展示，左侧只放六个分类，避免重复。
+    const QStringList sections = {
+        tr("计算"), tr("磁盘与存储"), tr("快照"), tr("网络"), tr("引导"), tr("显示")
+    };
+    for (const QString &section : sections)
+        m_sectionList->addItem(section);
+    m_sectionList->setCurrentRow(0);
+
+    m_sectionPages = new QStackedWidget(body);
+    m_sectionPages->setObjectName(QStringLiteral("configSectionPages"));
+    m_sectionPages->addWidget(buildComputeTab());
     m_diskPage = buildDiskTab();
-    pages->addWidget(m_diskPage);
-    pages->addWidget(buildSnapshotTab());
-    pages->addWidget(buildNetworkTab());
-    pages->addWidget(buildBootTab());
-    pages->addWidget(buildDisplayTab());
-    connect(tabs, &QTabBar::currentChanged, pages, &QStackedWidget::setCurrentIndex);
+    m_sectionPages->addWidget(m_diskPage);
+    m_sectionPages->addWidget(buildSnapshotTab());
+    m_sectionPages->addWidget(buildNetworkTab());
+    m_sectionPages->addWidget(buildBootTab());
+    m_sectionPages->addWidget(buildDisplayTab());
+    connect(m_sectionList, &QListWidget::currentRowChanged,
+            m_sectionPages, &QStackedWidget::setCurrentIndex);
 
-    layout->addWidget(tabs);
-    layout->addWidget(pages, 1);
+    body->addWidget(m_sectionList);
+    body->addWidget(m_sectionPages);
+    body->setStretchFactor(0, 0);
+    body->setStretchFactor(1, 1);
+    body->setChildrenCollapsible(false);
+    layout->addWidget(body, 1);
 
     // ---- 统一事务栏 ----
     auto *bar = new QHBoxLayout;
@@ -172,9 +279,35 @@ VmDetailPage::VmDetailPage(const QString &domainName, LibvirtService *service, Q
     bar->addWidget(m_applyButton);
     layout->addLayout(bar);
 
+    refreshSectionTheme();
+
     connect(m_applyButton, &QPushButton::clicked, this, &VmDetailPage::applyPending);
     connect(m_revertButton, &QPushButton::clicked, this, &VmDetailPage::revertPending);
     updateTransactionUi();
+}
+
+void VmDetailPage::refreshSectionTheme()
+{
+    if (!m_sectionList)
+        return;
+    // QSS 的 palette() 关键字在 DTK 主题切换时不会随控件 palette 更新，
+    // 导致暗色下左栏仍是白底。这里直接取当前调色板颜色写死，主题切换时重刷。
+    const QColor bg = palette().color(QPalette::Base);
+    const QColor fg = palette().color(QPalette::Text);
+    m_sectionList->setStyleSheet(QStringLiteral(
+        "#configSectionList { background-color: %1; color: %2; }"
+        "QListWidget::item { padding: 7px 10px; border-radius: 6px; color: %2; }"
+        "QListWidget::item:selected { background: palette(highlight);"
+        " color: palette(highlighted-text); }")
+        .arg(bg.name(), fg.name()));
+}
+
+void VmDetailPage::changeEvent(QEvent *event)
+{
+    QWidget::changeEvent(event);
+    // setStyleSheet 会触发 StyleChange，只响应 PaletteChange 避免递归。
+    if (event->type() == QEvent::PaletteChange)
+        refreshSectionTheme();
 }
 
 QString VmDetailPage::domainName() const
@@ -516,10 +649,101 @@ QWidget *VmDetailPage::buildDisplayTab()
         page);
     guidance->setWordWrap(true);
     layout->addWidget(guidance);
+
+    // ---- 文件互通 ----
+    auto *shareTitle = new QLabel(tr("<b>文件互通</b>"), page);
+    layout->addWidget(shareTitle);
+
+    auto *spiceRow = new QWidget(page);
+    auto *spiceLayout = new QHBoxLayout(spiceRow);
+    spiceLayout->setContentsMargins(0, 0, 0, 0);
+    m_sharedFolderEdit = new QLineEdit(spiceRow);
+    m_sharedFolderEdit->setReadOnly(true);
+    m_sharedFolderEdit->setPlaceholderText(tr("未配置"));
+    auto *chooseShare = new QPushButton(tr("选择目录…"), spiceRow);
+    auto *clearShare = new QPushButton(tr("清除"), spiceRow);
+    spiceLayout->addWidget(m_sharedFolderEdit, 1);
+    spiceLayout->addWidget(chooseShare);
+    spiceLayout->addWidget(clearShare);
+    form->addRow(tr("SPICE 共享目录"), spiceRow);
+
+    auto *smbRow = new QWidget(page);
+    auto *smbLayout = new QHBoxLayout(smbRow);
+    smbLayout->setContentsMargins(0, 0, 0, 0);
+    m_smbFolderEdit = new QLineEdit(smbRow);
+    m_smbFolderEdit->setReadOnly(true);
+    m_smbFolderEdit->setPlaceholderText(tr("未配置"));
+    auto *chooseSmb = new QPushButton(tr("选择目录…"), smbRow);
+    smbLayout->addWidget(m_smbFolderEdit, 1);
+    smbLayout->addWidget(chooseSmb);
+    form->addRow(tr("SMB 共享目录"), smbRow);
+
+    auto *smbActions = new QHBoxLayout;
+    m_smbReadOnly = new QCheckBox(tr("只读（客机只能读取）"), page);
+    m_smbCreateButton = new QPushButton(tr("创建/更新共享"), page);
+    m_smbRemoveButton = new QPushButton(tr("删除共享"), page);
+    smbActions->addWidget(m_smbReadOnly);
+    smbActions->addWidget(m_smbCreateButton);
+    smbActions->addWidget(m_smbRemoveButton);
+    smbActions->addStretch();
+    layout->addLayout(smbActions);
+
+    m_smbUrlLabel = new QLabel(page);
+    m_smbUrlLabel->setWordWrap(true);
+    m_smbUrlLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    layout->addWidget(m_smbUrlLabel);
+
+    // 客机工具：应用内下载后生成 ISO 挂到光驱，用户无需再到官网找安装包。
+    auto *toolsTitle = new QLabel(tr("<b>客机工具</b>"), page);
+    layout->addWidget(toolsTitle);
+    auto *toolsActions = new QHBoxLayout;
+    m_windowsToolsButton = new QPushButton(tr("下载并挂载 Windows 客机工具…"), page);
+    m_linuxToolsButton = new QPushButton(tr("复制 Linux 安装命令"), page);
+    m_checkToolsButton = new QPushButton(tr("检查工具更新"), page);
+    toolsActions->addWidget(m_windowsToolsButton);
+    toolsActions->addWidget(m_checkToolsButton);
+    toolsActions->addWidget(m_linuxToolsButton);
+    toolsActions->addStretch();
+    layout->addLayout(toolsActions);
+
+    m_toolsStatusLabel = new QLabel(page);
+    m_toolsStatusLabel->setWordWrap(true);
+    m_toolsStatusLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    layout->addWidget(m_toolsStatusLabel);
+
+    auto *toolsHint = new QLabel(
+        tr("Windows 客机工具盘包含 spice-guest-tools（剪贴板/自动分辨率）和 "
+           "spice-webdavd（共享目录）安装包，挂载后在客机光驱中依次运行即可，需 Windows 7 及以上；"
+           "Windows 98/XP 不支持。Linux 客机请复制命令到客机终端执行。"),
+        page);
+    toolsHint->setWordWrap(true);
+    layout->addWidget(toolsHint);
+
+    auto *shareHint = new QLabel(
+        tr("SPICE 共享目录通过 virt-viewer 的文件通道提供给客机：Linux 客机需安装 "
+           "spice-vdagent（剪贴板）和 spice-webdavd（共享目录）；Windows 客机需安装 "
+           "spice-guest-tools（剪贴板/自动分辨率）和 spice-webdavd（共享目录，两者是独立安装包）。"
+           "也可直接把文件拖入显示窗口传输。"
+           "SMB 共享适合 Windows 98/XP 等无 SPICE 工具的系统：创建后按下方地址在客机中映射网络驱动器。"
+           "Windows 98/XP 还需在 /etc/samba/smb.conf 启用 SMB1（server min protocol = NT1）并重启 smbd。"),
+        page);
+    shareHint->setWordWrap(true);
+    layout->addWidget(shareHint);
     layout->addStretch();
+
+    connect(chooseShare, &QPushButton::clicked, this, &VmDetailPage::chooseSharedFolder);
+    connect(clearShare, &QPushButton::clicked, this, &VmDetailPage::clearSharedFolder);
+    connect(chooseSmb, &QPushButton::clicked, this, &VmDetailPage::chooseSmbFolder);
+    connect(m_smbCreateButton, &QPushButton::clicked, this, &VmDetailPage::createSmbShare);
+    connect(m_smbRemoveButton, &QPushButton::clicked, this, &VmDetailPage::removeSmbShare);
+    connect(m_windowsToolsButton, &QPushButton::clicked, this, &VmDetailPage::downloadWindowsTools);
+    connect(m_checkToolsButton, &QPushButton::clicked, this, &VmDetailPage::checkToolsUpdate);
+    connect(m_linuxToolsButton, &QPushButton::clicked, this, &VmDetailPage::copyLinuxToolsCommand);
 
     connect(m_applyVideoButton, &QPushButton::clicked, this, &VmDetailPage::applyVideo);
     connect(m_openDisplayButton, &QPushButton::clicked, this, &VmDetailPage::openDisplay);
+    refreshShareUi();
+    refreshToolsUi();
     return page;
 }
 
@@ -569,7 +793,7 @@ void VmDetailPage::setDetail(const QString &name, const libvirtdata::DomainDetai
         m_discardHint->setText(
             tr("部分 qcow2 磁盘未启用 discard=unmap，guest 内 fstrim 无法回收宿主空间；"
                "需要回收时请重建磁盘（后续批次提供）。"));
-        m_discardHint->setStyleSheet(QStringLiteral("color: #d9534f;"));
+        m_discardHint->setStyleSheet(uitokens::errorTextStyle());
     } else if (anyDiscard) {
         m_discardHint->setText(
             tr("qcow2 磁盘已启用 discard=unmap：guest 内执行 fstrim 后，宿主实际占用可下降。"));
@@ -605,12 +829,12 @@ void VmDetailPage::setDetail(const QString &name, const libvirtdata::DomainDetai
     }
     m_natStatus->setText(natConnected ? tr("已接入 default NAT 网络（可上外网）")
                                       : tr("未接入 default NAT 网络"));
-    m_natStatus->setStyleSheet(natConnected ? QStringLiteral("color: #2e7d32;")
+    m_natStatus->setStyleSheet(natConnected ? uitokens::successTextStyle()
                                             : QString());
     m_hostOnlyStatus->setText(
         hostOnlyConnected ? tr("已接入仅主机网络 hostonly0（与宿主互通，不能上外网）")
                           : tr("未接入仅主机网络"));
-    m_hostOnlyStatus->setStyleSheet(hostOnlyConnected ? QStringLiteral("color: #2e7d32;")
+    m_hostOnlyStatus->setStyleSheet(hostOnlyConnected ? uitokens::successTextStyle()
                                                       : QString());
 
     // 逐网卡展示租约 IP；无租约时区分「未运行」与「运行中未获取」。
@@ -693,8 +917,8 @@ void VmDetailPage::showResult(bool ok, const QString &message)
         updateSnapshotActions();
     }
     m_status->setText(message);
-    m_status->setStyleSheet(ok ? QStringLiteral("color: #2e7d32;")
-                               : QStringLiteral("color: #d9534f;"));
+    m_status->setStyleSheet(ok ? uitokens::successTextStyle()
+                               : uitokens::errorTextStyle());
     if (ok) {
         m_status->setToolTip(QString());
     } else {
@@ -753,7 +977,7 @@ void VmDetailPage::beginCopy(const QString &label)
 void VmDetailPage::showReadError(const QString &target, const QString &message)
 {
     m_status->setText(tr("%1读取失败：%2").arg(target, message));
-    m_status->setStyleSheet(QStringLiteral("color: #d9534f;"));
+    m_status->setStyleSheet(uitokens::errorTextStyle());
 }
 
 void VmDetailPage::updateGating()
@@ -787,7 +1011,7 @@ void VmDetailPage::updateGating()
         m_gateBanner->setStyleSheet(QString());
     } else {
         m_gateBanner->setText(tr("快照不可用：%1").arg(m_capability.reason));
-        m_gateBanner->setStyleSheet(QStringLiteral("color: #d9534f;"));
+        m_gateBanner->setStyleSheet(uitokens::errorTextStyle());
     }
 }
 
@@ -1586,8 +1810,598 @@ void VmDetailPage::openDisplay()
     }
 
     QString error;
-    if (!viewer::launch(m_domainName, false, &error))
+    if (!viewer::launch(m_domainName, false, &error, sharelogic::spiceFolder(m_domainName)))
         QMessageBox::warning(this, tr("打开显示"), tr("无法打开显示：%1").arg(error));
+}
+
+void VmDetailPage::refreshShareUi()
+{
+    if (!m_sharedFolderEdit)
+        return;
+
+    const QString spiceDir = sharelogic::spiceFolder(m_domainName);
+    m_sharedFolderEdit->setText(spiceDir);
+
+    const QString smbDir = sharelogic::smbFolder(m_domainName);
+    m_smbFolderEdit->setText(smbDir);
+    m_smbCreateButton->setEnabled(!smbDir.isEmpty());
+    m_smbRemoveButton->setEnabled(!smbDir.isEmpty());
+
+    if (smbDir.isEmpty()) {
+        m_smbUrlLabel->setText(tr("未创建 SMB 共享。"));
+        return;
+    }
+
+    const QString host = sharelogic::hostShareAddress();
+    const QString name = sharelogic::shareName(m_domainName);
+    if (host.isEmpty()) {
+        m_smbUrlLabel->setText(tr("未找到 virbr 网桥地址；请确认虚拟机使用 NAT 或 Host-Only 网络。"));
+        return;
+    }
+    m_smbUrlLabel->setText(
+        tr("Windows 客机：%1　　Linux 客机：%2")
+            .arg(sharelogic::windowsUncPath(host, name), sharelogic::smbUrl(host, name)));
+}
+
+void VmDetailPage::chooseSharedFolder()
+{
+    const QString dir = QFileDialog::getExistingDirectory(
+        this, tr("选择 SPICE 共享目录"), QDir::homePath());
+    if (dir.isEmpty())
+        return;
+    if (!QFileInfo(dir).isDir()) {
+        QMessageBox::warning(this, tr("SPICE 共享目录"), tr("所选路径不是目录。"));
+        return;
+    }
+    if (!sharelogic::setSpiceFolder(m_domainName, dir)) {
+        QMessageBox::warning(this, tr("SPICE 共享目录"), tr("保存共享目录失败。"));
+        return;
+    }
+    refreshShareUi();
+}
+
+void VmDetailPage::clearSharedFolder()
+{
+    if (!sharelogic::setSpiceFolder(m_domainName, QString()))
+        QMessageBox::warning(this, tr("SPICE 共享目录"), tr("清除共享目录失败。"));
+    refreshShareUi();
+}
+
+void VmDetailPage::chooseSmbFolder()
+{
+    const QString dir = QFileDialog::getExistingDirectory(
+        this, tr("选择 SMB 共享目录"), QDir::homePath());
+    if (dir.isEmpty())
+        return;
+    if (!sharelogic::setSmbFolder(m_domainName, dir)) {
+        QMessageBox::warning(this, tr("SMB 共享"), tr("保存共享目录失败。"));
+        return;
+    }
+    refreshShareUi();
+}
+
+void VmDetailPage::createSmbShare()
+{
+    const QString dir = m_smbFolderEdit->text();
+    const bool readOnly = m_smbReadOnly->isChecked();
+    const QString problem = sharelogic::validateFolder(dir, readOnly);
+    if (!problem.isEmpty()) {
+        QMessageBox::warning(this, tr("SMB 共享"), problem);
+        return;
+    }
+
+    const QString name = sharelogic::shareName(m_domainName);
+    if (QMessageBox::question(
+            this, tr("创建 SMB 共享"),
+            tr("将在宿主机创建 Samba 共享「%1」，指向：\n%2\n\n"
+               "共享会以 guest 身份开放给局域网访问（%3）。"
+               "请仅共享专门用于交换文件的目录，是否继续？")
+                .arg(name, dir, readOnly ? tr("只读") : tr("可读写")),
+            QMessageBox::Yes | QMessageBox::No)
+        != QMessageBox::Yes) {
+        return;
+    }
+
+    const QString net = QStandardPaths::findExecutable(QStringLiteral("net"));
+    if (net.isEmpty()) {
+        QMessageBox::warning(this, tr("SMB 共享"),
+                             tr("未找到 net 命令，请先安装 samba-common-bin。"));
+        return;
+    }
+
+    QProcess process;
+    process.start(net, sharelogic::usershareAddArgs(name, dir, readOnly));
+    if (!process.waitForFinished(10000)) {
+        process.kill();
+        QMessageBox::warning(this, tr("SMB 共享"), tr("创建共享超时。"));
+        return;
+    }
+    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
+        QMessageBox::warning(this, tr("SMB 共享"),
+                             tr("创建共享失败：%1")
+                                 .arg(QString::fromLocal8Bit(process.readAllStandardError()).trimmed()));
+        return;
+    }
+    QMessageBox::information(this, tr("SMB 共享"), tr("共享已创建。"));
+    refreshShareUi();
+}
+
+void VmDetailPage::removeSmbShare()
+{
+    const QString name = sharelogic::shareName(m_domainName);
+    const QString net = QStandardPaths::findExecutable(QStringLiteral("net"));
+    if (net.isEmpty()) {
+        QMessageBox::warning(this, tr("SMB 共享"),
+                             tr("未找到 net 命令，请先安装 samba-common-bin。"));
+        return;
+    }
+    if (QMessageBox::question(this, tr("删除 SMB 共享"),
+                              tr("确定删除共享「%1」？共享目录中的文件不会被删除。").arg(name),
+                              QMessageBox::Yes | QMessageBox::No)
+        != QMessageBox::Yes) {
+        return;
+    }
+
+    QProcess process;
+    process.start(net, sharelogic::usershareDeleteArgs(name));
+    if (!process.waitForFinished(10000)) {
+        process.kill();
+        QMessageBox::warning(this, tr("SMB 共享"), tr("删除共享超时。"));
+        return;
+    }
+    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
+        QMessageBox::warning(this, tr("SMB 共享"),
+                             tr("删除共享失败：%1")
+                                 .arg(QString::fromLocal8Bit(process.readAllStandardError()).trimmed()));
+        return;
+    }
+    sharelogic::setSmbFolder(m_domainName, QString());
+    refreshShareUi();
+}
+
+void VmDetailPage::downloadWindowsTools()
+{
+    if (!m_service || m_toolsReply || m_checkReply)
+        return;
+
+    QString program;
+    QStringList prefix;
+    if (!findIsoCreator(&program, &prefix)) {
+        QMessageBox::warning(this, tr("Windows 客机工具"),
+                             tr("未找到 genisoimage / mkisofs / xorriso，无法生成工具盘。"));
+        return;
+    }
+
+    m_toolsDir = toolsCacheDir();
+    if (!QDir().mkpath(m_toolsDir)) {
+        QMessageBox::warning(this, tr("Windows 客机工具"), tr("无法创建缓存目录：%1").arg(m_toolsDir));
+        return;
+    }
+
+    const QString isoPath = QDir(m_toolsDir).filePath(QStringLiteral("spice-guest-tools.iso"));
+    if (QFileInfo::exists(isoPath)) {
+        QMessageBox box(QMessageBox::Question, tr("Windows 客机工具"),
+                        tr("已存在工具盘（所有虚拟机共用，无需重复下载）：\n%1\n\n"
+                           "直接挂载到光驱，还是重新下载？\n"
+                           "如需检查上游是否有新版本，请使用“检查工具更新”。")
+                            .arg(isoPath),
+                        QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel, this);
+        box.setButtonText(QMessageBox::Yes, tr("直接挂载"));
+        box.setButtonText(QMessageBox::No, tr("重新下载"));
+        const int ret = box.exec();
+        if (ret == QMessageBox::Cancel)
+            return;
+        if (ret == QMessageBox::Yes) {
+            m_service->changeMedia(m_domainName, isoPath);
+            QMessageBox::information(
+                this, tr("Windows 客机工具"),
+                tr("工具盘已挂载到光驱。\n\n请在客机中打开光驱：\n"
+                   "1. 运行 spice-guest-tools-latest.exe\n"
+                   "2. 64 位系统运行 spice-webdavd-x64-latest.msi，32 位系统运行 x86 版本\n"
+                   "3. 重启客机"));
+            return;
+        }
+    }
+
+    if (QMessageBox::question(
+            this, tr("Windows 客机工具"),
+            tr("将从 spice-space.org 下载约 33 MB 的官方安装包，生成 ISO 并挂到光驱。\n"
+               "工具盘会保存在本机，供所有虚拟机重复使用。\n"
+               "需要网络连接，是否继续？"),
+            QMessageBox::Yes | QMessageBox::No)
+        != QMessageBox::Yes) {
+        return;
+    }
+
+    startToolsDownload();
+}
+
+void VmDetailPage::startToolsDownload()
+{
+    m_toolsUrls = {
+        QStringLiteral("https://www.spice-space.org/download/windows/spice-guest-tools/spice-guest-tools-latest.exe"),
+        QStringLiteral("https://www.spice-space.org/download/windows/spice-webdavd/spice-webdavd-x64-latest.msi"),
+        QStringLiteral("https://www.spice-space.org/download/windows/spice-webdavd/spice-webdavd-x86-latest.msi"),
+    };
+    m_toolsNames = {
+        QStringLiteral("spice-guest-tools-latest.exe"),
+        QStringLiteral("spice-webdavd-x64-latest.msi"),
+        QStringLiteral("spice-webdavd-x86-latest.msi"),
+    };
+    m_toolsIndex = 0;
+    m_toolsCancelled = false;
+    m_toolsFileMeta = QJsonArray();
+    if (!m_toolsNetwork)
+        m_toolsNetwork = new QNetworkAccessManager(this);
+
+    m_toolsProgress = new QProgressDialog(tr("准备下载客机工具…"), tr("取消"), 0, 100, this);
+    m_toolsProgress->setWindowModality(Qt::WindowModal);
+    m_toolsProgress->setMinimumDuration(0);
+    m_toolsProgress->setAutoClose(false);
+    m_toolsProgress->setAutoReset(false);
+    connect(m_toolsProgress, &QProgressDialog::canceled, this, &VmDetailPage::cancelToolsDownload);
+    m_toolsProgress->show();
+
+    m_windowsToolsButton->setEnabled(false);
+    m_checkToolsButton->setEnabled(false);
+    startNextToolsDownload();
+}
+
+void VmDetailPage::startNextToolsDownload()
+{
+    if (m_toolsCancelled)
+        return;
+    if (m_toolsIndex >= m_toolsUrls.size()) {
+        finishToolsDownload();
+        return;
+    }
+
+    const QString target = QDir(m_toolsDir).filePath(m_toolsNames.at(m_toolsIndex));
+    m_toolsSave = new QSaveFile(target, this);
+    if (!m_toolsSave->open(QIODevice::WriteOnly)) {
+        const QString error = m_toolsSave->errorString();
+        delete m_toolsSave;
+        m_toolsSave = nullptr;
+        cancelToolsDownload();
+        QMessageBox::warning(this, tr("Windows 客机工具"), tr("无法写入缓存文件：%1").arg(error));
+        return;
+    }
+
+    QNetworkRequest request{QUrl(m_toolsUrls.at(m_toolsIndex))};
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                         QNetworkRequest::NoLessSafeRedirectPolicy);
+    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("KVM-Assistant/1.0"));
+    m_toolsReply = m_toolsNetwork->get(request);
+
+    connect(m_toolsReply, &QNetworkReply::readyRead, this, [this] {
+        if (m_toolsSave)
+            m_toolsSave->write(m_toolsReply->readAll());
+    });
+    connect(m_toolsReply, &QNetworkReply::downloadProgress, this,
+            [this](qint64 received, qint64 total) {
+                if (!m_toolsProgress)
+                    return;
+                const int filePercent = total > 0 ? int(received * 100 / total) : 0;
+                const int overall = int((m_toolsIndex * 100.0 + filePercent)
+                                        / qMax(1, m_toolsUrls.size()));
+                m_toolsProgress->setValue(overall);
+                m_toolsProgress->setLabelText(
+                    tr("正在下载 %1/%2：%3")
+                        .arg(m_toolsIndex + 1)
+                        .arg(m_toolsUrls.size())
+                        .arg(m_toolsNames.at(m_toolsIndex)));
+            });
+    connect(m_toolsReply, &QNetworkReply::finished, this, [this] {
+        QNetworkReply *reply = m_toolsReply;
+        m_toolsReply = nullptr;
+
+        if (m_toolsCancelled) {
+            if (m_toolsSave) {
+                m_toolsSave->cancelWriting();
+                delete m_toolsSave;
+                m_toolsSave = nullptr;
+            }
+            reply->deleteLater();
+            return;
+        }
+
+        if (reply->error() != QNetworkReply::NoError) {
+            const QString error = reply->errorString();
+            reply->deleteLater();
+            if (m_toolsSave) {
+                m_toolsSave->cancelWriting();
+                delete m_toolsSave;
+                m_toolsSave = nullptr;
+            }
+            cancelToolsDownload();
+            QMessageBox::warning(this, tr("Windows 客机工具"), tr("下载失败：%1").arg(error));
+            return;
+        }
+
+        if (m_toolsSave) {
+            m_toolsSave->write(reply->readAll());
+            if (!m_toolsSave->commit()) {
+                const QString error = m_toolsSave->errorString();
+                delete m_toolsSave;
+                m_toolsSave = nullptr;
+                reply->deleteLater();
+                cancelToolsDownload();
+                QMessageBox::warning(this, tr("Windows 客机工具"),
+                                     tr("保存安装包失败：%1").arg(error));
+                return;
+            }
+            delete m_toolsSave;
+            m_toolsSave = nullptr;
+        }
+
+        QJsonObject entry;
+        entry.insert(QStringLiteral("name"), m_toolsNames.at(m_toolsIndex));
+        entry.insert(QStringLiteral("url"), m_toolsUrls.at(m_toolsIndex));
+        entry.insert(QStringLiteral("lastModified"),
+                     QString::fromLatin1(reply->rawHeader("Last-Modified")));
+        entry.insert(QStringLiteral("etag"), QString::fromLatin1(reply->rawHeader("ETag")));
+        entry.insert(QStringLiteral("size"),
+                     static_cast<double>(reply->header(QNetworkRequest::ContentLengthHeader)
+                                             .toLongLong()));
+        m_toolsFileMeta.append(entry);
+
+        reply->deleteLater();
+        ++m_toolsIndex;
+        startNextToolsDownload();
+    });
+}
+
+void VmDetailPage::finishToolsDownload()
+{
+    if (m_toolsProgress) {
+        m_toolsProgress->setValue(100);
+        m_toolsProgress->setLabelText(tr("正在生成工具盘…"));
+    }
+    buildAndMountToolsIso();
+}
+
+void VmDetailPage::buildAndMountToolsIso()
+{
+    const QString isoPath = QDir(m_toolsDir).filePath(QStringLiteral("spice-guest-tools.iso"));
+
+    QFile readme(QDir(m_toolsDir).filePath(QStringLiteral("README.txt")));
+    if (readme.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        readme.write("Windows SPICE 客机工具\n"
+                     "=====================\n"
+                     "1. 运行 spice-guest-tools-latest.exe（剪贴板、自动分辨率）\n"
+                     "2. 64 位系统运行 spice-webdavd-x64-latest.msi，32 位系统运行 x86 版本（共享目录）\n"
+                     "3. 重启客机\n\n"
+                     "Windows 98/XP 不支持以上工具，请使用 SMB 共享或 USB 直通。\n");
+        readme.close();
+    }
+
+    QString program;
+    QStringList args;
+    if (!findIsoCreator(&program, &args)) {
+        cancelToolsDownload();
+        QMessageBox::warning(this, tr("Windows 客机工具"),
+                             tr("未找到 ISO 生成工具，无法制作工具盘。"));
+        return;
+    }
+    QFile::remove(isoPath);
+    args << QStringLiteral("-o") << isoPath << m_toolsDir;
+
+    QProcess process;
+    process.start(program, args);
+    if (!process.waitForFinished(60000)) {
+        process.kill();
+        cancelToolsDownload();
+        QMessageBox::warning(this, tr("Windows 客机工具"), tr("生成工具盘超时。"));
+        return;
+    }
+    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
+        const QString error = QString::fromLocal8Bit(process.readAllStandardError()).trimmed();
+        cancelToolsDownload();
+        QMessageBox::warning(this, tr("Windows 客机工具"),
+                             tr("生成工具盘失败：%1").arg(error));
+        return;
+    }
+
+    QJsonObject meta;
+    meta.insert(QStringLiteral("downloadedAt"),
+                QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
+    meta.insert(QStringLiteral("files"), m_toolsFileMeta);
+    writeToolsMeta(meta);
+
+    cancelToolsDownload();
+    refreshToolsUi();
+    m_service->changeMedia(m_domainName, isoPath);
+    QMessageBox::information(
+        this, tr("Windows 客机工具"),
+        tr("工具盘已挂载到光驱。\n\n请在客机中打开光驱：\n"
+           "1. 运行 spice-guest-tools-latest.exe\n"
+           "2. 64 位系统运行 spice-webdavd-x64-latest.msi，32 位系统运行 x86 版本\n"
+           "3. 重启客机\n\n之后重新打开显示，即可使用剪贴板和共享目录。"));
+}
+
+void VmDetailPage::cancelToolsDownload()
+{
+    m_toolsCancelled = true;
+    if (m_toolsReply)
+        m_toolsReply->abort();
+    if (m_toolsSave) {
+        m_toolsSave->cancelWriting();
+        delete m_toolsSave;
+        m_toolsSave = nullptr;
+    }
+    if (m_toolsProgress) {
+        m_toolsProgress->close();
+        m_toolsProgress->deleteLater();
+        m_toolsProgress = nullptr;
+    }
+    if (m_windowsToolsButton)
+        m_windowsToolsButton->setEnabled(true);
+    refreshToolsUi();
+}
+
+void VmDetailPage::refreshToolsUi()
+{
+    if (!m_toolsStatusLabel || !m_checkToolsButton)
+        return;
+
+    const QString isoPath = QDir(toolsCacheDir()).filePath(QStringLiteral("spice-guest-tools.iso"));
+    const bool cached = QFileInfo::exists(isoPath);
+    m_checkToolsButton->setEnabled(cached && !m_toolsReply && !m_checkReply);
+
+    if (!cached) {
+        m_toolsStatusLabel->setText(
+            tr("尚未下载 Windows 客机工具盘。下载一次后保存在本机，所有虚拟机共用。"));
+        return;
+    }
+
+    const QJsonObject meta = readToolsMeta();
+    const QDateTime at = QDateTime::fromString(meta.value(QStringLiteral("downloadedAt")).toString(),
+                                               Qt::ISODate);
+    const QString when = at.isValid() ? at.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HH:mm"))
+                                      : tr("未知");
+    m_toolsStatusLabel->setText(
+        tr("工具盘缓存（所有虚拟机共用）：%1\n下载于 %2；点击“检查工具更新”可与上游版本对比。")
+            .arg(isoPath, when));
+}
+
+void VmDetailPage::checkToolsUpdate()
+{
+    if (m_checkReply || m_toolsReply)
+        return;
+
+    const QString isoPath = QDir(toolsCacheDir()).filePath(QStringLiteral("spice-guest-tools.iso"));
+    if (!QFileInfo::exists(isoPath)) {
+        QMessageBox::information(this, tr("检查工具更新"),
+                                 tr("尚未下载工具盘，请先点击“下载并挂载 Windows 客机工具”。"));
+        return;
+    }
+    if (readToolsMeta().value(QStringLiteral("files")).toArray().isEmpty()) {
+        QMessageBox::information(
+            this, tr("检查工具更新"),
+            tr("工具盘没有下载记录，无法判断版本；可点击“下载并挂载”重新获取最新版本。"));
+        return;
+    }
+    if (!m_toolsNetwork)
+        m_toolsNetwork = new QNetworkAccessManager(this);
+
+    m_checkIndex = 0;
+    m_checkChanged = 0;
+    m_checkFailed = 0;
+    m_checkToolsButton->setEnabled(false);
+    m_windowsToolsButton->setEnabled(false);
+    m_toolsStatusLabel->setText(tr("正在检查工具更新…"));
+    startNextToolsUpdateCheck();
+}
+
+void VmDetailPage::startNextToolsUpdateCheck()
+{
+    if (m_checkIndex >= m_toolsUrls.size()) {
+        const int changed = m_checkChanged;
+        const int failed = m_checkFailed;
+        refreshToolsUi();
+        if (m_windowsToolsButton)
+            m_windowsToolsButton->setEnabled(true);
+
+        if (changed > 0) {
+            if (QMessageBox::question(
+                    this, tr("检查工具更新"),
+                    tr("发现 %1 个安装包在上游有更新（共检查 %2 个），是否重新下载并挂载？")
+                        .arg(changed)
+                        .arg(m_toolsUrls.size()),
+                    QMessageBox::Yes | QMessageBox::No)
+                == QMessageBox::Yes) {
+                startToolsDownload();
+            }
+            return;
+        }
+        if (failed > 0) {
+            QMessageBox::information(
+                this, tr("检查工具更新"),
+                tr("部分安装包无法检查更新（网络错误或缺少下载记录）。\n"
+                   "可点击“下载并挂载”重新获取最新版本。"));
+            return;
+        }
+        QMessageBox::information(this, tr("检查工具更新"), tr("工具盘已是上游最新版本。"));
+        return;
+    }
+
+    QNetworkRequest request{QUrl(m_toolsUrls.at(m_checkIndex))};
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                         QNetworkRequest::NoLessSafeRedirectPolicy);
+    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("KVM-Assistant/1.0"));
+    m_checkReply = m_toolsNetwork->head(request);
+    const int index = m_checkIndex;
+
+    connect(m_checkReply, &QNetworkReply::finished, this, [this, index] {
+        QNetworkReply *reply = m_checkReply;
+        m_checkReply = nullptr;
+        if (!reply)
+            return;
+
+        if (reply->error() != QNetworkReply::NoError) {
+            ++m_checkFailed;
+        } else {
+            const QJsonArray storedFiles = readToolsMeta().value(QStringLiteral("files")).toArray();
+            QJsonObject stored;
+            for (const QJsonValue &value : storedFiles) {
+                const QJsonObject object = value.toObject();
+                if (object.value(QStringLiteral("name")).toString() == m_toolsNames.at(index)) {
+                    stored = object;
+                    break;
+                }
+            }
+
+            const QString lastModified = QString::fromLatin1(reply->rawHeader("Last-Modified"));
+            const QString etag = QString::fromLatin1(reply->rawHeader("ETag"));
+            const qint64 size =
+                reply->header(QNetworkRequest::ContentLengthHeader).toLongLong();
+
+            bool compared = false;
+            bool changed = false;
+            if (!stored.isEmpty()) {
+                const QString oldLastModified =
+                    stored.value(QStringLiteral("lastModified")).toString();
+                const QString oldEtag = stored.value(QStringLiteral("etag")).toString();
+                const qint64 oldSize =
+                    static_cast<qint64>(stored.value(QStringLiteral("size")).toDouble());
+                if (!lastModified.isEmpty() && !oldLastModified.isEmpty()) {
+                    compared = true;
+                    changed = lastModified != oldLastModified;
+                } else if (!etag.isEmpty() && !oldEtag.isEmpty()) {
+                    compared = true;
+                    changed = etag != oldEtag;
+                } else if (size > 0 && oldSize > 0) {
+                    compared = true;
+                    changed = size != oldSize;
+                }
+            }
+            if (!compared)
+                ++m_checkFailed;
+            else if (changed)
+                ++m_checkChanged;
+        }
+
+        reply->deleteLater();
+        ++m_checkIndex;
+        startNextToolsUpdateCheck();
+    });
+}
+
+void VmDetailPage::copyLinuxToolsCommand()
+{
+    const QString command = QStringLiteral(
+        "if command -v apt-get >/dev/null 2>&1; then "
+        "sudo apt-get update && sudo apt-get install -y spice-vdagent spice-webdavd; "
+        "elif command -v dnf >/dev/null 2>&1; then "
+        "sudo dnf install -y spice-vdagent spice-webdavd; "
+        "elif command -v pacman >/dev/null 2>&1; then "
+        "sudo pacman -S --noconfirm spice-vdagent spice-webdavd; "
+        "else echo '请用发行版包管理器安装 spice-vdagent 和 spice-webdavd'; fi");
+
+    QApplication::clipboard()->setText(command);
+    QMessageBox::information(this, tr("Linux 客机工具"),
+                             tr("安装命令已复制到剪贴板。\n\n"
+                                "请在 Linux 客机终端中粘贴执行，完成后重启客机。"));
 }
 
 void VmDetailPage::probeSnapshot()

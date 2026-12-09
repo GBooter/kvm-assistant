@@ -1596,10 +1596,20 @@ This is not an official deepin application.</source>
         <translation>删除</translation>
     </message>
     <message>
-        <location filename="../src/ui/vmlistpage.cpp" line="77"/>
-        <location filename="../src/ui/vmlistpage.cpp" line="172"/>
-        <source>强制断电</source>
-        <translation>强制断电</translation>
+        <source>强制关机</source>
+        <translation>强制关机</translation>
+    </message>
+    <message>
+        <source>强制重启</source>
+        <translation>强制重启</translation>
+    </message>
+    <message>
+        <source>强制关机相当于直接断电，「%1」中未保存的数据可能丢失。确定继续？</source>
+        <translation>强制关机相当于直接断电，「%1」中未保存的数据可能丢失。确定继续？</translation>
+    </message>
+    <message>
+        <source>强制重启相当于先断电再开机，「%1」中未保存的数据可能丢失。仅在系统卡死、正常重启无响应时使用。确定继续？</source>
+        <translation>强制重启相当于先断电再开机，「%1」中未保存的数据可能丢失。仅在系统卡死、正常重启无响应时使用。确定继续？</translation>
     </message>
     <message>
         <location filename="../src/ui/vmlistpage.cpp" line="78"/>
@@ -1675,9 +1685,16 @@ This is not an official deepin application.</source>
         <translation>暂无虚拟机。若刚启动 libvirtd，请点击「刷新」。</translation>
     </message>
     <message>
-        <location filename="../src/ui/vmlistpage.cpp" line="173"/>
         <source>强制断电可能导致数据丢失，确定继续？</source>
         <translation>强制断电可能导致数据丢失，确定继续？</translation>
+    </message>
+    <message>
+        <source>已强制关机</source>
+        <translation>已强制关机</translation>
+    </message>
+    <message>
+        <source>已强制重启</source>
+        <translation>已强制重启</translation>
     </message>
     <message>
         <location filename="../src/ui/vmlistpage.cpp" line="183"/>
@@ -1763,6 +1780,214 @@ This is not an official deepin application.</source>
         <location filename="../src/ui/vmlistpage.cpp" line="363"/>
         <source>请先选择一台虚拟机</source>
         <translation>请先选择一台虚拟机</translation>
+    </message>
+    <message>
+        <source>文件夹</source>
+        <translation>文件夹</translation>
+    </message>
+    <message>
+        <source>新建文件夹</source>
+        <translation>新建文件夹</translation>
+    </message>
+    <message>
+        <source>文件夹名称：</source>
+        <translation>文件夹名称：</translation>
+    </message>
+    <message>
+        <source>重命名文件夹</source>
+        <translation>重命名文件夹</translation>
+    </message>
+    <message>
+        <source>新名称：</source>
+        <translation>新名称：</translation>
+    </message>
+    <message>
+        <source>删除文件夹</source>
+        <translation>删除文件夹</translation>
+    </message>
+    <message>
+        <source>确定删除文件夹「%1」？其中的虚拟机将移到“未分类”。</source>
+        <translation>确定删除文件夹「%1」？其中的虚拟机将移到“未分类”。</translation>
+    </message>
+    <message>
+        <source>全部虚拟机 (%1)</source>
+        <translation>全部虚拟机 (%1)</translation>
+    </message>
+    <message>
+        <source>未分类 (%1)</source>
+        <translation>未分类 (%1)</translation>
+    </message>
+    <message>
+        <source>显示所有虚拟机</source>
+        <translation>显示所有虚拟机</translation>
+    </message>
+    <message>
+        <source>尚未归入任何文件夹的虚拟机</source>
+        <translation>尚未归入任何文件夹的虚拟机</translation>
+    </message>
+    <message>
+        <source>我的文件夹</source>
+        <translation>我的文件夹</translation>
+    </message>
+    <message>
+        <source>移动到文件夹</source>
+        <translation>移动到文件夹</translation>
+    </message>
+    <message>
+        <source>未分类</source>
+        <translation>未分类</translation>
+    </message>
+    <message>
+        <source>新建文件夹…</source>
+        <translation>新建文件夹…</translation>
+    </message>
+    <message>
+        <source>重命名…</source>
+        <translation>重命名…</translation>
+    </message>
+    <message>
+        <source>把虚拟机拖到文件夹上即可归类</source>
+        <translation>把虚拟机拖到文件夹上即可归类</translation>
+    </message>
+    <message>
+        <source>%1 台虚拟机</source>
+        <translation>%1 台虚拟机</translation>
+    </message>
+    <message>
+        <source>%1（可用 %2 GiB）</source>
+        <translation>%1（可用 %2 GiB）</translation>
+    </message>
+    <message>
+        <source>CPU</source>
+        <translation>CPU</translation>
+    </message>
+    <message>
+        <source>IP</source>
+        <translation>IP</translation>
+    </message>
+    <message>
+        <source>UEFI 虚拟机重命名后 NVRAM 不会同步，已禁用</source>
+        <translation>UEFI 虚拟机重命名后 NVRAM 不会同步，已禁用</translation>
+    </message>
+    <message>
+        <source>UUID %1</source>
+        <translation>UUID %1</translation>
+    </message>
+    <message>
+        <source>—</source>
+        <translation>—</translation>
+    </message>
+    <message>
+        <source>内存</source>
+        <translation>内存</translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>启动后打开显示失败：%1</source>
+        <translation>启动后打开显示失败：%1</translation>
+    </message>
+    <message>
+        <source>导入…</source>
+        <translation>导入…</translation>
+    </message>
+    <message>
+        <source>导入恢复</source>
+        <translation>导入恢复</translation>
+    </message>
+    <message>
+        <source>已关机 %1</source>
+        <translation>已关机 %1</translation>
+    </message>
+    <message>
+        <source>已选择 %1 台</source>
+        <translation>已选择 %1 台</translation>
+    </message>
+    <message>
+        <source>异常 %1</source>
+        <translation>异常 %1</translation>
+    </message>
+    <message>
+        <source>总览</source>
+        <translation>总览</translation>
+    </message>
+    <message>
+        <source>打开显示</source>
+        <translation>打开显示</translation>
+    </message>
+    <message>
+        <source>打开显示失败：%1</source>
+        <translation>打开显示失败：%1</translation>
+    </message>
+    <message>
+        <source>批量操作</source>
+        <translation>批量操作</translation>
+    </message>
+    <message>
+        <source>批量操作可用：启动、关机；其余操作请单选一台。</source>
+        <translation>批量操作可用：启动、关机；其余操作请单选一台。</translation>
+    </message>
+    <message>
+        <source>收起详情栏</source>
+        <translation>收起详情栏</translation>
+    </message>
+    <message>
+        <source>显示或收起右侧详情栏</source>
+        <translation>显示或收起右侧详情栏</translation>
+    </message>
+    <message>
+        <source>暂停/休眠 %1</source>
+        <translation>暂停/休眠 %1</translation>
+    </message>
+    <message>
+        <source>未获取到地址</source>
+        <translation>未获取到地址</translation>
+    </message>
+    <message>
+        <source>来源虚拟机</source>
+        <translation>来源虚拟机</translation>
+    </message>
+    <message>
+        <source>正在导入恢复…</source>
+        <translation>正在导入恢复…</translation>
+    </message>
+    <message>
+        <source>没有可用的存储池，请先在「存储池」页创建，或点击刷新后重试。</source>
+        <translation>没有可用的存储池，请先在「存储池」页创建，或点击刷新后重试。</translation>
+    </message>
+    <message>
+        <source>目标存储池</source>
+        <translation>目标存储池</translation>
+    </message>
+    <message>
+        <source>磁盘数量</source>
+        <translation>磁盘数量</translation>
+    </message>
+    <message>
+        <source>详情</source>
+        <translation>详情</translation>
+    </message>
+    <message>
+        <source>请先启动「%1」。</source>
+        <translation>请先启动「%1」。</translation>
+    </message>
+    <message>
+        <source>请选择目标存储池。</source>
+        <translation>请选择目标存储池。</translation>
+    </message>
+    <message>
+        <source>运行中 %1</source>
+        <translation>运行中 %1</translation>
+    </message>
+    <message>
+        <source>选中一台虚拟机查看详情；把虚拟机拖到左侧文件夹即可归类。</source>
+        <translation>选中一台虚拟机查看详情；把虚拟机拖到左侧文件夹即可归类。</translation>
+    </message>
+    <message>
+        <source>选择备份目录</source>
+        <translation>选择备份目录</translation>
     </message>
 </context>
 </TS>

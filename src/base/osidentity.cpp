@@ -24,6 +24,21 @@ OsOption option(const QString &id, const QString &label, xmlbuilder::OsFamily fa
 OsOption heuristic(const QString &isoPath)
 {
     const QString name = QFileInfo(isoPath).fileName().toLower();
+    if (name.contains(QStringLiteral("win98")) || name.contains(QStringLiteral("windows 98"))
+        || name.contains(QStringLiteral("win9x")) || name.contains(QStringLiteral("windows98"))) {
+        return option(QStringLiteral("windows98"), QStringLiteral("Windows 98 SE"),
+                      xmlbuilder::OsFamily::Windows98);
+    }
+    if (name.contains(QStringLiteral("winxp")) || name.contains(QStringLiteral("windows xp"))
+        || name.contains(QStringLiteral("windowsxp"))) {
+        return option(QStringLiteral("windowsxp"), QStringLiteral("Windows XP"),
+                      xmlbuilder::OsFamily::WindowsXp);
+    }
+    if (name.contains(QStringLiteral("win7")) || name.contains(QStringLiteral("windows 7"))
+        || name.contains(QStringLiteral("windows7"))) {
+        return option(QStringLiteral("windows7"), QStringLiteral("Windows 7"),
+                      xmlbuilder::OsFamily::Windows7);
+    }
     if (name.contains(QStringLiteral("win11")) || name.contains(QStringLiteral("windows11"))
         || name.contains(QStringLiteral("windows 11"))) {
         return option(QStringLiteral("windows11"), QStringLiteral("Windows 11"),
@@ -57,6 +72,18 @@ OsOption heuristic(const QString &isoPath)
 OsOption fromLibosinfoId(const QString &osId, const QString &label)
 {
     const QString id = osId.toLower();
+    if (id.contains(QStringLiteral("win98")) || id.contains(QStringLiteral("win9x"))) {
+        return option(osId, label.isEmpty() ? QStringLiteral("Windows 98 SE") : label,
+                      xmlbuilder::OsFamily::Windows98);
+    }
+    if (id.contains(QStringLiteral("winxp"))) {
+        return option(osId, label.isEmpty() ? QStringLiteral("Windows XP") : label,
+                      xmlbuilder::OsFamily::WindowsXp);
+    }
+    if (id.contains(QStringLiteral("win7"))) {
+        return option(osId, label.isEmpty() ? QStringLiteral("Windows 7") : label,
+                      xmlbuilder::OsFamily::Windows7);
+    }
     if (id.contains(QStringLiteral("win11"))) {
         return option(osId, label.isEmpty() ? QStringLiteral("Windows 11") : label,
                       xmlbuilder::OsFamily::Windows11);
@@ -85,6 +112,12 @@ QVector<OsOption> curated()
                xmlbuilder::OsFamily::Linux),
         option(QStringLiteral("linux-other"), QStringLiteral("其他 Linux"),
                xmlbuilder::OsFamily::Linux),
+        option(QStringLiteral("windows98"), QStringLiteral("Windows 98 SE"),
+               xmlbuilder::OsFamily::Windows98),
+        option(QStringLiteral("windowsxp"), QStringLiteral("Windows XP"),
+               xmlbuilder::OsFamily::WindowsXp),
+        option(QStringLiteral("windows7"), QStringLiteral("Windows 7"),
+               xmlbuilder::OsFamily::Windows7),
         option(QStringLiteral("windows10"), QStringLiteral("Windows 10"),
                xmlbuilder::OsFamily::Windows10),
         option(QStringLiteral("windows11"), QStringLiteral("Windows 11"),

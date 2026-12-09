@@ -12,6 +12,14 @@ target_link_libraries(kvm-assistant-test-appconfig PRIVATE
 )
 add_test(NAME appconfig COMMAND kvm-assistant-test-appconfig)
 
+add_executable(kvm-assistant-test-vmorganization
+    test_vmorganization.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/vmorganization.cpp
+)
+target_include_directories(kvm-assistant-test-vmorganization PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-vmorganization PRIVATE Qt6::Core)
+add_test(NAME vmorganization COMMAND kvm-assistant-test-vmorganization)
+
 add_executable(kvm-assistant-test-settingslogic
     test_settingslogic.cpp
 )
@@ -91,6 +99,31 @@ target_include_directories(kvm-assistant-test-viewerlauncher PRIVATE ${CMAKE_SOU
 target_link_libraries(kvm-assistant-test-viewerlauncher PRIVATE Qt6::Core)
 add_test(NAME viewerlauncher COMMAND kvm-assistant-test-viewerlauncher)
 
+add_executable(kvm-assistant-test-viewersession
+    test_viewersession.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/viewersession.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/viewerlauncher.cpp
+)
+target_include_directories(kvm-assistant-test-viewersession PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-viewersession PRIVATE Qt6::Core Qt6::Gui)
+add_test(NAME viewersession COMMAND kvm-assistant-test-viewersession)
+
+add_executable(kvm-assistant-test-uitokens
+    test_uitokens.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/uitokens.cpp
+)
+target_include_directories(kvm-assistant-test-uitokens PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-uitokens PRIVATE Qt6::Core)
+add_test(NAME uitokens COMMAND kvm-assistant-test-uitokens)
+
+add_executable(kvm-assistant-test-sharelogic
+    test_sharelogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/sharelogic.cpp
+)
+target_include_directories(kvm-assistant-test-sharelogic PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-sharelogic PRIVATE Qt6::Core Qt6::Network)
+add_test(NAME sharelogic COMMAND kvm-assistant-test-sharelogic)
+
 add_executable(kvm-assistant-test-wizardlogic
     test_wizardlogic.cpp
     ${CMAKE_SOURCE_DIR}/src/base/wizardlogic.cpp
@@ -134,6 +167,7 @@ add_executable(kvm-assistant-test-vmlistmodel
     ${CMAKE_SOURCE_DIR}/src/ui/vmlistmodel.cpp
     ${CMAKE_SOURCE_DIR}/src/base/libvirttypes.cpp
     ${CMAKE_SOURCE_DIR}/src/base/vmstate.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/vmorganization.cpp
 )
 target_include_directories(kvm-assistant-test-vmlistmodel PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(kvm-assistant-test-vmlistmodel PRIVATE Qt6::Core)
@@ -223,6 +257,7 @@ add_executable(kvm-assistant-test-createwizard
     ${CMAKE_SOURCE_DIR}/src/base/xmlbuilder.cpp
     ${CMAKE_SOURCE_DIR}/src/base/osidentity.cpp
     ${CMAKE_SOURCE_DIR}/src/base/viewerlauncher.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/uitokens.cpp
     ${CMAKE_SOURCE_DIR}/src/base/wizardlogic.cpp
     ${CMAKE_SOURCE_DIR}/src/base/vmstate.cpp
     ${CMAKE_SOURCE_DIR}/src/base/snapshotlogic.cpp
@@ -547,6 +582,10 @@ add_executable(kvm-assistant-test-ui-matrix
     ${CMAKE_SOURCE_DIR}/src/ui/mainwindow.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/envmanagerpage.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/vmdetailpage.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/vmlistpage.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/vmlistmodel.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/statebadgedelegate.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/vmrowdelegate.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/configtransaction.cpp
     ${CMAKE_SOURCE_DIR}/src/base/mirrorlogic.cpp
     ${CMAKE_SOURCE_DIR}/src/base/mirrorprobe.cpp
@@ -573,9 +612,14 @@ add_executable(kvm-assistant-test-ui-matrix
     ${CMAKE_SOURCE_DIR}/src/base/isolibrary.cpp
     ${CMAKE_SOURCE_DIR}/src/base/errorl10n.cpp
     ${CMAKE_SOURCE_DIR}/src/base/vmstate.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/vmorganization.cpp
     ${CMAKE_SOURCE_DIR}/src/base/appconfig.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/settingsdialog.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/uitokens.cpp
     ${CMAKE_SOURCE_DIR}/src/base/viewerlauncher.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/viewersession.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/viewertabbar.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/sharelogic.cpp
     ${CMAKE_SOURCE_DIR}/src/base/wizardlogic.cpp
 )
 target_include_directories(kvm-assistant-test-ui-matrix PRIVATE ${CMAKE_SOURCE_DIR}/src)
@@ -592,15 +636,75 @@ target_link_libraries(kvm-assistant-test-ui-matrix PRIVATE
     Dtk6::Widget
     PkgConfig::LIBVIRT
 )
+add_executable(kvm-assistant-theme-probe
+    theme_probe.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/mainwindow.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/envmanagerpage.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/vmdetailpage.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/vmlistpage.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/vmlistmodel.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/statebadgedelegate.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/vmrowdelegate.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/configtransaction.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/mirrorlogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/mirrorprobe.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/mirrorprobe.h
+    ${CMAKE_SOURCE_DIR}/src/base/envmanagerlogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/envdetector.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/setuporchestrator.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/setupstate.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/repairplan.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/packagekitservice.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/versioninfo.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/helperclient.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/prefetchlogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirtservice.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirtworker.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirtreader.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirtwriter.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/libvirttypes.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/xmlbuilder.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/capabilitytable.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/snapshotlogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/domaincopy.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/vmconfiglogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/isolibrary.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/errorl10n.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/vmstate.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/vmorganization.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/appconfig.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/settingsdialog.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/uitokens.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/viewerlauncher.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/viewersession.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/viewertabbar.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/sharelogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/wizardlogic.cpp
+)
+target_include_directories(kvm-assistant-theme-probe PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-theme-probe PRIVATE
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Widgets
+    Qt6::Xml
+    Qt6::DBus
+    Qt6::Concurrent
+    Qt6::Network
+    Dtk6::Core
+    Dtk6::Gui
+    Dtk6::Widget
+    PkgConfig::LIBVIRT
+)
+
 add_test(NAME ui-matrix COMMAND kvm-assistant-test-ui-matrix)
 set_tests_properties(ui-matrix PROPERTIES
     TIMEOUT 30
-    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;M4_SCREENSHOT_DIR=${CMAKE_SOURCE_DIR}/evidence/M4/ui;M1_SCREENSHOT_DIR=${CMAKE_SOURCE_DIR}/evidence/M1/ui;M2_SCREENSHOT_DIR=${CMAKE_SOURCE_DIR}/evidence/M2/ui"
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;XDG_DATA_HOME=${CMAKE_BINARY_DIR}/tmp-xdg-data;XDG_CONFIG_HOME=${CMAKE_BINARY_DIR}/tmp-xdg-config;M4_SCREENSHOT_DIR=${CMAKE_SOURCE_DIR}/evidence/M4/ui;P1_SCREENSHOT_DIR=${CMAKE_SOURCE_DIR}/evidence/P1/ui;M1_SCREENSHOT_DIR=${CMAKE_SOURCE_DIR}/evidence/M1/ui;M2_SCREENSHOT_DIR=${CMAKE_SOURCE_DIR}/evidence/M2/ui"
 )
 add_test(NAME ui-matrix-hidpi COMMAND kvm-assistant-test-ui-matrix)
 set_tests_properties(ui-matrix-hidpi PROPERTIES
     TIMEOUT 30
-    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_SCALE_FACTOR=1.75;M4_SCREENSHOT_DIR=${CMAKE_SOURCE_DIR}/evidence/M4/ui;M1_SCREENSHOT_DIR=${CMAKE_SOURCE_DIR}/evidence/M1/ui;M2_SCREENSHOT_DIR=${CMAKE_SOURCE_DIR}/evidence/M2/ui"
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_SCALE_FACTOR=1.75;XDG_DATA_HOME=${CMAKE_BINARY_DIR}/tmp-xdg-data;XDG_CONFIG_HOME=${CMAKE_BINARY_DIR}/tmp-xdg-config;M4_SCREENSHOT_DIR=${CMAKE_SOURCE_DIR}/evidence/M4/ui;P1_SCREENSHOT_DIR=${CMAKE_SOURCE_DIR}/evidence/P1/ui;M1_SCREENSHOT_DIR=${CMAKE_SOURCE_DIR}/evidence/M1/ui;M2_SCREENSHOT_DIR=${CMAKE_SOURCE_DIR}/evidence/M2/ui"
 )
 
 add_executable(kvm-assistant-test-vmdetailpage
@@ -621,7 +725,9 @@ add_executable(kvm-assistant-test-vmdetailpage
     ${CMAKE_SOURCE_DIR}/src/base/errorl10n.cpp
     ${CMAKE_SOURCE_DIR}/src/base/vmstate.cpp
     ${CMAKE_SOURCE_DIR}/src/base/viewerlauncher.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/uitokens.cpp
     ${CMAKE_SOURCE_DIR}/src/base/wizardlogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/sharelogic.cpp
     ${CMAKE_SOURCE_DIR}/src/base/appconfig.cpp
 )
 target_include_directories(kvm-assistant-test-vmdetailpage PRIVATE ${CMAKE_SOURCE_DIR}/src)
@@ -630,6 +736,7 @@ target_link_libraries(kvm-assistant-test-vmdetailpage PRIVATE
     Qt6::Gui
     Qt6::Widgets
     Qt6::Xml
+    Qt6::Network
     Dtk6::Core
     PkgConfig::LIBVIRT
 )

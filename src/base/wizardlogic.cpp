@@ -16,7 +16,15 @@ int recommendedVcpu(int hostCpus)
 
 int recommendedMemoryMiB(xmlbuilder::OsFamily os)
 {
-    return os == xmlbuilder::OsFamily::Linux ? 2048 : 4096;
+    switch (os) {
+    case xmlbuilder::OsFamily::Windows98: return 512;
+    case xmlbuilder::OsFamily::WindowsXp: return 1024;
+    case xmlbuilder::OsFamily::Windows7:  return 2048;
+    case xmlbuilder::OsFamily::Linux:     return 2048;
+    case xmlbuilder::OsFamily::Windows10:
+    case xmlbuilder::OsFamily::Windows11:
+    default:                              return 4096;
+    }
 }
 
 Limits limitsFor(xmlbuilder::OsFamily os, int hostCpus, qint64 hostMemMiB)
@@ -28,12 +36,49 @@ Limits limitsFor(xmlbuilder::OsFamily os, int hostCpus, qint64 hostMemMiB)
     const qint64 memMax = qBound<qint64>(qint64(512), hostMemMiB, qint64(1024 * 1024));   // 上限 1 TiB，防溢出
     limits.memoryMaxMiB = static_cast<int>(memMax);
     limits.memoryDefaultMiB = qMin(recommendedMemoryMiB(os), limits.memoryMaxMiB);
-    limits.memoryMinMiB = os == xmlbuilder::OsFamily::Windows11 ? 4096 : 512;
+
+    switch (os) {
+    case xmlbuilder::OsFamily::Windows98:
+        limits.vcpuMax = 1;
+        limits.vcpuDefault = 1;
+        limits.memoryMinMiB = 64;
+        limits.memoryMaxMiB = qMin(limits.memoryMaxMiB, 1024);
+        limits.diskDefaultGiB = 8;
+        limits.diskMinGiB = 1;
+        break;
+    case xmlbuilder::OsFamily::WindowsXp:
+        limits.vcpuMax = qMin(limits.vcpuMax, 2);
+        limits.vcpuDefault = 1;
+        limits.memoryMinMiB = 256;
+        limits.memoryMaxMiB = qMin(limits.memoryMaxMiB, 4096);
+        limits.diskDefaultGiB = 20;
+        limits.diskMinGiB = 4;
+        break;
+    case xmlbuilder::OsFamily::Windows7:
+        limits.memoryMinMiB = 1024;
+        limits.diskDefaultGiB = 40;
+        limits.diskMinGiB = 16;
+        break;
+    case xmlbuilder::OsFamily::Windows11:
+        limits.memoryMinMiB = 4096;
+        limits.diskDefaultGiB = 64;
+        limits.diskMinGiB = 64;
+        break;
+    case xmlbuilder::OsFamily::Windows10:
+    case xmlbuilder::OsFamily::Linux:
+    default:
+        limits.memoryMinMiB = 512;
+        limits.diskDefaultGiB = os == xmlbuilder::OsFamily::Linux ? 30 : 64;
+        limits.diskMinGiB = 1;
+        break;
+    }
+
     if (limits.memoryMinMiB > limits.memoryMaxMiB)
         limits.memoryMinMiB = limits.memoryMaxMiB;
-
-    limits.diskDefaultGiB = os == xmlbuilder::OsFamily::Linux ? 30 : 64;
-    limits.diskMinGiB = os == xmlbuilder::OsFamily::Windows11 ? 64 : 1;
+    limits.memoryDefaultMiB = qBound(limits.memoryMinMiB, limits.memoryDefaultMiB,
+                                     limits.memoryMaxMiB);
+    if (limits.vcpuDefault > limits.vcpuMax)
+        limits.vcpuDefault = limits.vcpuMax;
     return limits;
 }
 
@@ -118,6 +163,20 @@ Validation validate(const xmlbuilder::DomainSpec &spec, int hostCpus,
             result.errors << QStringLiteral("Windows 11 CPU 不得少于 2 核");
         if (spec.diskSizeGiB < 64)
             result.errors << QStringLiteral("Windows 11 磁盘不得小于 64 GiB");
+    }
+    if (spec.os == xmlbuilder::OsFamily::Windows98) {
+        if (spec.vcpu > 1)
+            result.errors << QStringLiteral("Windows 98 只支持 1 个 CPU");
+        if (spec.memoryMiB > 1024)
+            result.errors << QStringLiteral("Windows 98 内存不得超过 1 GiB");
+        if (spec.diskSizeGiB > 128)
+            result.errors << QStringLiteral("Windows 98 磁盘不得超过 128 GiB");
+    }
+    if (spec.os == xmlbuilder::OsFamily::WindowsXp) {
+        if (spec.vcpu > 2)
+            result.errors << QStringLiteral("Windows XP 最多支持 2 个 CPU");
+        if (spec.memoryMiB > 4096)
+            result.errors << QStringLiteral("Windows XP 内存不得超过 4 GiB");
     }
 
     if (!hasEnoughSpace(spec.diskSizeGiB, poolFreeGiB))

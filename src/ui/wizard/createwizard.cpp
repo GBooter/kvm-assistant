@@ -1,6 +1,7 @@
 #include "createwizard.h"
 
 #include "base/appconfig.h"
+#include "base/uitokens.h"
 #include "base/libvirtservice.h"
 #include "base/osidentity.h"
 #include "base/settingslogic.h"
@@ -66,10 +67,13 @@ bool dirTraversableByOthers(const QString &path)
 QString osLabel(xmlbuilder::OsFamily family)
 {
     switch (family) {
-    case xmlbuilder::OsFamily::Windows11: return QStringLiteral("Windows 11");
-    case xmlbuilder::OsFamily::Windows10: return QStringLiteral("Windows 10");
+    case xmlbuilder::OsFamily::Windows98:  return QStringLiteral("Windows 98 SE");
+    case xmlbuilder::OsFamily::WindowsXp:  return QStringLiteral("Windows XP");
+    case xmlbuilder::OsFamily::Windows7:   return QStringLiteral("Windows 7");
+    case xmlbuilder::OsFamily::Windows11:  return QStringLiteral("Windows 11");
+    case xmlbuilder::OsFamily::Windows10:  return QStringLiteral("Windows 10");
     case xmlbuilder::OsFamily::Linux:
-    default:                              return QStringLiteral("Linux");
+    default:                               return QStringLiteral("Linux");
     }
 }
 
@@ -223,7 +227,7 @@ QWidget *CreateWizard::buildResourcesPage()
 
     m_errorLabel = new QLabel(page);
     m_errorLabel->setWordWrap(true);
-    m_errorLabel->setStyleSheet(QStringLiteral("color: #d9534f;"));
+    m_errorLabel->setStyleSheet(uitokens::errorTextStyle());
     form->addRow(m_errorLabel);
 
     layout->addLayout(form);
@@ -245,6 +249,14 @@ QWidget *CreateWizard::buildResourcesPage()
     connect(m_customDirButton, &QPushButton::clicked, this, &CreateWizard::chooseCustomDir);
     connect(m_customPath, &QLineEdit::textChanged, this, [this] { updatePoolInfo(); });
 
+    const wizardlogic::Limits initial = wizardlogic::limitsFor(m_spec.os, m_hostCpus, m_hostMemMiB);
+    m_vcpuSpin->setRange(initial.vcpuMin, initial.vcpuMax);
+    m_memSpin->setRange(initial.memoryMinMiB, initial.memoryMaxMiB);
+    m_diskSpin->setRange(int(initial.diskMinGiB), 4096);
+    m_vcpuSpin->setValue(m_spec.vcpu);
+    m_memSpin->setValue(m_spec.memoryMiB);
+    m_diskSpin->setValue(int(m_spec.diskSizeGiB));
+
     updateCustomState();
     return page;
 }
@@ -264,6 +276,7 @@ QWidget *CreateWizard::buildSummaryPage()
     m_videoCombo->addItem(QStringLiteral("qxl"), int(xmlbuilder::VideoModel::Qxl));
     m_videoCombo->addItem(QStringLiteral("vga"), int(xmlbuilder::VideoModel::Vga));
     m_videoCombo->addItem(QStringLiteral("virtio"), int(xmlbuilder::VideoModel::Virtio));
+    m_videoCombo->addItem(QStringLiteral("cirrus"), int(xmlbuilder::VideoModel::Cirrus));
     form->addRow(tr("显卡"), m_videoCombo);
 
     m_autoStart = new QCheckBox(tr("创建后自动开机并打开显示"), page);
@@ -286,7 +299,7 @@ QWidget *CreateWizard::buildSummaryPage()
 
     m_createError = new QLabel(page);
     m_createError->setWordWrap(true);
-    m_createError->setStyleSheet(QStringLiteral("color: #d9534f;"));
+    m_createError->setStyleSheet(uitokens::errorTextStyle());
     layout->addWidget(m_createError);
     layout->addStretch();
 
@@ -333,17 +346,17 @@ bool CreateWizard::validateStep()
         const QString nameProblem = xmlbuilder::nameError(name);
         if (!nameProblem.isEmpty()) {
             m_isoHint->setText(nameProblem);
-            m_isoHint->setStyleSheet(QStringLiteral("color: #d9534f;"));
+            m_isoHint->setStyleSheet(uitokens::errorTextStyle());
             return false;
         }
         if (m_existingNames.contains(name)) {
             m_isoHint->setText(tr("名称已存在，请换一个"));
-            m_isoHint->setStyleSheet(QStringLiteral("color: #d9534f;"));
+            m_isoHint->setStyleSheet(uitokens::errorTextStyle());
             return false;
         }
         if (m_isoPath.isEmpty() || !QFileInfo(m_isoPath).isFile()) {
             m_isoHint->setText(tr("请选择安装 ISO"));
-            m_isoHint->setStyleSheet(QStringLiteral("color: #d9534f;"));
+            m_isoHint->setStyleSheet(uitokens::errorTextStyle());
             return false;
         }
         m_spec.name = name;
@@ -471,7 +484,7 @@ void CreateWizard::setIso(const QString &path)
     const QFileInfo info(path);
     if (!info.isFile() || info.suffix().compare(QStringLiteral("iso"), Qt::CaseInsensitive) != 0) {
         m_isoHint->setText(tr("请选择有效的 ISO 文件"));
-        m_isoHint->setStyleSheet(QStringLiteral("color: #d9534f;"));
+        m_isoHint->setStyleSheet(uitokens::errorTextStyle());
         return;
     }
 
@@ -515,6 +528,10 @@ void CreateWizard::onOsChanged()
     m_spec = defaults;
 
     if (m_vcpuSpin) {
+        const wizardlogic::Limits limits = wizardlogic::limitsFor(family, m_hostCpus, m_hostMemMiB);
+        m_vcpuSpin->setRange(limits.vcpuMin, limits.vcpuMax);
+        m_memSpin->setRange(limits.memoryMinMiB, limits.memoryMaxMiB);
+        m_diskSpin->setRange(int(limits.diskMinGiB), 4096);
         m_vcpuSpin->setValue(m_spec.vcpu);
         m_memSpin->setValue(m_spec.memoryMiB);
         m_diskSpin->setValue(int(m_spec.diskSizeGiB));
@@ -525,7 +542,8 @@ void CreateWizard::onOsChanged()
             m_videoCombo->setCurrentIndex(index);
     }
     if (m_extraIsoRow)
-        m_extraIsoRow->setVisible(family != xmlbuilder::OsFamily::Linux);
+        m_extraIsoRow->setVisible(family != xmlbuilder::OsFamily::Linux
+                                  && family != xmlbuilder::OsFamily::Windows98);
     updateSummary();
 }
 
@@ -610,7 +628,7 @@ void CreateWizard::updatePoolInfo()
     }
     const int disk = m_diskSpin ? m_diskSpin->value() : 0;
     if (freeGiB >= 0 && disk > freeGiB) {
-        m_poolInfo->setStyleSheet(QStringLiteral("color: #d9534f;"));
+        m_poolInfo->setStyleSheet(uitokens::errorTextStyle());
         m_poolInfo->setText(m_poolInfo->text() + tr("；空间不足"));
     } else {
         m_poolInfo->setStyleSheet(QString());

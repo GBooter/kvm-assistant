@@ -366,14 +366,106 @@ static void testValidation()
     check(build(windowsSpec(OsFamily::Windows11)).ok, "valid win11 accepted");
 }
 
+static void testLegacyWindowsXml()
+{
+    const BuildResult win98 = build(windowsSpec(OsFamily::Windows98));
+    check(win98.ok, "win98 build ok");
+    check(wellFormed(win98.xml), "win98 xml well-formed");
+    const auto els98 = elements(win98.xml);
+    check(attrOf(els98, QStringLiteral("type"), QStringLiteral("machine")) == QLatin1String("pc"),
+          "win98 machine pc (i440fx)");
+    check(!has(els98, QStringLiteral("loader")), "win98 BIOS has no UEFI loader");
+    check(hasAttrValue(els98, QStringLiteral("target"), QStringLiteral("dev"), QStringLiteral("hda"))
+          && hasAttrValue(els98, QStringLiteral("target"), QStringLiteral("bus"), QStringLiteral("ide")),
+          "win98 system disk hda/ide");
+    check(hasAttrValue(els98, QStringLiteral("target"), QStringLiteral("dev"), QStringLiteral("hdb"))
+          && hasAttrValue(els98, QStringLiteral("target"), QStringLiteral("bus"), QStringLiteral("ide")),
+          "win98 cdrom hdb/ide");
+    check(hasAttrValue(els98, QStringLiteral("model"), QStringLiteral("type"), QStringLiteral("ne2k_pci")),
+          "win98 nic ne2k_pci");
+    check(hasAttrValue(els98, QStringLiteral("model"), QStringLiteral("type"), QStringLiteral("cirrus")),
+          "win98 video cirrus");
+    check(attrOf(els98, QStringLiteral("sound"), QStringLiteral("model")) == QLatin1String("sb16"),
+          "win98 sound sb16");
+    check(hasAttrValue(els98, QStringLiteral("controller"), QStringLiteral("model"),
+                       QStringLiteral("piix3-uhci")), "win98 usb uhci");
+    check(!has(els98, QStringLiteral("acpi")) && !has(els98, QStringLiteral("apic")),
+          "win98 acpi/apic disabled");
+    check(!hasAttrValue(els98, QStringLiteral("input"), QStringLiteral("type"),
+                        QStringLiteral("tablet")), "win98 no usb tablet");
+    check(!hasAttrValue(els98, QStringLiteral("target"), QStringLiteral("name"),
+                        QStringLiteral("com.redhat.spice.0")), "win98 no spice channel");
+    check(!has(els98, QStringLiteral("rng")), "win98 no virtio rng");
+    check(attrOf(els98, QStringLiteral("cpu"), QStringLiteral("mode")) == QLatin1String("custom")
+          && textOf(els98, QStringLiteral("model")) == QLatin1String("pentium3"),
+          "win98 cpu pentium3");
+
+    const BuildResult winxp = build(windowsSpec(OsFamily::WindowsXp));
+    check(winxp.ok, "winxp build ok");
+    const auto elsXp = elements(winxp.xml);
+    check(attrOf(elsXp, QStringLiteral("type"), QStringLiteral("machine")) == QLatin1String("pc"),
+          "winxp machine pc");
+    check(hasAttrValue(elsXp, QStringLiteral("target"), QStringLiteral("bus"), QStringLiteral("ide")),
+          "winxp ide disk");
+    check(hasAttrValue(elsXp, QStringLiteral("model"), QStringLiteral("type"), QStringLiteral("e1000")),
+          "winxp nic e1000");
+    check(attrOf(elsXp, QStringLiteral("sound"), QStringLiteral("model")) == QLatin1String("ac97"),
+          "winxp sound ac97");
+    check(has(elsXp, QStringLiteral("acpi")) && has(elsXp, QStringLiteral("apic")),
+          "winxp acpi/apic enabled");
+    check(hasAttrValue(elsXp, QStringLiteral("input"), QStringLiteral("type"), QStringLiteral("tablet")),
+          "winxp usb tablet");
+    check(hasAttrValue(elsXp, QStringLiteral("target"), QStringLiteral("name"),
+                       QStringLiteral("com.redhat.spice.0")), "winxp spice channel");
+
+    const BuildResult win7 = build(windowsSpec(OsFamily::Windows7));
+    check(win7.ok, "win7 build ok");
+    const auto els7 = elements(win7.xml);
+    check(attrOf(els7, QStringLiteral("type"), QStringLiteral("machine")) == QLatin1String("pc"),
+          "win7 machine pc");
+    check(hasAttrValue(els7, QStringLiteral("model"), QStringLiteral("type"), QStringLiteral("e1000")),
+          "win7 nic e1000");
+    check(attrOf(els7, QStringLiteral("sound"), QStringLiteral("model")) == QLatin1String("ich9"),
+          "win7 sound ich9");
+}
+
+static void testLegacyValidation()
+{
+    DomainSpec s = windowsSpec(OsFamily::Windows98);
+    s.memoryMiB = 2048;
+    check(errorsContain(build(s), QStringLiteral("1 GiB")), "win98 2 GiB rejected");
+
+    s = windowsSpec(OsFamily::Windows98);
+    s.vcpu = 2;
+    check(errorsContain(build(s), QStringLiteral("1 个 CPU")), "win98 2 vcpu rejected");
+
+    s = windowsSpec(OsFamily::Windows98);
+    s.diskSizeGiB = 200;
+    check(errorsContain(build(s), QStringLiteral("128 GiB")), "win98 200 GiB rejected");
+
+    s = windowsSpec(OsFamily::Windows98);
+    s.firmware = Firmware::Uefi;
+    check(errorsContain(build(s), QStringLiteral("BIOS")), "win98 UEFI rejected");
+
+    s = windowsSpec(OsFamily::WindowsXp);
+    s.vcpu = 3;
+    check(errorsContain(build(s), QStringLiteral("2 个 CPU")), "winxp 3 vcpu rejected");
+
+    check(build(windowsSpec(OsFamily::Windows98)).ok, "valid win98 accepted");
+    check(build(windowsSpec(OsFamily::WindowsXp)).ok, "valid winxp accepted");
+    check(build(windowsSpec(OsFamily::Windows7)).ok, "valid win7 accepted");
+}
+
 int main(int argc, char *argv[])
 {
     QCoreApplication app(argc, argv);
     testDefaults();
     testLinuxXml();
     testWindowsXml();
+    testLegacyWindowsXml();
     testEscapingAndOptionalIds();
     testValidation();
+    testLegacyValidation();
     std::printf("%s: xmlbuilder %d checks, %d failures\n",
                 failures ? "FAIL" : "PASS", checks, failures);
     return failures ? 1 : 0;

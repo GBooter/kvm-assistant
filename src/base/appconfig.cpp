@@ -48,6 +48,11 @@ bool AppConfig::autoOpenViewer() const
     return value(QStringLiteral("autoOpenViewer"), true).toBool();
 }
 
+bool AppConfig::tabbedViewerMode() const
+{
+    return value(QStringLiteral("tabbedViewerMode"), false).toBool();
+}
+
 bool AppConfig::confirmForceOff() const
 {
     return value(QStringLiteral("confirmForceOff"), true).toBool();
@@ -95,6 +100,11 @@ bool AppConfig::setIsoScanDirs(const QStringList &value)
 bool AppConfig::setAutoOpenViewer(bool value)
 {
     return setValue(QStringLiteral("autoOpenViewer"), value);
+}
+
+bool AppConfig::setTabbedViewerMode(bool value)
+{
+    return setValue(QStringLiteral("tabbedViewerMode"), value);
 }
 
 bool AppConfig::setConfirmForceOff(bool value)

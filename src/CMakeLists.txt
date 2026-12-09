@@ -1,6 +1,8 @@
 set(PROJECT_SOURCES
     main.cpp
     base/appconfig.cpp
+    base/uitokens.cpp
+    base/uitokens.h
     base/appconfig.h
     base/envdetector.cpp
     base/envdetector.h
@@ -23,11 +25,17 @@ set(PROJECT_SOURCES
     base/capabilitytable.cpp
     base/capabilitytable.h
     base/viewerlauncher.cpp
+    base/viewersession.cpp
+    base/viewersession.h
     base/viewerlauncher.h
+    base/sharelogic.cpp
+    base/sharelogic.h
     base/wizardlogic.cpp
     base/wizardlogic.h
     base/vmstate.cpp
     base/vmstate.h
+    base/vmorganization.cpp
+    base/vmorganization.h
     base/libvirttypes.cpp
     base/libvirttypes.h
     base/libvirtreader.cpp
@@ -75,6 +83,12 @@ set(PROJECT_SOURCES
     ui/vmlistmodel.h
     ui/vmlistpage.cpp
     ui/vmlistpage.h
+    ui/viewertabbar.cpp
+    ui/viewertabbar.h
+    ui/statebadgedelegate.cpp
+    ui/vmrowdelegate.cpp
+    ui/vmrowdelegate.h
+    ui/statebadgedelegate.h
     ui/vmdetailpage.cpp
     ui/vmdetailpage.h
     ui/storagepage.cpp

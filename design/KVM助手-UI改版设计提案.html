@@ -1,0 +1,1115 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KVM 助手 · UI 改版设计提案</title>
+<style>
+:root{
+  --brand-50:#e9f8f5; --brand-100:#c8efe7; --brand-200:#9ee1d5;
+  --brand-500:#0d9488; --brand-600:#0b7f75; --brand-700:#0a655d;
+  --blue:#2563eb;
+  --bg:#f2f5f7; --surface:#ffffff; --surface-2:#f7f9fa; --surface-3:#eef2f4;
+  --border:#e1e7ea; --border-strong:#cfd8dd;
+  --text-1:#16212b; --text-2:#5b6b78; --text-3:#8d9aa5;
+  --success:#159447; --success-bg:#e8f7ee;
+  --warning:#b8700a; --warning-bg:#fff4e2;
+  --danger:#c8372d; --danger-bg:#fdecea;
+  --info:#2563eb; --info-bg:#eaf1ff;
+  --radius-s:8px; --radius:12px; --radius-l:16px;
+  --shadow-1:0 1px 2px rgba(16,32,48,.05);
+  --shadow-2:0 8px 24px rgba(16,32,48,.08);
+  --shadow-3:0 20px 60px rgba(16,32,48,.14);
+  --font:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
+}
+[data-theme="dark"]{
+  --bg:#14181c; --surface:#1f252a; --surface-2:#252c32; --surface-3:#2d353c;
+  --border:#354049; --border-strong:#45525c;
+  --text-1:#e8edf1; --text-2:#aab7c2; --text-3:#7d8b97;
+  --brand-50:#12302c; --brand-100:#16463e; --brand-200:#1c6358;
+  --success:#4ade80; --success-bg:#143024;
+  --warning:#fbbf24; --warning-bg:#3a2b12;
+  --danger:#f87171; --danger-bg:#3a1e1e;
+  --info:#7aa2ff; --info-bg:#1c2a46;
+  --shadow-1:0 1px 2px rgba(0,0,0,.3);
+  --shadow-2:0 8px 24px rgba(0,0,0,.38);
+  --shadow-3:0 20px 60px rgba(0,0,0,.5);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text-1);font-family:var(--font);font-size:13px;line-height:1.6}
+svg.ic{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.doc-header{position:sticky;top:0;z-index:60;background:var(--surface);border-bottom:1px solid var(--border);padding:14px 30px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+.doc-title{display:flex;align-items:center;gap:10px;font-size:16px;font-weight:700;letter-spacing:-.2px}
+.doc-title .dot{width:9px;height:9px;border-radius:50%;background:var(--brand-500);box-shadow:0 0 0 4px var(--brand-50)}
+.doc-sub{color:var(--text-3);font-size:12px;font-weight:400;margin-left:8px}
+.doc-tools{display:flex;align-items:center;gap:8px}
+.theme-toggle{display:flex;align-items:center;gap:6px;height:30px;padding:0 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2);color:var(--text-2);font-size:12px}
+.doc-nav{position:sticky;top:59px;z-index:59;display:flex;gap:4px;padding:9px 30px;background:var(--surface);border-bottom:1px solid var(--border);overflow-x:auto}
+.doc-nav button{white-space:nowrap;border:0;background:transparent;color:var(--text-2);font-family:inherit;font-size:12.5px;padding:7px 13px;border-radius:8px;cursor:pointer}
+.doc-nav button:hover{background:var(--surface-3)}
+.doc-nav button.on{background:var(--brand-50);color:var(--brand-700);font-weight:650}
+[data-theme="dark"] .doc-nav button.on{color:var(--brand-200)}
+.main{max-width:1180px;margin:0 auto;padding:26px 24px 90px}
+.panel{display:none;animation:fade .25s ease}
+.panel.on{display:block}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.sec-head{margin:0 0 18px}
+.eyebrow{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:700;letter-spacing:.6px;color:var(--brand-600);text-transform:uppercase;margin-bottom:6px}
+.eyebrow.p0{color:var(--danger)} .eyebrow.p1{color:var(--warning)} .eyebrow.p2{color:var(--info)}
+.sec-head h1,.sec-head h2{margin:0 0 6px;font-size:23px;letter-spacing:-.4px;line-height:1.35}
+.sec-head p{margin:0;color:var(--text-2);max-width:820px;font-size:13px}
+.lead{background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--brand-500);border-radius:var(--radius);padding:16px 18px;margin-bottom:20px}
+.lead b{color:var(--brand-700)}
+[data-theme="dark"] .lead b{color:var(--brand-200)}
+.canvas{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-l);box-shadow:var(--shadow-2);overflow:hidden}
+.win-bar{height:48px;display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:1px solid var(--border);background:var(--surface)}
+.brand-mark{width:26px;height:26px;border-radius:7px;background:linear-gradient(135deg,#4f8df7,#2556d6);display:grid;place-items:center;color:#fff;flex:none}
+.brand-mark svg{width:15px;height:15px}
+.brand-name{font-size:13px;font-weight:650;letter-spacing:-.2px}
+.win-tabs{display:flex;gap:3px;margin:0 auto;background:var(--surface-3);padding:3px;border-radius:9px}
+.win-tab{padding:6px 15px;border-radius:7px;font-size:12px;color:var(--text-2);white-space:nowrap}
+.win-tab.on{background:var(--brand-500);color:#fff;font-weight:600;box-shadow:0 1px 4px rgba(13,148,136,.28)}
+.win-actions{display:flex;align-items:center;gap:3px;margin-left:auto;color:var(--text-2)}
+.win-actions .ic{width:15px;height:15px}
+.win-actions .sep{width:1px;height:16px;background:var(--border-strong);margin:0 6px}
+.win-body{padding:22px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 12px;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface);color:var(--text-1);font-family:inherit;font-size:12px;font-weight:500;white-space:nowrap}
+.btn .ic{width:14px;height:14px}
+.btn.primary{background:var(--brand-500);border-color:var(--brand-500);color:#fff}
+.btn.primary:hover{background:var(--brand-600)}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--text-2)}
+.btn.quiet{background:var(--surface-2);border-color:var(--border)}
+.btn.sm{height:27px;padding:0 9px;font-size:11px;border-radius:7px}
+.btn.danger{color:var(--danger);border-color:var(--border-strong);background:var(--surface)}
+.btn.icon{width:30px;padding:0}
+.chip{display:inline-flex;align-items:center;gap:5px;height:23px;padding:0 9px;border-radius:99px;background:var(--surface-2);border:1px solid var(--border);color:var(--text-2);font-size:11px}
+.chip .ic{width:12px;height:12px}
+.chip.ok{color:var(--success);background:var(--success-bg);border-color:transparent}
+.badge{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:600;white-space:nowrap}
+.badge.ok{color:var(--success);background:var(--success-bg)}
+.badge.warn{color:var(--warning);background:var(--warning-bg)}
+.badge.err{color:var(--danger);background:var(--danger-bg)}
+.badge.info{color:var(--info);background:var(--info-bg)}
+.badge.mute{color:var(--text-3);background:var(--surface-3)}
+.dot-s{width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
+.page-head{display:flex;align-items:center;gap:10px;margin-bottom:18px}
+.page-head h3{margin:0;font-size:17px;letter-spacing:-.3px}
+.page-head .spacer{flex:1}
+.mini-title{font-size:11px;font-weight:700;color:var(--text-3);letter-spacing:.5px;text-transform:uppercase;margin:22px 0 10px}
+.divider{height:1px;background:var(--border);margin:18px 0}
+.grid{display:grid;gap:12px}
+.g2{grid-template-columns:repeat(2,1fr)}
+.g3{grid-template-columns:repeat(3,1fr)}
+.g4{grid-template-columns:repeat(4,1fr)}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:14px}
+.card.soft{background:var(--surface-2)}
+.muted{color:var(--text-2)}
+.dim{color:var(--text-3)}
+.tiny{font-size:11px}
+.small{font-size:12px}
+.strong{font-weight:650}
+.mono{font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-size:11px}
+.takeaways{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px}
+.takeaway{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:13px 14px}
+.takeaway .n{display:inline-grid;place-items:center;width:19px;height:19px;border-radius:6px;background:var(--brand-50);color:var(--brand-700);font-size:10px;font-weight:750;margin-bottom:6px}
+[data-theme="dark"] .takeaway .n{color:var(--brand-200)}
+.takeaway h4{margin:0 0 3px;font-size:12.5px}
+.takeaway p{margin:0;color:var(--text-2);font-size:11.5px;line-height:1.55}
+table.tbl{width:100%;border-collapse:collapse;font-size:12px}
+table.tbl th{text-align:left;font-size:11px;color:var(--text-3);font-weight:650;padding:9px 12px;border-bottom:1px solid var(--border);background:var(--surface-2)}
+table.tbl td{padding:10px 12px;border-bottom:1px solid var(--border);color:var(--text-1)}
+table.tbl tr:last-child td{border-bottom:0}
+table.tbl tbody tr:hover{background:var(--surface-2)}
+.note{display:flex;align-items:flex-start;gap:8px;padding:10px 12px;border-radius:9px;background:var(--info-bg);color:var(--info);font-size:11.5px}
+.note .ic{width:14px;height:14px;margin-top:2px}
+.bar{height:6px;border-radius:99px;background:var(--surface-3);overflow:hidden}
+.bar>i{display:block;height:100%;border-radius:99px;background:var(--brand-500)}
+.field{display:flex;align-items:center;gap:10px}
+.field label{width:112px;flex:none;color:var(--text-2);font-size:12px}
+.input{height:32px;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface);padding:0 10px;display:flex;align-items:center;gap:8px;color:var(--text-1);font-size:12px;min-width:0}
+.input.placeholder{color:var(--text-3)}
+.input .ic{width:13px;height:13px;color:var(--text-3)}
+.input.flex{flex:1}
+.help{width:16px;height:16px;border-radius:50%;background:var(--surface-3);color:var(--text-3);display:inline-grid;place-items:center;font-size:10px;flex:none}
+/* env */
+.hero{display:flex;align-items:center;gap:16px;background:linear-gradient(120deg,var(--brand-50),var(--surface) 70%);border:1px solid var(--border);border-radius:var(--radius);padding:18px 20px}
+.hero-ring{width:46px;height:46px;border-radius:50%;border:3px solid var(--brand-500);display:grid;place-items:center;color:var(--brand-600);flex:none;background:var(--surface)}
+.hero-ring svg{width:22px;height:22px}
+.hero h4{margin:0;font-size:16px;letter-spacing:-.3px}
+.hero p{margin:2px 0 0;color:var(--text-2);font-size:12px}
+.metric{padding:12px 14px;border:1px solid var(--border);border-radius:10px;background:var(--surface)}
+.metric .k{color:var(--text-3);font-size:11px}
+.metric .v{font-size:17px;font-weight:700;letter-spacing:-.4px;margin-top:2px}
+.metric .u{font-size:11px;color:var(--text-3);font-weight:400}
+.check{position:relative;background:var(--surface);border:1px solid var(--border);border-radius:11px;padding:12px 13px;min-height:82px}
+.check:hover{border-color:var(--brand-200);box-shadow:var(--shadow-1)}
+.check .top{display:flex;align-items:center;gap:8px;margin-bottom:7px}
+.check .ico{width:26px;height:26px;border-radius:7px;background:var(--brand-50);color:var(--brand-600);display:grid;place-items:center}
+.check .ico svg{width:14px;height:14px}
+.check h5{margin:0;font-size:12.5px;flex:1}
+.check .desc{font-size:11px;color:var(--text-2);padding-left:34px}
+.check .link{position:absolute;right:12px;bottom:11px;font-size:11px;color:var(--brand-600);opacity:0}
+.check:hover .link{opacity:1}
+.actionbar{display:flex;align-items:center;gap:8px;margin-top:18px;padding-top:14px;border-top:1px solid var(--border)}
+/* vm */
+.vm-shell{display:flex;gap:0;min-height:430px}
+.folder-nav{width:186px;flex:none;border-right:1px solid var(--border);padding-right:12px;display:flex;flex-direction:column}
+.folder-nav .fhead{display:flex;align-items:center;gap:6px;padding:2px 4px 9px;color:var(--text-3);font-size:10px;font-weight:700;letter-spacing:.5px;text-transform:uppercase}
+.folder-nav .fhead .add{margin-left:auto;width:21px;height:21px;border-radius:6px;display:grid;place-items:center;color:var(--text-2)}
+.folder-nav .fhead .add svg{width:13px;height:13px}
+.folder-item{display:flex;align-items:center;gap:8px;height:31px;padding:0 9px;border-radius:8px;color:var(--text-2);font-size:12px}
+.folder-item svg{width:14px;height:14px;flex:none}
+.folder-item .cnt{margin-left:auto;font-size:10px;color:var(--text-3);background:var(--surface-3);border-radius:9px;padding:0 6px}
+.folder-item.on{background:var(--brand-50);color:var(--brand-700);font-weight:600}
+[data-theme="dark"] .folder-item.on{color:var(--brand-200)}
+.folder-item.on .cnt{background:var(--brand-100)}
+.folder-item.drop{border:1px dashed var(--brand-500);background:var(--brand-50)}
+.folder-item .swatch{width:9px;height:9px;border-radius:3px;flex:none}
+.vm-list{flex:1;min-width:0;padding-left:14px}
+.grip{width:14px;color:var(--text-3);cursor:grab;flex:none;opacity:.55}
+.grip svg{width:14px;height:14px}
+.vmrow.drag-target{border-top:2px solid var(--brand-500)}
+.vmrow:hover .grip{opacity:1}
+/* responsive vm layout */
+.layout-demo{border:1px solid var(--border);border-radius:12px;overflow:hidden;background:var(--surface)}
+.layout-demo .ld-head{display:flex;align-items:center;gap:8px;padding:9px 12px;background:var(--surface-2);border-bottom:1px solid var(--border)}
+.layout-demo .ld-head .w{font-family:"SFMono-Regular",Consolas,monospace;font-size:10px;color:var(--text-3);background:var(--surface-3);padding:2px 7px;border-radius:5px}
+.layout-demo .ld-head .d{font-size:11.5px;color:var(--text-2)}
+.layout-demo .ld-body{padding:12px;overflow-x:auto}
+.mini-vm{display:flex;align-items:center;gap:7px;padding:7px 9px;border:1px solid var(--border);border-radius:8px;font-size:11px;margin-bottom:6px;background:var(--surface)}
+.mini-vm.on{border-color:var(--brand-300,var(--brand-200));background:var(--brand-50)}
+.mini-vm .g{width:16px;height:16px;border-radius:4px;background:var(--surface-3);flex:none;display:grid;place-items:center}
+.mini-vm .g svg{width:11px;height:11px}
+.mini-vm .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.mini-vm .st{width:6px;height:6px;border-radius:50%;background:var(--text-3);flex:none}
+.mini-vm .st.run{background:var(--success)}
+.mini-vm .op{font-size:10px;color:var(--text-2);padding:2px 6px;border:1px solid var(--border);border-radius:5px;white-space:nowrap}
+.mini-vm .op.primary{background:var(--brand-500);color:#fff;border-color:var(--brand-500)}
+.name-wrap{min-width:0;flex:1}
+.name-wrap .name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.name-wrap .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.overview-panel{padding:16px}
+.overview-panel h5{margin:0 0 10px;font-size:13px}
+.ov-stat{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border);font-size:11.5px}
+.ov-stat:last-child{border-bottom:0}
+.ov-stat b{font-size:14px}
+.ov-hint{margin-top:12px;padding:10px;border-radius:9px;background:var(--brand-50);color:var(--brand-700);font-size:11px;line-height:1.55}
+[data-theme="dark"] .ov-hint{color:var(--brand-200)}
+.vmrow{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--border);border-radius:11px;background:var(--surface);position:relative;overflow:hidden}
+.vmrow.active{border-color:var(--brand-200);background:var(--brand-50)}
+.vmrow.active:before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--brand-500)}
+.vm-glyph{width:36px;height:36px;border-radius:9px;background:var(--surface-3);color:var(--text-2);display:grid;place-items:center;flex:none}
+.vm-glyph svg{width:18px;height:18px}
+.vm-glyph.run{background:var(--success-bg);color:var(--success)}
+.vm-main{flex:1;min-width:0}
+.vm-main .name{font-weight:650;font-size:13px}
+.vm-main .sub{font-size:11px;color:var(--text-3);margin-top:1px}
+.vm-meta{display:flex;gap:14px;font-size:11.5px;color:var(--text-2);min-width:190px}
+.vm-meta b{color:var(--text-1);font-weight:600}
+.vm-ops{display:flex;gap:6px;align-items:center}
+.drawer{display:flex;gap:0;border:1px solid var(--border);border-radius:11px;overflow:hidden;background:var(--surface)}
+.drawer-main{flex:1;padding:4px 0}
+.drawer-side{width:270px;flex:none;border-left:1px solid var(--border);background:var(--surface-2);padding:14px}
+.drawer-side h5{margin:0 0 2px;font-size:13px}
+.drawer-side .grp{margin-top:14px}
+.drawer-side .grp .lbl{font-size:10px;color:var(--text-3);font-weight:700;letter-spacing:.5px;margin-bottom:6px}
+.drawer-side .op{display:flex;align-items:center;gap:8px;width:100%;height:29px;padding:0 8px;border:0;background:transparent;color:var(--text-1);font-family:inherit;font-size:11.5px;border-radius:7px;text-align:left}
+.drawer-side .op:hover{background:var(--surface-3)}
+.drawer-side .op svg{width:13px;height:13px;color:var(--text-3)}
+.drawer-side .op.pri{background:var(--brand-500);color:#fff}
+.drawer-side .op.pri svg{color:#fff}
+.tools{display:flex;gap:8px;align-items:center;margin-bottom:14px}
+.tools .input.flex{max-width:300px}
+.seg{display:inline-flex;background:var(--surface-3);border-radius:8px;padding:3px;gap:2px}
+.seg button{border:0;background:transparent;color:var(--text-2);font-family:inherit;font-size:11.5px;padding:4px 10px;border-radius:6px}
+.seg button.on{background:var(--surface);color:var(--text-1);box-shadow:var(--shadow-1);font-weight:600}
+/* config */
+.cfg{display:flex;min-height:470px;border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.cfg-nav{width:178px;flex:none;background:var(--surface-2);border-right:1px solid var(--border);padding:12px 8px}
+.cfg-nav h5{margin:4px 10px 10px;font-size:13px}
+.cfg-nav .item{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:8px;font-size:12px;color:var(--text-2)}
+.cfg-nav .item svg{width:14px;height:14px}
+.cfg-nav .item.on{background:var(--brand-500);color:#fff;font-weight:600}
+.cfg-body{flex:1;padding:20px;min-width:0}
+.cfg-body h4{margin:0;font-size:15px}
+.cfg-body .sub{color:var(--text-3);font-size:11.5px;margin-top:2px}
+.cfg-foot{display:flex;align-items:center;gap:8px;padding:12px 20px;border-top:1px solid var(--border);background:var(--surface-2)}
+.cfg-foot .spacer{flex:1}
+.rows{display:grid;gap:9px;margin-top:14px}
+.row{display:flex;align-items:center;gap:10px}
+.row .lbl{width:112px;flex:none;color:var(--text-2);font-size:12px}
+.row .input{flex:1;max-width:430px}
+.explain{display:flex;gap:7px;align-items:flex-start;font-size:11px;color:var(--text-3);margin-top:8px;max-width:560px}
+/* storage */
+.poolshell{display:flex;gap:0;min-height:430px;border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.poolnav{width:250px;flex:none;border-right:1px solid var(--border);background:var(--surface-2);display:flex;flex-direction:column}
+.poolnav .pn-head{padding:10px 11px;border-bottom:1px solid var(--border)}
+.poolnav .pn-tools{display:flex;gap:6px;margin-top:8px}
+.poolnav .pn-tools .input{height:28px;flex:1;min-width:0}
+.poolnav .pn-tools .input svg{width:12px;height:12px}
+.poolrow{display:flex;align-items:center;gap:9px;padding:10px 11px;border-bottom:1px solid var(--border);cursor:default}
+.poolrow:last-child{border-bottom:0}
+.poolrow.on{background:var(--surface);box-shadow:inset 3px 0 0 var(--brand-500)}
+.poolrow .pic{width:26px;height:26px;border-radius:7px;background:var(--brand-50);color:var(--brand-600);display:grid;place-items:center;flex:none}
+.poolrow .pic svg{width:13px;height:13px}
+.poolrow .pinfo{flex:1;min-width:0}
+.poolrow .pinfo .n{font-size:12px;font-weight:600;display:flex;align-items:center;gap:5px}
+.poolrow .pinfo .p{font-size:10px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.poolrow .pinfo .bar{margin-top:5px;height:4px}
+.poolrow .stat{font-size:10px;color:var(--text-3);text-align:right;flex:none}
+.poolrow .stat b{display:block;color:var(--text-2);font-size:11px}
+.pooldetail{flex:1;min-width:0;padding:16px 18px}
+.pool{flex:1;padding:13px;border:1px solid var(--border);border-radius:11px;background:var(--surface)}
+.pool.on{border-color:var(--brand-500);background:var(--brand-50)}
+.pool .name{font-weight:650;font-size:12.5px;display:flex;align-items:center;gap:6px}
+.pool .path{font-size:10.5px;color:var(--text-3);margin:3px 0 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pool .num{display:flex;justify-content:space-between;font-size:11px;color:var(--text-2);margin-bottom:5px}
+/* viewer */
+.viewer-shell{border:1px solid var(--border);border-radius:12px;overflow:hidden;background:var(--surface)}
+.viewer-bar{height:36px;display:flex;align-items:center;gap:8px;padding:0 11px;border-bottom:1px solid var(--border);background:var(--surface);color:var(--text-2)}
+.viewer-bar .title{flex:1;text-align:center;font-size:11.5px;color:var(--text-1)}
+.viewer-screen{height:132px;background:radial-gradient(circle at 70% 20%,#2a3b6e,#0b1020 65%);position:relative;overflow:hidden}
+.viewer-screen:after{content:"";position:absolute;inset:auto -20% -55% -20%;height:110px;background:radial-gradient(ellipse at center,#1ba37b55,transparent 70%)}
+/* tabbed viewer */
+.tabbar{display:flex;align-items:flex-end;gap:4px;height:38px;padding:0 8px;background:var(--surface-3);border-bottom:1px solid var(--border);overflow-x:auto}
+.vmtab{display:flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:8px 8px 0 0;background:var(--surface-2);color:var(--text-2);font-size:11.5px;white-space:nowrap;border:1px solid var(--border);border-bottom:0}
+.vmtab.on{background:var(--surface);color:var(--text-1);font-weight:600;box-shadow:inset 0 2px 0 var(--brand-500)}
+.vmtab .tdot{width:6px;height:6px;border-radius:50%;background:var(--text-3);flex:none}
+.vmtab .tdot.run{background:var(--success)}
+.vmtab .tx{width:12px;height:12px;color:var(--text-3);margin-left:2px}
+.vmtab .tx svg{width:12px;height:12px}
+.vmtab.add{background:transparent;border:1px dashed var(--border-strong);color:var(--text-3);cursor:default}
+.vmtab.add svg{width:12px;height:12px}
+.tabstage{height:250px;background:radial-gradient(circle at 70% 25%,#2a3b6e,#0b1020 65%);position:relative;overflow:hidden}
+.tabstage .stage-label{position:absolute;left:14px;top:12px;color:#cbd5e1;font-size:11px;background:rgba(0,0,0,.35);padding:4px 9px;border-radius:6px}
+.tabstage .popbar{position:absolute;inset:auto 0 0 0;height:46px;background:rgba(15,23,42,.85);display:flex;align-items:center;justify-content:center;gap:14px;color:#cbd5e1;font-size:11px}
+.popbar .pb{width:8px;height:8px;border-radius:50%;background:#64748b}
+.popbar .pb.on{background:var(--brand-500)}
+.setting-row{display:flex;align-items:flex-start;gap:12px;padding:14px 0;border-bottom:1px solid var(--border)}
+.setting-row:last-child{border-bottom:0}
+.setting-row .sicon{width:34px;height:34px;border-radius:9px;background:var(--brand-50);color:var(--brand-600);display:grid;place-items:center;flex:none}
+.setting-row .sicon svg{width:17px;height:17px}
+.setting-row .sbody{flex:1}
+.setting-row .sbody h4{margin:0;font-size:13px}
+.setting-row .sbody p{margin:3px 0 0;color:var(--text-2);font-size:11.5px;line-height:1.55}
+.switch{width:38px;height:22px;border-radius:99px;background:var(--brand-500);position:relative;flex:none;margin-top:3px}
+.switch:after{content:"";position:absolute;right:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#fff}
+.switch.off{background:var(--border-strong)}
+.switch.off:after{right:auto;left:3px}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.step{background:var(--surface);border:1px solid var(--border);border-radius:11px;padding:13px}
+.step .num{font-size:10px;font-weight:750;color:var(--brand-600);letter-spacing:.5px}
+.step h5{margin:4px 0 3px;font-size:12px}
+.step p{margin:0;font-size:11px;color:var(--text-2)}
+.arrow{display:grid;place-items:center;color:var(--text-3)}
+.footer-note{text-align:center;color:var(--text-3);font-size:11px;padding:10px 0}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+<symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.04 1.56V21a2 2 0 1 1-4 0v-.08A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1.04H3a2 2 0 1 1 0-4h.08A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1.04-1.56V3a2 2 0 1 1 4 0v.08A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.04a1.7 1.7 0 0 0 1.56 1.04H21a2 2 0 1 1 0 4h-.08A1.7 1.7 0 0 0 19.4 15z"/></symbol>
+<symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+<symbol id="i-min" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+<symbol id="i-max" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5L20 7"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></symbol>
+<symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7L20 8"/><path d="M20 3v5h-5"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="m7 4 13 8-13 8z"/></symbol>
+<symbol id="i-power" viewBox="0 0 24 24"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.5" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></symbol>
+<symbol id="i-memory" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 11v2M11 11v2M15 11v2"/></symbol>
+<symbol id="i-disk" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="6" cy="12" r="1" fill="currentColor" stroke="none"/><path d="M10 12h8"/></symbol>
+<symbol id="i-net" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="6" rx="1"/><rect x="2" y="16" width="8" height="6" rx="1"/><rect x="14" y="16" width="8" height="6" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/></symbol>
+<symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></symbol>
+<symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4 18a9 9 0 1 1 16 0"/><path d="m12 14 4-5"/><circle cx="12" cy="14" r="1.5" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 2 9 5-9 5-9-5z"/><path d="m3 12 9 5 9-5M3 17l9 5 9-5"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+<symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+<symbol id="i-ext" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3"/><path d="M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
+<symbol id="i-terminal" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m6 9 3 3-3 3M12 15h6"/></symbol>
+<symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 7h4l2-3h4l2 3h4v12H4z"/><circle cx="12" cy="13" r="3"/></symbol>
+<symbol id="i-save" viewBox="0 0 24 24"><path d="M5 3h12l4 4v14H3V3z"/><path d="M7 3v6h10V3M7 21v-7h10v7"/></symbol>
+<symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L20 8l-4-4L4 16z"/><path d="m14 6 4 4"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1-1"/></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 4v16M16 4v16"/></symbol>
+<symbol id="i-undo" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14"/></symbol>
+<symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+<symbol id="i-grip" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.4" fill="currentColor" stroke="none"/><circle cx="15" cy="6" r="1.4" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="9" cy="18" r="1.4" fill="currentColor" stroke="none"/><circle cx="15" cy="18" r="1.4" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-folder-plus" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v3"/><path d="M3 7v12a2 2 0 0 0 2 2h9"/><path d="M18 15v6M15 18h6"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.7 5.5 6 .9-4.3 4.2 1 6-5.4-2.8-5.4 2.8 1-6L3.3 9.4l6-.9z"/></symbol>
+<symbol id="i-sort" viewBox="0 0 24 24"><path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3"/></symbol>
+<symbol id="i-tabs" viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 12h18"/></symbol>
+<symbol id="i-windows" viewBox="0 0 24 24"><rect x="3" y="4" width="11" height="11" rx="1"/><rect x="10" y="9" width="11" height="11" rx="1"/></symbol>
+<symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></symbol>
+<symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 17v5M9 3h6l-1 6 3 3v2H7v-2l3-3z"/></symbol>
+</defs>
+</svg>
+
+<header class="doc-header">
+  <div class="doc-title"><span class="dot"></span>KVM 助手 · UI 改版设计提案<span class="doc-sub">v1.6 · 2026-12-08 · 实施完成版 · P0/P1/P2 已落地（v1.2.0）</span></div>
+  <div class="doc-tools"><button class="theme-toggle" id="themeBtn"><svg class="ic"><use href="#i-sun"/></svg><span>亮色 / 暗色</span></button></div>
+</header>
+
+<nav class="doc-nav" id="nav">
+  <button class="on" data-p="overview">总览与路线图</button>
+  <button data-p="tokens">设计系统</button>
+  <button data-p="shell">主窗口框架</button>
+  <button data-p="env">环境管家</button>
+  <button data-p="vms">虚拟机列表</button>
+  <button data-p="config">配置面板</button>
+  <button data-p="storage">ISO 与存储</button>
+  <button data-p="tabbed">单窗口标签页模式</button>
+  <button data-p="viewer">显示窗口与排序</button>
+</nav>
+
+<div class="main">
+
+<!-- ============ 总览 ============ -->
+<section class="panel on" id="overview">
+  <div class="sec-head">
+    <div class="eyebrow">Executive Summary</div>
+    <h1>先修一致性，再重做信息架构，最后沉淀设计系统</h1>
+    <p>你反馈的 15 项问题（含多轮补充）可归为三层：<b>视觉与行为不一致</b>（黑闪、双图标、双设置入口、主题不同步、启动后跳序）、<b>信息架构过时</b>（环境管家、虚拟机列表、ISO 多池）、<b>交互路径过深与能力缺失</b>（更多菜单全是弹窗、电源强制操作缺失、窗口泛滥、无法分组排序、低分辨率挤压）。建议按 P0 → P1 → P2 推进，每阶段可独立验收。</p>
+  </div>
+
+  <div class="lead">核心设计原则：<b>状态可见但不抢排序</b>、<b>操作就地完成</b>、<b>说明按需展开</b>、<b>一处入口只做一件事</b>。改版后用户不需要在列表、菜单、弹窗之间来回跳转。</div>
+
+  <div class="canvas" style="padding:20px">
+    <div class="mini-title" style="margin-top:0">问题清单与处置</div>
+    <table class="tbl">
+      <thead><tr><th style="width:30px">#</th><th style="width:190px">现象</th><th>技术根因（已核对代码）</th><th style="width:230px">改法</th><th style="width:64px">阶段</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>首次启动黑屏闪烁</td><td>main.cpp 无启动画面，窗口创建后立即 show，首帧内容与系统窗口背景之间出现空窗</td><td>加轻量启动画面；首帧绘制完成后再显示主窗口</td><td><span class="badge err">P0</span></td></tr>
+        <tr><td>2</td><td>左上角两个图标</td><td>标题栏 setProductIcon + 自绘 QLabel 18px pixmap 重复</td><td>删除自绘图标，只保留标题栏品牌标识</td><td><span class="badge err">P0</span></td></tr>
+        <tr><td>3</td><td>两个设置入口</td><td>标题栏齿轮与菜单项都连到 openSettings</td><td>齿轮作为唯一入口；菜单项移除，改为帮助/关于</td><td><span class="badge err">P0</span></td></tr>
+        <tr><td>4</td><td>环境管家像 Win98</td><td>9 个空框 + 裸文本 + 无层级按钮组</td><td>状态总览 + 紧凑检查卡 + 三级操作分组</td><td><span class="badge warn">P1</span></td></tr>
+        <tr><td>5</td><td>虚拟机列表不好用</td><td>纯表格、信息弱、操作全藏在工具栏</td><td>分行列表 + 行内主操作 + 双状态详情面板</td><td><span class="badge warn">P1</span></td></tr>
+        <tr><td>6</td><td>“更多”每项都弹窗</td><td>每个动作独立 QDialog</td><td>汇总到详情抽屉；配置改为页内面板</td><td><span class="badge warn">P1</span></td></tr>
+        <tr><td>7</td><td>配置页元素凌乱</td><td>六个分栏堆在单页、长说明直接铺在表单下方</td><td>左侧导航 + 表单网格 + 帮助气泡折叠说明</td><td><span class="badge info">P2</span></td></tr>
+        <tr><td>8</td><td>ISO 详情是文本流</td><td>卷信息字符串拼接展示</td><td>可扫描表格 + 容量条 + 引用关系徽章</td><td><span class="badge warn">P1</span></td></tr>
+        <tr><td>9a</td><td>显示窗口主题不同步</td><td>virt-viewer 是外部独立进程，不继承主程序样式</td><td>启动时按主程序主题传递 GTK_THEME 并映射</td><td><span class="badge err">P0</span></td></tr>
+        <tr><td>9b</td><td>启动后虚拟机跳到最前</td><td>vmlistmodel 按 sortRank(state) 参与排序</td><td>移除 sortRank(state)，状态不参与排序；顺序交用户拖拽并持久化</td><td><span class="badge err">P0</span></td></tr>
+        <tr><td>10</td><td>缺重启 / 强制重启 / 强制关机入口</td><td>工具栏与行内只有“关机”；正常重启、强制重启、强制断电藏在“更多”深处，危险操作无警示色；系统卡死后无可用手段</td><td>补全四种电源操作并分“常规/强制”两层；强制项用危险色 + 二次确认</td><td><span class="badge warn">P1</span></td></tr>
+        <tr><td>11</td><td>虚拟机顺序无法手动调整</td><td>列表按 sortRank(state) + 名称固定排序，用户无拖拽排序能力</td><td>加入拖拽手柄调整顺序；顺序与文件夹归属一并持久化</td><td><span class="badge warn">P1</span></td></tr>
+        <tr><td>12</td><td>缺虚拟机文件夹分类</td><td>所有虚拟机平铺在一个列表，数量多时无法分组</td><td>新增单层文件夹，虚拟机拖入归类；左侧文件夹导航 + 未分类组</td><td><span class="badge warn">P1</span></td></tr>
+        <tr><td>13</td><td>多个目录池时管理体验差</td><td>横排卡片布局，池数量增多后挤成卡片墙、难以扫描</td><td>改为左侧池列表 + 右侧卷详情的主从布局，支持搜索/收藏/排序</td><td><span class="badge warn">P1</span></td></tr>
+        <tr><td>14</td><td>多开虚拟机时窗口泛滥难管理</td><td>每台虚拟机由 virt-viewer 起独立进程窗口，无集中切换入口</td><td>设置新增“单窗口标签页模式”开关，标签集中切换；推荐外部窗口+主程序统管</td><td><span class="badge warn">P1</span></td></tr>
+        <tr><td>15</td><td>低分辨率挤压 / 长名字破版 / 详情栏状态</td><td>三栏固定布局在低分辨率挤占列表；长名字撑破按钮区；详情栏点击才出现、无未选中状态设计</td><td>布局按屏宽分三档；名称省略+悬停全名；详情双状态（总览/详情）可固定或收起</td><td><span class="badge warn">P1</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="mini-title">实施路线图</div>
+  <div class="grid g3">
+    <div class="card">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><span class="badge err">P0</span><b>一致性与行为修复</b></div>
+      <div class="small muted">启动闪烁 · 双图标 · 设置去重 · 主题同步 · 排序稳定</div>
+      <div class="divider" style="margin:12px 0"></div>
+      <div class="tiny dim">目标：不改信息架构，1～2 天内消除“看起来不对劲”和“行为反直觉”。</div>
+    </div>
+    <div class="card">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><span class="badge ok">P1 已落地</span><b>信息架构重做</b></div>
+      <div class="small muted">环境管家 · 虚拟机列表 · 详情抽屉 · 电源操作 · 文件夹分组与拖拽排序 · ISO 多池布局 · 单窗口标签页模式</div>
+      <div class="divider" style="margin:12px 0"></div>
+      <div class="tiny dim">目标：把“找到信息 → 执行操作”从 3～4 步压缩到 1～2 步。</div>
+    </div>
+    <div class="card">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><span class="badge ok">P2 已落地</span><b>设计系统沉淀</b></div>
+      <div class="small muted">配置面板左侧导航 · 状态色令牌试点 · 对比度与无障碍校验</div>
+      <div class="divider" style="margin:12px 0"></div>
+      <div class="tiny dim">目标：后续新页面直接复用组件，避免各页各自为政。</div>
+    </div>
+  </div>
+
+  <div class="mini-title">验收口径</div>
+  <div class="grid" style="grid-template-columns:repeat(6,1fr)">
+    <div class="card soft"><div class="strong small">稳定性</div><div class="tiny muted" style="margin-top:4px">启停不改变用户排好的顺序</div></div>
+    <div class="card soft"><div class="strong small">一致性</div><div class="tiny muted" style="margin-top:4px">主窗与显示窗口主题同亮同暗</div></div>
+    <div class="card soft"><div class="strong small">效率</div><div class="tiny muted" style="margin-top:4px">常用操作 1 次点击可达</div></div>
+    <div class="card soft"><div class="strong small">安全</div><div class="tiny muted" style="margin-top:4px">强制重启/关机需二次确认</div></div>
+    <div class="card soft"><div class="strong small">可读性</div><div class="tiny muted" style="margin-top:4px">亮/暗主题对比度均 ≥ 4.5:1</div></div>
+    <div class="card soft"><div class="strong small">适配</div><div class="tiny muted" style="margin-top:4px">1366/1024 宽度下列表不被挤</div></div>
+  </div>
+
+  <div class="mini-title">整体设计原则（各页面共同遵守）</div>
+  <div class="grid g2">
+    <div class="card soft">
+      <div class="strong small" style="margin-bottom:6px">① 一致的信息层级</div>
+      <div class="tiny muted">每个页面都遵循“概览 → 主体列表 → 详情/操作”三层；卡片圆角 12、间距 4px 基准、危险色仅用于破坏性操作。标题栏三段导航与设置入口在所有页面位置固定。</div>
+    </div>
+    <div class="card soft">
+      <div class="strong small" style="margin-bottom:6px">② 状态与排序解耦</div>
+      <div class="tiny muted">虚拟机的运行/关机状态只用徽章和色条表达，绝不改变列表顺序；顺序由用户拖拽决定并持久化。这是贯穿列表、文件夹、标签页的统一规则。</div>
+    </div>
+    <div class="card soft">
+      <div class="strong small" style="margin-bottom:6px">③ 破坏性操作可撤销或可确认</div>
+      <div class="tiny muted">删除、强制重启、强制关机、卸载环境统一用危险色 + 二次确认；删除池只移除定义不删文件，并在提示中说明。</div>
+    </div>
+    <div class="card soft">
+      <div class="strong small" style="margin-bottom:6px">④ 渐进呈现，不为小概率牺牲高频</div>
+      <div class="tiny muted">长说明收进“?”、次要操作收进“更多”、未选中的详情位放总览；常用操作始终在一步可达的位置。</div>
+    </div>
+  </div>
+
+  <div class="mini-title">落地风险提示（评审结论）</div>
+  <div class="canvas" style="padding:6px 20px">
+    <table class="tbl">
+      <thead><tr><th style="width:150px">风险点</th><th style="width:70px">等级</th><th>说明与建议</th></tr></thead>
+      <tbody>
+        <tr><td class="strong">拖拽排序 + 文件夹</td><td><span class="badge warn">中</span></td><td>两者都改存储结构（顺序字段 + folder_id 外键），是 P1 里改动最大的一项，建议单独一个阶段，先做文件夹再做排序，便于回归。</td></tr>
+        <tr><td class="strong">QSS 令牌收敛</td><td><span class="badge warn">中</span></td><td>项目当前无全局样式表、由 DTK 统管主题。令牌需先小范围试点，避免一次性替换引发主题切换回归。</td></tr>
+        <tr><td class="strong">单窗口标签页</td><td><span class="badge err">高</span></td><td>依赖外部 virt-viewer 进程协同，“外部窗口 + 统管”方案的标签切换本质是窗口置前，跨桌面环境行为可能不一致；建议做成可回退开关（已有）。</td></tr>
+        <tr><td class="strong">主题映射到 viewer</td><td><span class="badge warn">中</span></td><td>GTK_THEME 映射依赖发行版主题名，需实测 deepin/UOS 下的实际名称；失败时回退到跟随系统。</td></tr>
+        <tr><td class="strong">低分辨率三档</td><td><span class="badge ok">低</span></td><td>断点基于窗口宽度而非屏幕分辨率，需以不低于 1024×768 为基线验证。</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ============ 设计系统 ============ -->
+<section class="panel" id="tokens">
+  <div class="sec-head">
+    <div class="eyebrow">Design Tokens</div>
+    <h2>一套令牌，解决“每个页面长得不一样”</h2>
+    <p>当前项目没有全局样式表，主题完全由 DTK 接管。建议新增一份轻量 QSS 令牌文件，把颜色、间距、圆角、字号集中定义，再逐步把散落的 setStyleSheet 收敛到组件类。</p>
+  </div>
+  <div class="canvas" style="padding:20px">
+    <div class="mini-title" style="margin-top:0">色彩语义</div>
+    <div class="grid g4">
+      <div class="card"><div class="strong tiny">品牌主色</div><div style="display:flex;gap:6px;margin-top:9px"><span style="width:34px;height:34px;border-radius:8px;background:var(--brand-50);border:1px solid var(--border)"></span><span style="width:34px;height:34px;border-radius:8px;background:var(--brand-100)"></span><span style="width:34px;height:34px;border-radius:8px;background:var(--brand-500)"></span><span style="width:34px;height:34px;border-radius:8px;background:var(--brand-700)"></span></div><div class="tiny dim mono" style="margin-top:7px">#0D9488 · #0A655D</div></div>
+      <div class="card"><div class="strong tiny">成功 / 正常</div><div style="margin-top:9px"><span class="badge ok"><span class="dot-s"></span>正常</span></div><div class="tiny dim mono" style="margin-top:7px">#159447</div></div>
+      <div class="card"><div class="strong tiny">警告 / 注意</div><div style="margin-top:9px"><span class="badge warn"><span class="dot-s"></span>待处理</span></div><div class="tiny dim mono" style="margin-top:7px">#B8700A</div></div>
+      <div class="card"><div class="strong tiny">危险 / 破坏性</div><div style="margin-top:9px"><span class="badge err"><span class="dot-s"></span>异常</span></div><div class="tiny dim mono" style="margin-top:7px">#C8372D</div></div>
+    </div>
+    <div class="mini-title">字号层级</div>
+    <div class="card">
+      <div style="font-size:20px;font-weight:700;letter-spacing:-.4px">页面标题 20 / 700</div>
+      <div style="font-size:15px;font-weight:650;margin-top:6px">区块标题 15 / 600</div>
+      <div style="font-size:13px;margin-top:6px">正文 13 / 400 · 行高 1.6</div>
+      <div style="font-size:11px;color:var(--text-3);margin-top:6px">辅助信息 11 / 400 · 仅用于次要说明</div>
+    </div>
+    <div class="mini-title">组件状态</div>
+    <div class="card" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+      <button class="btn primary">主要操作</button>
+      <button class="btn">次要操作</button>
+      <button class="btn ghost">文字操作</button>
+      <button class="btn danger">危险操作</button>
+      <button class="btn sm">小尺寸</button>
+      <span class="chip ok"><svg class="ic"><use href="#i-check"/></svg>已连接</span>
+      <span class="chip">qemu:///system</span>
+      <div class="input" style="width:180px"><svg class="ic"><use href="#i-search"/></svg><span class="dim">搜索虚拟机…</span></div>
+    </div>
+    <div class="note" style="margin-top:14px"><svg class="ic"><use href="#i-info"/></svg><span>间距采用 4px 基准（4 / 8 / 12 / 16 / 24），圆角统一 8 / 12 / 16。所有文本颜色在亮色主题下对白底对比度 ≥ 4.5:1。</span></div>
+  </div>
+  <div class="takeaways">
+    <div class="takeaway"><span class="n">1</span><h4>令牌先行</h4><p>先定义颜色与间距，再做页面，避免反复调样式。</p></div>
+    <div class="takeaway"><span class="n">2</span><h4>跟随 DTK 主题</h4><p>令牌提供亮/暗两套值，由 DTK 主题信号驱动切换。</p></div>
+    <div class="takeaway"><span class="n">3</span><h4>收敛散点样式</h4><p>逐步替换各页面里散落的 setStyleSheet 硬编码。</p></div>
+  </div>
+</section>
+
+<!-- ============ 主窗口 ============ -->
+<section class="panel" id="shell">
+  <div class="sec-head">
+    <div class="eyebrow"><span class="badge err">P0</span> 主窗口框架</div>
+    <h2>一处入口只做一件事</h2>
+    <p>删除标题栏重复的自绘图标；设置收敛为标题栏齿轮一个入口，菜单里不再重复；菜单保留视图、主题、帮助与退出。启动阶段增加轻量启动画面，首帧就绪后再显示主窗口。</p>
+  </div>
+  <div class="canvas">
+    <div class="win-bar">
+      <div class="brand-mark"><svg class="ic"><use href="#i-monitor"/></svg></div>
+      <div class="brand-name">KVM 助手</div>
+      <div class="win-tabs"><div class="win-tab">环境管家</div><div class="win-tab on">虚拟机</div><div class="win-tab">ISO 与存储</div></div>
+      <div class="win-actions">
+        <button class="btn icon ghost" title="设置（唯一入口）"><svg class="ic"><use href="#i-gear"/></svg></button>
+        <button class="btn icon ghost" title="主菜单"><svg class="ic"><use href="#i-menu"/></svg></button>
+        <span class="sep"></span>
+        <svg class="ic"><use href="#i-min"/></svg><svg class="ic"><use href="#i-max"/></svg><svg class="ic"><use href="#i-x"/></svg>
+      </div>
+    </div>
+    <div class="win-body">
+      <div class="grid g2">
+        <div class="card">
+          <div class="strong small" style="margin-bottom:8px">标题栏</div>
+          <div class="small muted">✔ 单个品牌标识<br>✔ 居中三段导航<br>✔ 齿轮为唯一设置入口<br>✔ 菜单只放视图 / 主题 / 帮助 / 退出</div>
+        </div>
+        <div class="card">
+          <div class="strong small" style="margin-bottom:8px">启动序列</div>
+          <div class="steps" style="grid-template-columns:repeat(3,1fr)">
+            <div class="step"><div class="num">01</div><h5>启动画面</h5><p>品牌图 + 进度</p></div>
+            <div class="step"><div class="num">02</div><h5>首帧就绪</h5><p>布局与数据绑定</p></div>
+            <div class="step"><div class="num">03</div><h5>淡入主窗</h5><p>结束 splash</p></div>
+          </div>
+        </div>
+      </div>
+      <div class="mini-title">菜单结构（去重后）</div>
+      <div class="grid g3">
+        <div class="card soft"><div class="strong tiny">视图</div><div class="tiny muted">主题：跟随系统 / 亮色 / 暗色</div></div>
+        <div class="card soft"><div class="strong tiny">帮助</div><div class="tiny muted">使用手册 · 检查更新 · 关于</div></div>
+        <div class="card soft"><div class="strong tiny">退出</div><div class="tiny muted">退出应用</div></div>
+      </div>
+    </div>
+  </div>
+  <div class="takeaways">
+    <div class="takeaway"><span class="n">1</span><h4>去掉双图标</h4><p>标题栏保留一个品牌标识，移除自绘 pixmap。</p></div>
+    <div class="takeaway"><span class="n">2</span><h4>设置只留一个</h4><p>齿轮保留，菜单中的设置项删除，避免认知负担。</p></div>
+    <div class="takeaway"><span class="n">3</span><h4>消除启动黑闪</h4><p>启动画面覆盖初始化空窗，首帧完成后再显示主窗。</p></div>
+  </div>
+</section>
+
+<!-- ============ 环境管家 ============ -->
+<section class="panel" id="env">
+  <div class="sec-head">
+    <div class="eyebrow"><span class="badge warn">P1</span> 环境管家</div>
+    <h2>从“九个大空框”到“一眼看懂的健康面板”</h2>
+    <p>顶部用状态总览回答“能不能用”，中部用资源摘要回答“资源够不够”，九项检测压缩为紧凑卡片并补充一句话详情；底部按钮按主要 / 次要 / 危险分级，不再平铺。</p>
+  </div>
+  <div class="canvas">
+    <div class="win-bar">
+      <div class="brand-mark"><svg class="ic"><use href="#i-monitor"/></svg></div><div class="brand-name">KVM 助手</div>
+      <div class="win-tabs"><div class="win-tab on">环境管家</div><div class="win-tab">虚拟机</div><div class="win-tab">ISO 与存储</div></div>
+      <div class="win-actions"><svg class="ic"><use href="#i-min"/></svg><svg class="ic"><use href="#i-max"/></svg><svg class="ic"><use href="#i-x"/></svg></div>
+    </div>
+    <div class="win-body">
+      <div class="hero">
+        <div class="hero-ring"><svg class="ic"><use href="#i-check"/></svg></div>
+        <div style="flex:1"><h4>环境状态良好</h4><p>9 项检测全部通过 · 最近检测于 20:48:40 · 可以创建虚拟机</p></div>
+        <button class="btn"><svg class="ic"><use href="#i-refresh"/></svg>重新检测</button>
+      </div>
+      <div class="mini-title">资源概览</div>
+      <div class="grid g4">
+        <div class="metric"><div class="k">处理器</div><div class="v">8 <span class="u">线程</span></div></div>
+        <div class="metric"><div class="k">可用内存</div><div class="v">15.4 <span class="u">GiB</span></div></div>
+        <div class="metric"><div class="k">default 存储池</div><div class="v">32 <span class="u">GiB 可用</span></div></div>
+        <div class="metric"><div class="k">QEMU 版本</div><div class="v" style="font-size:14px">8.2.0 <span class="u">ds-1deepin26</span></div></div>
+      </div>
+      <div class="mini-title">检测项 · 9 / 9 通过</div>
+      <div class="grid g3">
+        <div class="check"><div class="top"><div class="ico"><svg class="ic"><use href="#i-cpu"/></svg></div><h5>CPU 虚拟化</h5><span class="badge ok">正常</span></div><div class="desc">Intel VT-x 已启用</div><span class="link">查看详情 →</span></div>
+        <div class="check"><div class="top"><div class="ico"><svg class="ic"><use href="#i-shield"/></svg></div><h5>KVM 内核模块</h5><span class="badge ok">正常</span></div><div class="desc">kvm_intel 已加载</div><span class="link">查看详情 →</span></div>
+        <div class="check"><div class="top"><div class="ico"><svg class="ic"><use href="#i-terminal"/></svg></div><h5>/dev/kvm 设备</h5><span class="badge ok">正常</span></div><div class="desc">设备可读写</div><span class="link">查看详情 →</span></div>
+        <div class="check"><div class="top"><div class="ico"><svg class="ic"><use href="#i-layers"/></svg></div><h5>组件包</h5><span class="badge ok">正常</span></div><div class="desc">核心组件齐全</div><span class="link">查看详情 →</span></div>
+        <div class="check"><div class="top"><div class="ico"><svg class="ic"><use href="#i-gear"/></svg></div><h5>libvirtd 服务</h5><span class="badge ok">正常</span></div><div class="desc">运行中 · 已连接 qemu:///system</div><span class="link">查看详情 →</span></div>
+        <div class="check"><div class="top"><div class="ico"><svg class="ic"><use href="#i-shield"/></svg></div><h5>用户组权限</h5><span class="badge ok">正常</span></div><div class="desc">当前用户已加入 libvirt 组</div><span class="link">查看详情 →</span></div>
+        <div class="check"><div class="top"><div class="ico"><svg class="ic"><use href="#i-net"/></svg></div><h5>default 网络</h5><span class="badge ok">正常</span></div><div class="desc">NAT 网络已启动</div><span class="link">查看详情 →</span></div>
+        <div class="check"><div class="top"><div class="ico"><svg class="ic"><use href="#i-disk"/></svg></div><h5>default 存储池</h5><span class="badge ok">正常</span></div><div class="desc">路径可访问</div><span class="link">查看详情 →</span></div>
+        <div class="check"><div class="top"><div class="ico"><svg class="ic"><use href="#i-monitor"/></svg></div><h5>Win11 就绪度</h5><span class="badge ok">正常</span></div><div class="desc">TPM 2.0 与 OVMF 可用</div><span class="link">查看详情 →</span></div>
+      </div>
+      <div class="actionbar">
+        <button class="btn primary"><svg class="ic"><use href="#i-plus"/></svg>一键安装</button>
+        <button class="btn"><svg class="ic"><use href="#i-undo"/></svg>一键修复</button>
+        <span style="width:1px;height:20px;background:var(--border);margin:0 4px"></span>
+        <button class="btn ghost">检查升级</button><button class="btn ghost">镜像源</button>
+        <span style="flex:1"></span>
+        <button class="btn danger">卸载环境</button>
+      </div>
+    </div>
+  </div>
+  <div class="takeaways">
+    <div class="takeaway"><span class="n">1</span><h4>状态先于细节</h4><p>顶部一句话回答“能不能用”，九项检测退居第二层。</p></div>
+    <div class="takeaway"><span class="n">2</span><h4>卡片有信息量</h4><p>每项补一句检测结果，空框不再浪费空间。</p></div>
+    <div class="takeaway"><span class="n">3</span><h4>操作分级</h4><p>主要、次要、危险操作用视觉权重区分，降低误触。</p></div>
+  </div>
+</section>
+
+<!-- ============ 虚拟机 ============ -->
+<section class="panel" id="vms">
+  <div class="sec-head">
+    <div class="eyebrow"><span class="badge warn">P1</span> 虚拟机列表</div>
+    <h2>列表是主角，详情可收可放，布局随屏幕自适应</h2>
+    <p>三栏在低分辨率下会挤压列表，长名字也会撑破按钮区。新版做三件事：① 布局分档自适应——宽屏三栏常驻，中屏两栏 + 滑出抽屉，窄屏文件夹收为下拉；② 名称单行省略、悬停显示全名，长名字不再破坏排版；③ 右侧详情面板支持双状态——未选中显示全局总览、选中显示该机详情，并可固定/收起。</p>
+  </div>
+
+  <div class="lead">交互原则：<b>未选中时不浪费右侧空间</b>（放全局概览与快捷入口），<b>选中后才展示该机详情</b>；用户可手动“固定”详情栏让它常驻。这样无论选没选，两侧都有价值。</div>
+
+  <!-- 主效果图：宽屏三栏 + 选中状态 -->
+  <div class="canvas">
+    <div class="win-bar">
+      <div class="brand-mark"><svg class="ic"><use href="#i-monitor"/></svg></div><div class="brand-name">KVM 助手</div>
+      <div class="win-tabs"><div class="win-tab">环境管家</div><div class="win-tab on">虚拟机</div><div class="win-tab">ISO 与存储</div></div>
+      <div class="win-actions"><svg class="ic"><use href="#i-min"/></svg><svg class="ic"><use href="#i-max"/></svg><svg class="ic"><use href="#i-x"/></svg></div>
+    </div>
+    <div class="win-body">
+      <div class="page-head"><h3>虚拟机</h3><span class="chip ok"><span class="dot-s"></span>已连接 qemu:///system</span><span class="spacer"></span><button class="btn icon ghost"><svg class="ic"><use href="#i-sort"/></svg></button><button class="btn icon ghost"><svg class="ic"><use href="#i-refresh"/></svg></button><button class="btn primary"><svg class="ic"><use href="#i-plus"/></svg>新建虚拟机</button></div>
+      <div class="drawer">
+        <div class="drawer-main">
+          <div class="vm-shell">
+            <div class="folder-nav">
+              <div class="fhead">文件夹 <span class="add"><svg class="ic"><use href="#i-folder-plus"/></svg></span></div>
+              <div class="folder-item on"><svg class="ic"><use href="#i-grid"/></svg>全部虚拟机<span class="cnt">6</span></div>
+              <div class="folder-item"><svg class="ic"><use href="#i-star"/></svg>常用<span class="cnt">2</span></div>
+              <div class="folder-item"><svg class="ic"><use href="#i-folder"/></svg><span class="swatch" style="background:#0d9488"></span>开发环境<span class="cnt">2</span></div>
+              <div class="folder-item drop"><svg class="ic"><use href="#i-folder"/></svg><span class="swatch" style="background:#f59e0b"></span>测试机<span class="cnt">1</span></div>
+              <div class="folder-item"><svg class="ic"><use href="#i-folder"/></svg><span class="swatch" style="background:#8b5cf6"></span>客户演示<span class="cnt">1</span></div>
+              <div class="folder-item"><svg class="ic"><use href="#i-folder"/></svg>未分类<span class="cnt">2</span></div>
+              <div class="tiny dim" style="margin-top:auto;padding:8px 4px 0;line-height:1.45">拖动虚拟机到上方文件夹即可归类</div>
+            </div>
+            <div class="vm-list">
+              <div class="tools" style="margin-bottom:10px">
+                <div class="input flex"><svg class="ic"><use href="#i-search"/></svg><span class="dim">搜索名称、备注或 IP…</span></div>
+                <div class="seg"><button class="on">全部</button><button>运行中</button><button>已关机</button></div>
+              </div>
+              <div class="vmrow active">
+                <span class="grip" title="拖动排序"><svg class="ic"><use href="#i-grip"/></svg></span>
+                <div class="vm-glyph run"><svg class="ic"><use href="#i-monitor"/></svg></div>
+                <div class="name-wrap"><div class="name strong" title="m4-test-v1-windows11-professional-测试环境-2026">m4-test-v1-windows11-professional-测试环境…</div><div class="sub dim tiny">Windows 11 测试机</div></div>
+                <div class="vm-ops"><span class="badge ok"><span class="dot-s"></span>运行中</span><button class="btn sm"><svg class="ic"><use href="#i-eye"/></svg>打开显示</button><button class="btn sm icon"><svg class="ic"><use href="#i-more"/></svg></button></div>
+              </div>
+              <div style="height:8px"></div>
+              <div class="vmrow">
+                <span class="grip" title="拖动排序"><svg class="ic"><use href="#i-grip"/></svg></span>
+                <div class="vm-glyph"><svg class="ic"><use href="#i-monitor"/></svg></div>
+                <div class="name-wrap"><div class="name strong">linux2022</div><div class="sub dim tiny">Ubuntu 22.04 开发环境</div></div>
+                <div class="vm-ops"><span class="badge mute"><span class="dot-s"></span>已关机</span><button class="btn sm primary"><svg class="ic"><use href="#i-play"/></svg>启动</button><button class="btn sm icon"><svg class="ic"><use href="#i-more"/></svg></button></div>
+              </div>
+              <div style="height:8px"></div>
+              <div class="vmrow">
+                <span class="grip" title="拖动排序"><svg class="ic"><use href="#i-grip"/></svg></span>
+                <div class="vm-glyph"><svg class="ic"><use href="#i-monitor"/></svg></div>
+                <div class="name-wrap"><div class="name strong">win10-demo</div><div class="sub dim tiny">客户演示环境</div></div>
+                <div class="vm-ops"><span class="badge mute"><span class="dot-s"></span>已关机</span><button class="btn sm primary"><svg class="ic"><use href="#i-play"/></svg>启动</button><button class="btn sm icon"><svg class="ic"><use href="#i-more"/></svg></button></div>
+              </div>
+              <div style="margin-top:14px;padding:10px 12px;border:1px dashed var(--border);border-radius:10px;color:var(--text-3);font-size:11px;line-height:1.5">长名称自动省略，鼠标悬停显示全名 · ⋮⋮ 拖动排序 · 拖整行到文件夹归类</div>
+            </div>
+          </div>
+        </div>
+        <div class="drawer-side">
+          <div style="display:flex;align-items:center;gap:8px"><h5 class="name-wrap"><span class="name" style="display:block" title="m4-test-v1-windows11-professional-测试环境-2026">m4-test-v1-windows11…</span></h5><button class="btn icon sm ghost" style="margin-left:auto;flex:none" title="固定详情栏"><svg class="ic"><use href="#i-pin"/></svg></button><button class="btn icon sm ghost" style="flex:none" title="收起"><svg class="ic"><use href="#i-x"/></svg></button></div>
+          <div class="tiny"><span class="badge ok"><span class="dot-s"></span>运行中</span> <span class="dim">· 创建于 2026-11-28</span></div>
+          <div class="grid g3" style="gap:6px;margin-top:12px">
+            <div class="card soft" style="padding:8px"><div class="tiny dim">CPU</div><div class="strong small">2 vCPU</div></div>
+            <div class="card soft" style="padding:8px"><div class="tiny dim">内存</div><div class="strong small">6 GiB</div></div>
+            <div class="card soft" style="padding:8px"><div class="tiny dim">磁盘</div><div class="strong small">40 GiB</div></div>
+          </div>
+          <div class="grp"><div class="lbl">电源 · 常规</div>
+            <button class="op pri"><svg class="ic"><use href="#i-eye"/></svg>打开显示</button>
+            <button class="op"><svg class="ic"><use href="#i-pause"/></svg>暂停</button>
+            <button class="op"><svg class="ic"><use href="#i-undo"/></svg>重启 <span class="badge info" style="font-size:9px;padding:0 5px">新增</span></button>
+            <button class="op"><svg class="ic"><use href="#i-power"/></svg>关机</button>
+          </div>
+          <div class="grp">
+            <div class="lbl" style="color:var(--danger)">电源 · 强制（卡死时用）</div>
+            <button class="op" style="color:var(--danger)"><svg class="ic"><use href="#i-bolt"/></svg>强制重启 <span class="badge err" style="font-size:9px;padding:0 5px">新增</span></button>
+            <button class="op" style="color:var(--danger)"><svg class="ic"><use href="#i-bolt"/></svg>强制关机 / 断电源 <span class="badge err" style="font-size:9px;padding:0 5px">新增</span></button>
+            <div class="tiny dim" style="padding:3px 8px 0;line-height:1.4">相当于直接断电或拔电源，未保存数据可能丢失，需二次确认</div>
+          </div>
+          <div class="grp"><div class="lbl">快照与状态</div>
+            <button class="op"><svg class="ic"><use href="#i-camera"/></svg>保存状态</button>
+            <button class="op"><svg class="ic"><use href="#i-layers"/></svg>恢复 / 放弃</button>
+          </div>
+          <div class="grp"><div class="lbl">介质与配置</div>
+            <button class="op"><svg class="ic"><use href="#i-disk"/></svg>更换 ISO</button>
+            <button class="op"><svg class="ic"><use href="#i-gear"/></svg>配置…</button>
+          </div>
+          <div class="grp"><div class="lbl">其他</div>
+            <button class="op"><svg class="ic"><use href="#i-edit"/></svg>重命名 / 备注</button>
+            <button class="op"><svg class="ic"><use href="#i-file"/></svg>查看日志</button>
+            <button class="op"><svg class="ic"><use href="#i-terminal"/></svg>发送 Ctrl+Alt+Del</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="takeaways">
+    <div class="takeaway"><span class="n">1</span><h4>布局随屏幕分档</h4><p>宽屏三栏、中屏两栏+抽屉、窄屏文件夹下拉，低分辨率也能用。</p></div>
+    <div class="takeaway"><span class="n">2</span><h4>长名字不破版</h4><p>单行省略 + 悬停全名，操作按钮按需收进“更多”。</p></div>
+    <div class="takeaway"><span class="n">3</span><h4>详情可收可放</h4><p>未选中显示总览，选中显示详情，可固定常驻或收起。</p></div>
+  </div>
+
+  <!-- 双状态 -->
+  <div class="mini-title">详情面板双状态 · 选 / 不选都有好体验</div>
+  <div class="grid g2">
+    <div class="layout-demo">
+      <div class="ld-head"><span class="badge mute">状态 A</span><span class="d"><b>未选中</b> · 右侧显示全局总览，不浪费空间</span></div>
+      <div class="ld-body overview-panel">
+        <h5>环境总览</h5>
+        <div class="ov-stat"><span>虚拟机总数</span><b>6</b></div>
+        <div class="ov-stat"><span>运行中</span><b style="color:var(--success)">2</b></div>
+        <div class="ov-stat"><span>已分配内存</span><b>18 GiB</b></div>
+        <div class="ov-stat"><span>文件夹</span><b>4</b></div>
+        <div class="ov-hint">选中列表中的虚拟机，这里会切换为该机的详细配置与操作面板。</div>
+      </div>
+    </div>
+    <div class="layout-demo">
+      <div class="ld-head"><span class="badge ok">状态 B</span><span class="d"><b>选中后</b> · 右侧显示该机详情（可固定常驻）</span></div>
+      <div class="ld-body overview-panel">
+        <h5>m4-test-v1-windows11… <span class="badge ok" style="font-size:10px">运行中</span></h5>
+        <div class="ov-stat"><span>CPU / 内存</span><b>2 vCPU · 6 GiB</b></div>
+        <div class="ov-stat"><span>磁盘</span><b>40 GiB</b></div>
+        <div class="ov-stat"><span>创建时间</span><b style="font-size:12px">2026-11-28</b></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px">
+          <button class="btn sm primary"><svg class="ic"><use href="#i-eye"/></svg>打开显示</button>
+          <button class="btn sm">重启</button><button class="btn sm">关机</button>
+        </div>
+        <div class="ov-hint">点右上角图钉可固定本面板，固定后切换虚拟机不再自动收起。</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 响应式三档 -->
+  <div class="mini-title">响应式三档 · 低分辨率也能舒服地用</div>
+  <div class="grid g3">
+    <div class="layout-demo">
+      <div class="ld-head"><span class="w">≥ 1366px</span><span class="d">宽屏 · 三栏常驻</span></div>
+      <div class="ld-body">
+        <div style="display:flex;gap:6px">
+          <div style="width:26%;border:1px solid var(--border);border-radius:7px;padding:8px"><div class="tiny dim" style="margin-bottom:5px">文件夹</div><div class="mini-vm on"><span class="nm">全部</span></div><div class="mini-vm"><span class="nm">常用</span></div></div>
+          <div style="flex:1;border:1px solid var(--border);border-radius:7px;padding:8px"><div class="tiny dim" style="margin-bottom:5px">列表</div><div class="mini-vm on"><span class="nm">m4-test-v1</span><span class="st run"></span></div><div class="mini-vm"><span class="nm">linux2022</span><span class="st"></span></div></div>
+          <div style="width:28%;border:1px solid var(--border);border-radius:7px;padding:8px"><div class="tiny dim" style="margin-bottom:5px">详情</div><div class="tiny muted">CPU / 内存 / 电源操作…</div></div>
+        </div>
+        <div class="tiny dim" style="margin-top:8px">三栏全展开，详情常驻</div>
+      </div>
+    </div>
+    <div class="layout-demo">
+      <div class="ld-head"><span class="w">1024–1366px</span><span class="d">中屏 · 两栏 + 抽屉</span></div>
+      <div class="ld-body">
+        <div style="display:flex;gap:6px">
+          <div style="width:26%;border:1px solid var(--border);border-radius:7px;padding:8px"><div class="tiny dim" style="margin-bottom:5px">文件夹</div><div class="mini-vm on"><span class="nm">全部</span></div></div>
+          <div style="flex:1;border:1px solid var(--border);border-radius:7px;padding:8px"><div class="tiny dim" style="margin-bottom:5px">列表</div><div class="mini-vm on"><span class="nm">m4-test-v1</span><span class="st run"></span></div><div class="mini-vm"><span class="nm">linux2022</span><span class="st"></span></div></div>
+        </div>
+        <div style="margin-top:7px;border:1px dashed var(--brand-200);background:var(--brand-50);border-radius:7px;padding:7px 9px;font-size:10.5px;color:var(--brand-700)">选中后详情从右侧滑出，覆盖列表一部分</div>
+      </div>
+    </div>
+    <div class="layout-demo">
+      <div class="ld-head"><span class="w">&lt; 1024px</span><span class="d">窄屏 · 文件夹下拉</span></div>
+      <div class="ld-body">
+        <div style="border:1px solid var(--border);border-radius:7px;padding:8px">
+          <div class="mini-vm"><span class="nm">全部虚拟机 ▾（下拉选文件夹）</span></div>
+          <div class="mini-vm on"><span class="nm">m4-test-v1</span><span class="op primary">启动</span></div>
+          <div class="mini-vm"><span class="nm">linux2022</span><span class="op">启动</span></div>
+        </div>
+        <div style="margin-top:7px;border:1px dashed var(--brand-200);background:var(--brand-50);border-radius:7px;padding:7px 9px;font-size:10.5px;color:var(--brand-700)">详情全屏抽屉，关闭后回到纯列表</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="note" style="margin-top:14px"><svg class="ic"><use href="#i-info"/></svg><span>长名字统一策略：名称区单行省略、鼠标悬停显示完整名称；行内只保留 1 个主操作 + “更多”，次要在“更多”里二次展开，保证任何名字长度下按钮区都不被挤压。</span></div>
+
+  <!-- 强制操作确认 -->
+  <div class="mini-title">电源操作 · 常规与强制分层</div>
+  <div class="grid g2">
+    <div class="canvas" style="padding:18px">
+      <div style="display:flex;gap:11px;align-items:flex-start">
+        <div style="width:34px;height:34px;border-radius:10px;background:var(--danger-bg);color:var(--danger);display:grid;place-items:center;flex:none"><svg class="ic" style="width:18px;height:18px"><use href="#i-bolt"/></svg></div>
+        <div style="flex:1">
+          <div class="strong" style="font-size:13.5px">强制重启 m4-test-v1？</div>
+          <p class="small muted" style="margin:6px 0 0">相当于直接断电再开机。系统卡死、正常重启无响应时使用；未保存数据可能丢失。</p>
+          <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">
+            <button class="btn sm">取消</button>
+            <button class="btn sm" style="color:var(--danger);border-color:var(--danger)">仍要强制重启</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="canvas" style="padding:18px">
+      <div style="display:flex;gap:11px;align-items:flex-start">
+        <div style="width:34px;height:34px;border-radius:10px;background:var(--danger-bg);color:var(--danger);display:grid;place-items:center;flex:none"><svg class="ic" style="width:18px;height:18px"><use href="#i-bolt"/></svg></div>
+        <div style="flex:1">
+          <div class="strong" style="font-size:13.5px">强制关机 m4-test-v1？</div>
+          <p class="small muted" style="margin:6px 0 0">相当于直接断电、不执行系统关机流程。未保存数据可能丢失，建议先尝试正常“关机”。</p>
+          <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">
+            <button class="btn sm">取消</button>
+            <button class="btn sm" style="color:var(--danger);border-color:var(--danger)">仍要强制关机</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="mini-title">四种电源操作怎么选（避免误用）</div>
+  <div class="canvas" style="padding:6px 20px">
+    <table class="tbl">
+      <thead><tr><th style="width:100px">操作</th><th style="width:120px">行为</th><th style="width:150px">适用场景</th><th>风险</th></tr></thead>
+      <tbody>
+        <tr><td class="strong">关机</td><td>通知客机正常关机</td><td>日常使用</td><td><span class="badge ok">安全</span> 数据正常落盘</td></tr>
+        <tr><td class="strong">重启</td><td>通知客机正常重启</td><td>日常使用</td><td><span class="badge ok">安全</span> 数据正常落盘</td></tr>
+        <tr><td class="strong" style="color:var(--danger)">强制重启</td><td>断电后立即开机</td><td>系统卡死、正常重启无响应</td><td><span class="badge err">高</span> 未保存数据丢失</td></tr>
+        <tr><td class="strong" style="color:var(--danger)">强制关机</td><td>直接断电</td><td>系统卡死、正常关机无响应</td><td><span class="badge err">高</span> 未保存数据丢失</td></tr>
+      </tbody>
+    </table>
+    <div class="note" style="margin:12px 0"><svg class="ic"><use href="#i-info"/></svg><span>强制类操作对应 libvirt 的 destroy + start（强制重启）/ destroy（强制关机），先尝试正常操作，失败再用强制。</span></div>
+  </div>
+</section>
+
+<!-- ============ 配置面板 ============ -->
+<section class="panel" id="config">
+  <div class="sec-head">
+    <div class="eyebrow"><span class="badge info">P2</span> 虚拟机配置</div>
+    <h2>分栏导航 + 表单网格，长说明收进帮助气泡</h2>
+    <p>当前的六个配置页平铺在一个对话框里，说明文字直接压在表单下方。改版后左侧固定导航定位，右侧单页聚焦一个主题；字段两列对齐，长文说明通过“?”按需展开。</p>
+  </div>
+  <div class="canvas">
+    <div class="win-bar">
+      <div class="brand-mark"><svg class="ic"><use href="#i-monitor"/></svg></div><div class="brand-name">KVM 助手</div>
+      <div class="win-tabs"><div class="win-tab">环境管家</div><div class="win-tab on">虚拟机</div><div class="win-tab">ISO 与存储</div></div>
+      <div class="win-actions"><svg class="ic"><use href="#i-min"/></svg><svg class="ic"><use href="#i-max"/></svg><svg class="ic"><use href="#i-x"/></svg></div>
+    </div>
+    <div class="win-body">
+      <div class="cfg">
+        <div class="cfg-nav">
+          <h5>m4-test-v1 <span class="badge mute" style="font-size:9px">已关机</span></h5>
+          <div class="item"><svg class="ic"><use href="#i-cpu"/></svg>计算</div>
+          <div class="item"><svg class="ic"><use href="#i-disk"/></svg>磁盘与存储</div>
+          <div class="item"><svg class="ic"><use href="#i-camera"/></svg>快照</div>
+          <div class="item"><svg class="ic"><use href="#i-net"/></svg>网络</div>
+          <div class="item"><svg class="ic"><use href="#i-layers"/></svg>引导</div>
+          <div class="item on"><svg class="ic"><use href="#i-monitor"/></svg>显示</div>
+        </div>
+        <div style="flex:1;min-width:0;display:flex;flex-direction:column">
+          <div class="cfg-body" style="flex:1">
+            <div style="display:flex;align-items:center;gap:10px"><h4>显示</h4><button class="btn sm">克隆…</button><button class="btn sm"><svg class="ic"><use href="#i-refresh"/></svg>刷新</button></div>
+            <div class="sub">显卡、共享目录与客户机工具</div>
+            <div class="rows">
+              <div class="row"><div class="lbl">显卡型号</div><div class="input">vga <svg class="ic" style="margin-left:auto"><use href="#i-down"/></svg></div></div>
+              <div class="row"><div class="lbl">SPICE</div><div class="input placeholder">未配置</div><span class="help">?</span></div>
+              <div class="row"><div class="lbl">SPICE 共享目录</div><div class="input placeholder" style="flex:1">未配置</div><button class="btn sm">选择目录…</button><button class="btn sm ghost">清除</button></div>
+              <div class="row"><div class="lbl">SMB 共享目录</div><div class="input placeholder" style="flex:1">未配置</div><button class="btn sm">选择目录…</button><button class="btn sm ghost">清除</button></div>
+            </div>
+            <div class="divider"></div>
+            <div class="strong small">文件互通</div>
+            <div class="row" style="margin-top:10px"><label style="display:flex;align-items:center;gap:7px;font-size:12px;color:var(--text-2)"><input type="checkbox"> 只读（客机只能读取）</label><span class="help">?</span></div>
+            <div class="row" style="margin-top:8px"><button class="btn sm">下载并安装 Windows 客户机工具…</button><button class="btn sm ghost">检查工具更新</button><button class="btn sm ghost"><svg class="ic"><use href="#i-terminal"/></svg>复制 Linux 安装命令</button></div>
+            <div class="explain"><svg class="ic"><use href="#i-info"/></svg><span>剪贴板、自动分辨率与声音需客机内安装 vdagent 或 virtio-win 工具；详细说明已折叠至“?”。</span></div>
+          </div>
+          <div class="cfg-foot"><span class="tiny dim">无未应用修改</span><span class="spacer"></span><button class="btn sm">恢复</button><button class="btn sm primary"><svg class="ic"><use href="#i-save"/></svg>保存</button></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="takeaways">
+    <div class="takeaway"><span class="n">1</span><h4>一次只看一页</h4><p>左侧导航替代六个平铺分栏，定位更快。</p></div>
+    <div class="takeaway"><span class="n">2</span><h4>字段对齐</h4><p>标签固定宽度，输入框与按钮按网格排列。</p></div>
+    <div class="takeaway"><span class="n">3</span><h4>说明按需</h4><p>大段文字收进帮助气泡，页面保持清爽。</p></div>
+  </div>
+</section>
+
+<!-- ============ ISO ============ -->
+<section class="panel" id="storage">
+  <div class="sec-head">
+    <div class="eyebrow"><span class="badge warn">P1</span> ISO 与存储</div>
+    <h2>主从布局：池再多也是一条清晰的竖列</h2>
+    <p>横排卡片在池数量增多后会挤成卡片墙。改为左侧“池列表”（可滚动、可搜索、可收藏常用池、按容量/名称排序），右侧只显示选中池的卷详情。无论 4 个还是 40 个池，扫描方式都一致。</p>
+  </div>
+  <div class="canvas">
+    <div class="win-bar">
+      <div class="brand-mark"><svg class="ic"><use href="#i-monitor"/></svg></div><div class="brand-name">KVM 助手</div>
+      <div class="win-tabs"><div class="win-tab">环境管家</div><div class="win-tab">虚拟机</div><div class="win-tab on">ISO 与存储</div></div>
+      <div class="win-actions"><svg class="ic"><use href="#i-min"/></svg><svg class="ic"><use href="#i-max"/></svg><svg class="ic"><use href="#i-x"/></svg></div>
+    </div>
+    <div class="win-body">
+      <div class="page-head"><h3>ISO 与存储</h3><span class="chip">4 个存储池</span><span class="spacer"></span><button class="btn icon ghost"><svg class="ic"><use href="#i-refresh"/></svg></button><button class="btn"><svg class="ic"><use href="#i-plus"/></svg>新建目录池</button></div>
+      <div class="seg" style="margin-bottom:14px"><button class="on">存储池</button><button>ISO 库</button></div>
+      <div class="poolshell">
+        <div class="poolnav">
+          <div class="pn-head">
+            <div style="font-size:10px;font-weight:700;color:var(--text-3);letter-spacing:.5px">存储池 · 4</div>
+            <div class="pn-tools"><div class="input"><svg class="ic"><use href="#i-search"/></svg></div><button class="btn icon ghost" title="排序"><svg class="ic"><use href="#i-sort"/></svg></button></div>
+          </div>
+          <div class="poolrow on"><div class="pic"><svg class="ic"><use href="#i-disk"/></svg></div><div class="pinfo"><div class="n">m4-test-v1-pool <svg class="ic" style="width:11px;height:11px;color:var(--brand-500)"><use href="#i-star"/></svg></div><div class="p">/media/Another/Date/m4-test-v1</div><div class="bar"><i style="width:30%"></i></div></div><div class="stat"><b>95 GiB</b>可用 / 23 卷</div></div>
+          <div class="poolrow"><div class="pic"><svg class="ic"><use href="#i-disk"/></svg></div><div class="pinfo"><div class="n">default</div><div class="p">/var/lib/libvirt/images</div><div class="bar"><i style="width:58%"></i></div></div><div class="stat"><b>33 GiB</b>可用 / 0 卷</div></div>
+          <div class="poolrow"><div class="pic"><svg class="ic"><use href="#i-disk"/></svg></div><div class="pinfo"><div class="n">系统镜像</div><div class="p">/media/…/软件/系统镜像</div><div class="bar"><i style="width:30%"></i></div></div><div class="stat"><b>95 GiB</b>可用 / 13 卷</div></div>
+          <div class="poolrow"><div class="pic"><svg class="ic"><use href="#i-disk"/></svg></div><div class="pinfo"><div class="n">pool</div><div class="p">/media/…/系统镜像/虚拟机</div><div class="bar"><i style="width:30%"></i></div></div><div class="stat"><b>95 GiB</b>可用 / 1 卷</div></div>
+          <div class="tiny dim" style="margin-top:auto;padding:9px 11px;border-top:1px solid var(--border);line-height:1.45">池数量多时可滚动 / 搜索；★ 常用池置顶</div>
+        </div>
+        <div class="pooldetail">
+          <div style="display:flex;align-items:flex-start;gap:10px">
+            <div style="flex:1">
+              <div class="strong" style="font-size:15px">m4-test-v1-pool</div>
+              <div class="mono dim tiny" style="margin-top:2px">/media/Another/Date/m4-test-v1</div>
+            </div>
+            <span class="badge info"><svg class="ic" style="width:11px;height:11px"><use href="#i-link"/></svg>1 个卷被引用</span>
+            <button class="btn sm icon"><svg class="ic"><use href="#i-edit"/></svg></button>
+            <button class="btn sm icon"><svg class="ic"><use href="#i-trash"/></svg></button>
+          </div>
+          <div class="card soft" style="margin-top:12px;padding:10px 12px">
+            <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-2)"><span>已用 222 GiB / 共 317 GiB</span><span>可用 95 GiB · 23 卷</span></div>
+            <div class="bar" style="margin-top:6px;height:7px"><i style="width:70%"></i></div>
+          </div>
+          <div class="mini-title">卷与引用</div>
+          <div class="tools" style="margin-bottom:10px"><div class="input flex" style="max-width:220px"><svg class="ic"><use href="#i-search"/></svg><span class="dim">搜索卷…</span></div><div class="seg"><button class="on">全部</button><button>被引用</button><button>未引用</button></div><span style="flex:1"></span><span class="tiny dim">显示 4 / 23</span></div>
+          <table class="tbl" style="border:1px solid var(--border);border-radius:10px;overflow:hidden">
+            <thead><tr><th>名称</th><th style="width:52px">类型</th><th style="width:66px">容量</th><th style="width:92px">引用</th><th>路径</th></tr></thead>
+            <tbody>
+              <tr><td class="strong">m1-deb7.iso</td><td class="dim">iso</td><td>1 GiB</td><td><span class="badge mute">未被引用</span></td><td class="mono dim">/media/…/m1-deb7.iso</td></tr>
+              <tr><td class="strong">m4-test-deb.iso</td><td class="dim">iso</td><td>1 GiB</td><td><span class="badge info">m4-test-v1</span></td><td class="mono dim">/media/…/m4-test-deb.iso</td></tr>
+              <tr><td class="strong">m1-deb16.iso</td><td class="dim">iso</td><td>1 GiB</td><td><span class="badge mute">未被引用</span></td><td class="mono dim">/media/…/m1-deb16.iso</td></tr>
+              <tr><td class="strong">fix2.iso</td><td class="dim">iso</td><td>1 GiB</td><td><span class="badge warn">被 pool 引用</span></td><td class="mono dim">/media/…/fix2.iso</td></tr>
+            </tbody>
+          </table>
+          <div class="note" style="margin-top:12px"><svg class="ic"><use href="#i-info"/></svg><span>删除池仅移除定义，不删除目录中的文件；被虚拟机引用的池会阻止删除。</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="takeaways">
+    <div class="takeaway"><span class="n">1</span><h4>主从布局可扩展</h4><p>池变成竖列，4 个和 40 个的扫描方式一致，不再挤成卡片墙。</p></div>
+    <div class="takeaway"><span class="n">2</span><h4>常用池置顶</h4><p>★ 收藏 + 搜索 + 排序，高频池不用每次翻找。</p></div>
+    <div class="takeaway"><span class="n">3</span><h4>详情按需呈现</h4><p>选中池才显示卷表格与容量，页面不堆砌信息。</p></div>
+  </div>
+</section>
+
+<!-- ============ 单窗口标签页模式 ============ -->
+<section class="panel" id="tabbed">
+  <div class="sec-head">
+    <div class="eyebrow"><span class="badge warn">P1 · 新增功能</span> 单窗口标签页模式</div>
+    <h2>多开虚拟机，从“一堆窗口”变成“一组标签”</h2>
+    <p>在设置里加一个开关，默认关闭（保持现有独立窗口行为）。开启后，所有虚拟机的显示画面以标签页形式集中在同一个窗口，点标签即切换，不再被满屏窗口淹没。这是一个显示层的组织方式，不改变虚拟机本身。</p>
+  </div>
+
+  <div class="lead">技术现实：virt-viewer 是外部独立进程，无法直接嵌进 Qt 窗口。可行路径见页面底部——<b>推荐方案是“外部窗口 + 主程序统管”</b>，实现成本与稳定性最佳平衡，视觉效果与真标签页一致。</div>
+
+  <div class="canvas">
+    <div class="win-bar">
+      <div class="brand-mark"><svg class="ic"><use href="#i-monitor"/></svg></div><div class="brand-name">KVM 助手 · 虚拟机显示</div>
+      <div class="win-actions"><svg class="ic"><use href="#i-min"/></svg><svg class="ic"><use href="#i-max"/></svg><svg class="ic"><use href="#i-x"/></svg></div>
+    </div>
+    <div class="tabbar">
+      <div class="vmtab on"><span class="tdot run"></span>m4-test-v1<span class="tx"><svg class="ic"><use href="#i-x"/></svg></span></div>
+      <div class="vmtab"><span class="tdot run"></span>linux2022<span class="tx"><svg class="ic"><use href="#i-x"/></svg></span></div>
+      <div class="vmtab"><span class="tdot"></span>win10-demo<span class="tx"><svg class="ic"><use href="#i-x"/></svg></span></div>
+      <div class="vmtab add"><svg class="ic"><use href="#i-plus"/></svg></div>
+      <span style="flex:1"></span>
+      <span class="tiny dim" style="padding-right:8px">3 台已打开</span>
+    </div>
+    <div class="tabstage">
+      <div class="stage-label">m4-test-v1 · Windows 11 测试机</div>
+      <div class="popbar"><span class="pb on"></span>全屏<span class="pb"></span>缩放<span class="pb"></span>截图<span class="pb"></span>发送 Ctrl+Alt+Del</div>
+    </div>
+  </div>
+
+  <div class="mini-title">设置中的开关（设置 → 显示 / 虚拟机显示）</div>
+  <div class="canvas" style="padding:6px 20px">
+    <div class="setting-row">
+      <div class="sicon"><svg class="ic"><use href="#i-tabs"/></svg></div>
+      <div class="sbody">
+        <h4>单窗口标签页模式</h4>
+        <p>开启后，所有打开的虚拟机画面集中在同一窗口的标签页中，点击标签切换。关闭则每台虚拟机使用独立窗口（当前行为）。</p>
+        <div style="display:flex;gap:14px;margin-top:8px;font-size:11px;color:var(--text-2)">
+          <span>☑ 标签显示运行状态</span><span>☑ 关闭标签即关闭该虚拟机显示</span>
+        </div>
+      </div>
+      <div class="switch"></div>
+    </div>
+    <div class="setting-row">
+      <div class="sicon"><svg class="ic"><use href="#i-windows"/></svg></div>
+      <div class="sbody"><h4>新窗口打开行为</h4><p>单窗口模式关闭时生效：每台虚拟机启动时打开独立显示窗口。</p></div>
+      <div class="switch off"></div>
+    </div>
+  </div>
+
+  <div class="mini-title">实现路径（按推荐度）</div>
+  <div class="grid g3">
+    <div class="card" style="border-color:var(--brand-200)">
+      <div style="display:flex;align-items:center;gap:7px;margin-bottom:6px"><span class="badge ok">推荐</span><b class="small">外部窗口 + 主程序统管</b></div>
+      <div class="tiny muted">主程序画标签栏，点击标签把对应 virt-viewer 窗口置前/最小化其余；关闭标签即关闭对应进程。跨平台稳定，改动集中在显示启动器。</div>
+    </div>
+    <div class="card">
+      <div style="display:flex;align-items:center;gap:7px;margin-bottom:6px"><span class="badge warn">进阶</span><b class="small">窗口嵌入（X11 Reparent）</b></div>
+      <div class="tiny muted">用 X11 把 virt-viewer 窗口 reparent 进 Qt 容器，做到真标签。仅 X11 可用，Wayland 不支持，需处理尺寸同步。</div>
+    </div>
+    <div class="card">
+      <div style="display:flex;align-items:center;gap:7px;margin-bottom:6px"><span class="badge mute">远期</span><b class="small">自绘 SPICE 显示</b></div>
+      <div class="tiny muted">直接用 libvirt/SPICE 在主程序内绘制，体验最统一，但工作量大、风险高，不建议一期做。</div>
+    </div>
+  </div>
+
+  <div class="takeaways">
+    <div class="takeaway"><span class="n">1</span><h4>设置里可开关</h4><p>默认关闭不影响现有用户；开启后切换为标签页组织方式。</p></div>
+    <div class="takeaway"><span class="n">2</span><h4>切换即用</h4><p>标签带运行状态点，点击切换、关闭标签关显示，操作直觉一致。</p></div>
+    <div class="takeaway"><span class="n">3</span><h4>路径可落地</h4><p>推荐“外部窗口 + 统管”，规避 virt-viewer 无法嵌入的限制。</p></div>
+  </div>
+</section>
+
+<!-- ============ Viewer ============ -->
+<section class="panel" id="viewer">
+  <div class="sec-head">
+    <div class="eyebrow"><span class="badge err">P0</span> 显示窗口与排序</div>
+    <h2>两个高频困扰：主题不同步、启动就跳位</h2>
+    <p>virt-viewer 是外部独立进程，无法直接继承主程序 QSS；可行方案是按主程序当前主题设置 GTK_THEME 环境变量后再启动，并在主题切换时提示“已打开的显示窗口需重新打开以同步主题”。排序问题则直接把状态从排序键中移除。</p>
+  </div>
+  <div class="canvas" style="padding:20px">
+    <div class="mini-title" style="margin-top:0">主题同步后的显示窗口</div>
+    <div class="grid g2">
+      <div class="viewer-shell">
+        <div class="viewer-bar"><svg class="ic" style="width:13px;height:13px"><use href="#i-monitor"/></svg><span class="title">m4-test-v1 (1)</span><svg class="ic" style="width:13px;height:13px"><use href="#i-x"/></svg></div>
+        <div class="viewer-screen"></div>
+      </div>
+      <div class="card" style="display:flex;flex-direction:column;justify-content:center">
+        <div class="strong small">标题栏与主窗口用同一套令牌</div>
+        <div class="small muted" style="margin-top:6px">· 启动时读取 DTK 当前主题<br>· 映射为 GTK_THEME 后启动 virt-viewer<br>· 主题切换后新开窗口自动跟随</div>
+        <div class="note" style="margin-top:12px"><svg class="ic"><use href="#i-info"/></svg><span>受限于外部进程，已打开的窗口需重开才能换肤。</span></div>
+      </div>
+    </div>
+    <div class="mini-title">排序与状态解耦</div>
+    <div class="grid g2">
+      <div class="card">
+        <div class="strong tiny" style="margin-bottom:8px">启动前</div>
+        <div class="vmrow" style="padding:8px 10px"><div class="vm-main"><div class="name small">linux2022</div></div><span class="badge mute">已关机</span></div>
+        <div style="height:6px"></div>
+        <div class="vmrow" style="padding:8px 10px"><div class="vm-main"><div class="name small">m4-test-v1</div></div><span class="badge mute">已关机</span></div>
+      </div>
+      <div class="card">
+        <div class="strong tiny" style="margin-bottom:8px">启动 m4-test-v1 后</div>
+        <div class="vmrow" style="padding:8px 10px"><div class="vm-main"><div class="name small">linux2022</div></div><span class="badge mute">已关机</span></div>
+        <div style="height:6px"></div>
+        <div class="vmrow" style="padding:8px 10px;border-color:var(--brand-200)"><div class="vm-main"><div class="name small">m4-test-v1</div></div><span class="badge ok"><span class="dot-s"></span>运行中</span></div>
+        <div class="tiny dim" style="margin-top:8px">位置不变，只更新状态徽章与左侧色条</div>
+      </div>
+    </div>
+    <div class="mini-title">排序规则（拖拽优先）</div>
+    <div class="grid g3">
+      <div class="card soft"><div class="strong tiny">1 · 用户拖拽顺序</div><div class="tiny dim">拖手柄调整，顺序写入配置持久化</div></div>
+      <div class="card soft"><div class="strong tiny">2 · 文件夹归属</div><div class="tiny dim">拖入文件夹归类，组内顺序保留</div></div>
+      <div class="card soft"><div class="strong tiny">3 · 兜底排序</div><div class="tiny dim">未排序项按创建时间 → 名称</div></div>
+    </div>
+  </div>
+  <div class="takeaways">
+    <div class="takeaway"><span class="n">1</span><h4>主题映射</h4><p>主窗主题 → GTK_THEME → virt-viewer，降低割裂感。</p></div>
+    <div class="takeaway"><span class="n">2</span><h4>顺序交给用户</h4><p>移除 sortRank(state)，改由拖拽顺序决定，并持久化。</p></div>
+    <div class="takeaway"><span class="n">3</span><h4>变化可感知</h4><p>用徽章、色条表达状态，启动/关机不再改变位置。</p></div>
+  </div>
+</section>
+
+<div class="footer-note">KVM 助手 UI 改版设计提案 · 本页为交互原型，点击右上角可切换亮 / 暗主题 · 所有效果均为设计稿，未改动项目代码</div>
+</div>
+
+<script>
+(function(){
+  var nav=document.getElementById('nav');
+  var btns=nav.querySelectorAll('button');
+  var panels=document.querySelectorAll('.panel');
+  btns.forEach(function(b){
+    b.addEventListener('click',function(){
+      btns.forEach(function(x){x.classList.remove('on')});
+      b.classList.add('on');
+      panels.forEach(function(p){p.classList.toggle('on',p.id===b.dataset.p)});
+      window.scrollTo({top:0,behavior:'smooth'});
+    });
+  });
+  var themeBtn=document.getElementById('themeBtn');
+  themeBtn.addEventListener('click',function(){
+    var cur=document.documentElement.getAttribute('data-theme');
+    document.documentElement.setAttribute('data-theme',cur==='dark'?'light':'dark');
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,13 +1,20 @@
 #include "vmlistpage.h"
 
 #include "base/appconfig.h"
+#include "base/uitokens.h"
 #include "base/domaincopy.h"
 #include "base/errorl10n.h"
 #include "base/helperclient.h"
 #include "base/importlogic.h"
 #include "base/libvirtservice.h"
 #include "base/vmstate.h"
+#include "base/sharelogic.h"
 #include "base/viewerlauncher.h"
+#include "base/appconfig.h"
+#include "base/viewersession.h"
+
+#include "statebadgedelegate.h"
+#include "vmrowdelegate.h"
 #include "vmlistmodel.h"
 
 #include <QAbstractButton>
@@ -16,7 +23,12 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QDragEnterEvent>
+#include <QDragMoveEvent>
+#include <QDropEvent>
+#include <QEvent>
 #include <QFileDialog>
+#include <QFrame>
 #include <QFont>
 #include <QFormLayout>
 #include <QHBoxLayout>
@@ -30,8 +42,15 @@
 #include <QPlainTextEdit>
 #include <QProgressDialog>
 #include <QPushButton>
+#include <QResizeEvent>
+#include <QPushButton>
+#include <QListWidget>
+#include <QMimeData>
+#include <QSignalBlocker>
+#include <QSplitter>
 #include <QStackedWidget>
 #include <QTableView>
+#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -58,10 +77,20 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     refresh->setText(tr("刷新"));
     refresh->setToolButtonStyle(Qt::ToolButtonTextOnly);
 
+    // 详情栏开关：宽屏默认展开；窄屏自动收起，用户仍可手动打开。
+    m_detailToggle = new QToolButton(this);
+    m_detailToggle->setObjectName(QStringLiteral("vmDetailToggle"));
+    m_detailToggle->setText(tr("详情"));
+    m_detailToggle->setCheckable(true);
+    m_detailToggle->setChecked(true);
+    m_detailToggle->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    m_detailToggle->setToolTip(tr("显示或收起右侧详情栏"));
+
     header->addWidget(title);
     header->addStretch();
     header->addWidget(m_status);
     header->addSpacing(8);
+    header->addWidget(m_detailToggle);
     header->addWidget(refresh);
     layout->addLayout(header);
 
@@ -82,10 +111,13 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     m_shutdownAction = new QAction(tr("关机"), this);
     m_deleteAction = new QAction(tr("删除"), this);
 
-    m_forceOffAction = new QAction(tr("强制断电"), this);
+    // 常规电源操作（安全：通知客机正常执行）。
+    m_rebootAction = new QAction(tr("重启"), this);
     m_pauseAction = new QAction(tr("暂停"), this);
     m_resumeAction = new QAction(tr("恢复"), this);
-    m_rebootAction = new QAction(tr("重启"), this);
+    // 强制电源操作（危险：宿主机层面断电，客机卡死时使用）。
+    m_forceRebootAction = new QAction(tr("强制重启"), this);
+    m_forceOffAction = new QAction(tr("强制关机"), this);
     m_saveAction = new QAction(tr("保存状态"), this);
     m_restoreAction = new QAction(tr("恢复状态"), this);
     m_discardAction = new QAction(tr("放弃保存"), this);
@@ -102,10 +134,14 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     moreMenu->addAction(m_configureAction);
     moreMenu->addAction(m_logAction);
     moreMenu->addSeparator();
-    moreMenu->addAction(m_forceOffAction);
+    // 常规电源操作。
+    moreMenu->addAction(m_rebootAction);
     moreMenu->addAction(m_pauseAction);
     moreMenu->addAction(m_resumeAction);
-    moreMenu->addAction(m_rebootAction);
+    moreMenu->addSeparator();
+    // 强制电源操作（危险，卡死时用）。
+    moreMenu->addAction(m_forceRebootAction);
+    moreMenu->addAction(m_forceOffAction);
     moreMenu->addSeparator();
     moreMenu->addAction(m_saveAction);
     moreMenu->addAction(m_restoreAction);
@@ -122,6 +158,13 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     m_moreButton->setMenu(moreMenu);
     m_moreButton->setToolButtonStyle(Qt::ToolButtonTextOnly);
 
+    // 窄屏时文件夹导航退化为下拉，避免左栏吃掉列表宽度。
+    m_folderCombo = new QComboBox(this);
+    m_folderCombo->setObjectName(QStringLiteral("vmFolderCombo"));
+    m_folderCombo->setMinimumWidth(150);
+    m_folderCombo->setVisible(false);
+    actions->addWidget(m_folderCombo);
+
     actions->addWidget(makeButton(m_createAction));
     actions->addWidget(makeButton(m_importAction));
     actions->addWidget(makeButton(m_startAction));
@@ -131,18 +174,101 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     actions->addStretch();
     layout->addLayout(actions);
 
-    // ---- 列表 ----
-    m_stack = new QStackedWidget(this);
+    // ---- 文件夹 + 列表（主从布局） ----
+    auto *splitter = new QSplitter(Qt::Horizontal, this);
+
+    m_folderPane = new QWidget(splitter);
+    m_folderPane->setObjectName(QStringLiteral("vmFolderPane"));
+    auto *folderPane = m_folderPane;
+    auto *folderLayout = new QVBoxLayout(folderPane);
+    folderLayout->setContentsMargins(0, 0, 0, 0);
+    folderLayout->setSpacing(4);
+
+    auto *folderHeader = new QHBoxLayout;
+    folderHeader->setContentsMargins(4, 0, 0, 0);
+    auto *folderTitle = new QLabel(tr("文件夹"), folderPane);
+    QFont folderTitleFont = folderTitle->font();
+    folderTitleFont.setPointSizeF(folderTitleFont.pointSizeF() - 1);
+    folderTitle->setFont(folderTitleFont);
+
+
+    auto *newFolderButton = new QToolButton(folderPane);
+    newFolderButton->setText(QStringLiteral("+"));
+    newFolderButton->setToolTip(tr("新建文件夹"));
+    newFolderButton->setAutoRaise(true);
+    newFolderButton->setFixedSize(24, 24);
+    folderHeader->addWidget(folderTitle);
+    folderHeader->addStretch();
+    folderHeader->addWidget(newFolderButton);
+    folderLayout->addLayout(folderHeader);
+
+    m_folderList = new QListWidget(folderPane);
+    m_folderList->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_folderList->setContextMenuPolicy(Qt::CustomContextMenu);
+    m_folderList->setAcceptDrops(true);
+    // 只接收外来的虚拟机拖放，自身不允许排序。
+    m_folderList->setDragDropMode(QAbstractItemView::DropOnly);
+    m_folderList->setDropIndicatorShown(false);
+    m_folderList->setObjectName(QStringLiteral("vmFolderList"));
+    m_folderList->setUniformItemSizes(true);
+    m_folderList->setFrameShape(QFrame::NoFrame);
+    // 仅调间距，颜色/选中态交给 DTK 主题，避免亮暗切换时割裂。
+    // selection-color 是 item view 的专用属性，比 ::item:selected 里的 color 更可靠；
+    // 只写后者时，某些主题下选中项仍是深色文字压在蓝底上，读不清。
+    m_folderList->setStyleSheet(QStringLiteral(
+        "#vmFolderList { background-color: palette(base);"
+        " selection-background-color: palette(highlight);"
+        " selection-color: palette(highlighted-text); }"
+        "QListWidget::item { padding: 5px 6px; border-radius: 6px; }"
+        "QListWidget::item:selected { background: palette(highlight);"
+        " color: palette(highlighted-text); }"));
+    m_folderList->setToolTip(tr("把虚拟机拖到文件夹上即可归类"));
+    m_folderList->installEventFilter(this);
+    // 拖放事件实际投递到 viewport，需要一并过滤，否则会被视图默认逻辑吃掉。
+    m_folderList->viewport()->installEventFilter(this);
+    folderLayout->addWidget(m_folderList, 1);
+    folderPane->setFixedWidth(168);
+    splitter->addWidget(folderPane);
+    connect(newFolderButton, &QToolButton::clicked, this, &VmListPage::createFolder);
+
+    m_stack = new QStackedWidget(splitter);
+    m_stack->setObjectName(QStringLiteral("vmListStack"));
     m_view = new QTableView(m_stack);
+    m_view->setObjectName(QStringLiteral("vmTableView"));
     m_view->setModel(m_model);
+    m_view->setContextMenuPolicy(Qt::CustomContextMenu);
     m_view->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_view->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_view->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    m_view->setAlternatingRowColors(true);
+    // 斑马纹与 56px 行高叠在一起会显得很“表格”，改由 delegate 在行底画一条淡线。
+    m_view->setAlternatingRowColors(false);
+    // 去掉表格网格线，让它更像“一行一台”的列表，而不是电子表格。
+    m_view->setShowGrid(false);
+    m_view->setFrameShape(QFrame::NoFrame);
+    m_view->setDragEnabled(true);
+    m_view->setAcceptDrops(true);
+    m_view->setDropIndicatorShown(true);
+    // 行内拖拽是“插入到某行前后”，不是覆盖该行内容。
+    m_view->setDragDropOverwriteMode(false);
+    m_view->setDefaultDropAction(Qt::MoveAction);
     m_view->verticalHeader()->setVisible(false);
-    m_view->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    m_view->verticalHeader()->setSectionResizeMode(QHeaderView::Fixed);
+    m_view->verticalHeader()->setDefaultSectionSize(VmRowDelegate::kRowHeight);
+    m_view->setWordWrap(false);
+    // 长名字单行省略，悬停看全名（模型在 ToolTipRole 里给全名 + UUID）。
+    m_view->setTextElideMode(Qt::ElideRight);
+    // 卡片式行：不再需要列标题，省下的高度留给行本身。
+    m_view->horizontalHeader()->setVisible(false);
+    m_view->horizontalHeader()->setSectionResizeMode(QHeaderView::Fixed);
     m_view->horizontalHeader()->setSectionResizeMode(VmListModel::Name, QHeaderView::Stretch);
-    m_view->horizontalHeader()->setSectionResizeMode(VmListModel::Note, QHeaderView::Stretch);
+    // 徽章比纯文字宽（色点 + 内边距），按内容撑列会截断，改为固定宽度。
+    m_view->horizontalHeader()->resizeSection(VmListModel::State, 92);
+    m_view->horizontalHeader()->resizeSection(VmListModel::Note, 176);
+    // CPU / 内存 / IP 并入名称下方摘要，列本身不再占宽度。
+    m_view->setColumnHidden(VmListModel::Vcpu, true);
+    m_view->setColumnHidden(VmListModel::Memory, true);
+    m_view->setColumnHidden(VmListModel::Ip, true);
+    m_view->setItemDelegate(new VmRowDelegate(m_view));
     m_stack->addWidget(m_view);
 
     auto *empty = new QLabel(tr("暂无虚拟机。若刚启动 libvirtd，请点击「刷新」。"), m_stack);
@@ -150,7 +276,206 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     empty->setWordWrap(true);
     m_stack->addWidget(empty);
 
-    layout->addWidget(m_stack, 1);
+    // ---- 右侧详情栏：未选中=总览，单选=详情，多选=批量摘要 ----
+    m_detailPane = new QWidget(splitter);
+    m_detailPane->setObjectName(QStringLiteral("vmDetailPane"));
+    // 只在分割处画一条淡线，避免三栏糊成一片；用 ID 选择器防止样式透给子控件。
+    m_detailPane->setStyleSheet(
+        QStringLiteral("#vmDetailPane { border-left: 1px solid palette(mid); }"));
+    auto *detailLayout = new QVBoxLayout(m_detailPane);
+    detailLayout->setContentsMargins(12, 2, 0, 0);
+    detailLayout->setSpacing(8);
+
+    auto *detailHeader = new QHBoxLayout;
+    m_detailTitle = new QLabel(tr("详情"), m_detailPane);
+    QFont detailTitleFont = m_detailTitle->font();
+    detailTitleFont.setBold(true);
+    m_detailTitle->setFont(detailTitleFont);
+    auto *collapse = new QToolButton(m_detailPane);
+    collapse->setText(QStringLiteral("›"));
+    collapse->setAutoRaise(true);
+    collapse->setToolTip(tr("收起详情栏"));
+    detailHeader->addWidget(m_detailTitle);
+    detailHeader->addStretch();
+    detailHeader->addWidget(collapse);
+    detailLayout->addLayout(detailHeader);
+
+    m_detailStack = new QStackedWidget(m_detailPane);
+    m_detailStack->setObjectName(QStringLiteral("vmDetailStack"));
+
+    // 页 0：未选中 → 总览
+    auto *overview = new QWidget(m_detailStack);
+    auto *overviewLayout = new QVBoxLayout(overview);
+    overviewLayout->setContentsMargins(0, 0, 0, 0);
+    overviewLayout->setSpacing(6);
+    m_overviewCount = new QLabel(overview);
+    m_overviewCount->setObjectName(QStringLiteral("vmOverviewCount"));
+    QFont countFont = m_overviewCount->font();
+    countFont.setPointSizeF(countFont.pointSizeF() + 5);
+    countFont.setBold(true);
+    m_overviewCount->setFont(countFont);
+    m_overviewBreakdown = new QLabel(overview);
+    m_overviewBreakdown->setWordWrap(true);
+    m_overviewHint = new QLabel(tr("选中一台虚拟机查看详情；把虚拟机拖到左侧文件夹即可归类。"),
+                                overview);
+    m_overviewHint->setWordWrap(true);
+    QColor hintColor = palette().color(QPalette::Text);
+    hintColor.setAlpha(190);
+    m_overviewHint->setStyleSheet(QStringLiteral("color: rgba(%1,%2,%3,%4);")
+                                      .arg(hintColor.red()).arg(hintColor.green())
+                                      .arg(hintColor.blue()).arg(hintColor.alpha()));
+    overviewLayout->addWidget(m_overviewCount);
+    overviewLayout->addWidget(m_overviewBreakdown);
+    overviewLayout->addSpacing(8);
+    overviewLayout->addWidget(m_overviewHint);
+    overviewLayout->addStretch();
+    m_detailStack->addWidget(overview);
+
+    // 页 1：单选 → 详情
+    auto *single = new QWidget(m_detailStack);
+    auto *singleLayout = new QVBoxLayout(single);
+    singleLayout->setContentsMargins(0, 0, 0, 0);
+    singleLayout->setSpacing(6);
+    m_detailName = new QLabel(single);
+    m_detailName->setObjectName(QStringLiteral("vmDetailName"));
+    QFont nameFont = m_detailName->font();
+    nameFont.setPointSizeF(nameFont.pointSizeF() + 1);
+    nameFont.setBold(true);
+    m_detailName->setFont(nameFont);
+    m_detailName->setWordWrap(true);
+    m_detailName->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_detailState = new QLabel(single);
+    m_detailState->setObjectName(QStringLiteral("vmDetailState"));
+    auto *stateRow = new QHBoxLayout;
+    stateRow->addWidget(m_detailState);
+    stateRow->addStretch();
+    auto *form = new QFormLayout;
+    form->setContentsMargins(0, 6, 0, 0);
+    form->setHorizontalSpacing(12);
+    form->setVerticalSpacing(6);
+    form->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    m_detailCpu = new QLabel(single);
+    m_detailMemory = new QLabel(single);
+    m_detailIp = new QLabel(single);
+    m_detailNote = new QLabel(single);
+    m_detailNote->setWordWrap(true);
+    m_detailUuid = new QLabel(single);
+    m_detailUuid->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_detailUuid->setStyleSheet(QStringLiteral("color: palette(mid);"));
+    m_detailUuid->setWordWrap(true);
+    form->addRow(tr("CPU"), m_detailCpu);
+    form->addRow(tr("内存"), m_detailMemory);
+    form->addRow(tr("IP"), m_detailIp);
+    form->addRow(tr("备注"), m_detailNote);
+    QColor labelColor = palette().color(QPalette::Text);
+    labelColor.setAlpha(190);
+    const QString labelStyle = QStringLiteral("color: rgba(%1,%2,%3,%4);")
+                                   .arg(labelColor.red()).arg(labelColor.green())
+                                   .arg(labelColor.blue()).arg(labelColor.alpha());
+    for (QLabel *field : {m_detailCpu, m_detailMemory, m_detailIp, m_detailNote}) {
+        if (auto *label = qobject_cast<QLabel *>(form->labelForField(field)))
+            label->setStyleSheet(labelStyle);
+    }
+    singleLayout->addWidget(m_detailName);
+    singleLayout->addLayout(stateRow);
+    singleLayout->addLayout(form);
+    singleLayout->addWidget(m_detailUuid);
+    singleLayout->addSpacing(8);
+    // 详情栏是“主要操作一次可达”的位置，这里用真按钮而不是扁平工具按钮。
+    auto *singleActions = new QHBoxLayout;
+    auto *openButton = new QPushButton(tr("打开显示"), single);
+    openButton->setDefault(true);
+    openButton->setEnabled(m_viewAction->isEnabled());
+    connect(m_viewAction, &QAction::changed, openButton, [this, openButton] {
+        openButton->setEnabled(m_viewAction->isEnabled());
+    });
+    connect(openButton, &QPushButton::clicked, this, &VmListPage::openDisplayForSelection);
+    auto *configureButton = new QPushButton(tr("配置…"), single);
+    configureButton->setEnabled(m_configureAction->isEnabled());
+    connect(m_configureAction, &QAction::changed, configureButton, [this, configureButton] {
+        configureButton->setEnabled(m_configureAction->isEnabled());
+    });
+    connect(configureButton, &QPushButton::clicked, this, [this] {
+        const QString name = singleSelectedName();
+        if (!name.isEmpty())
+            emit configureRequested(name);
+    });
+    singleActions->addWidget(openButton);
+    singleActions->addWidget(configureButton);
+    singleActions->addStretch();
+    singleLayout->addLayout(singleActions);
+    singleLayout->addStretch();
+    m_detailStack->addWidget(single);
+
+    // 页 2：多选 → 批量摘要
+    auto *multi = new QWidget(m_detailStack);
+    auto *multiLayout = new QVBoxLayout(multi);
+    multiLayout->setContentsMargins(0, 0, 0, 0);
+    multiLayout->setSpacing(6);
+    m_multiSummary = new QLabel(multi);
+    QFont multiFont = m_multiSummary->font();
+    multiFont.setBold(true);
+    m_multiSummary->setFont(multiFont);
+    m_multiSummary->setWordWrap(true);
+    auto *multiHint = new QLabel(tr("批量操作可用：启动、关机；其余操作请单选一台。"), multi);
+    multiHint->setWordWrap(true);
+    multiHint->setStyleSheet(QStringLiteral("color: palette(mid);"));
+    multiLayout->addWidget(m_multiSummary);
+    multiLayout->addWidget(multiHint);
+    multiLayout->addSpacing(8);
+    auto *multiActions = new QHBoxLayout;
+    multiActions->addWidget(makeButton(m_startAction));
+    multiActions->addWidget(makeButton(m_shutdownAction));
+    multiActions->addStretch();
+    multiLayout->addLayout(multiActions);
+    multiLayout->addStretch();
+    m_detailStack->addWidget(multi);
+
+    detailLayout->addWidget(m_detailStack, 1);
+    m_detailPane->setMinimumWidth(216);
+    m_detailPane->setMaximumWidth(300);
+    splitter->addWidget(m_detailPane);
+
+    splitter->setStretchFactor(0, 0);
+    splitter->setStretchFactor(1, 1);
+    splitter->setStretchFactor(2, 0);
+    splitter->setChildrenCollapsible(false);
+
+    layout->addWidget(splitter, 1);
+
+    connect(collapse, &QToolButton::clicked, this, [this] { setDetailVisible(false); });
+    connect(m_detailToggle, &QToolButton::toggled, this, [this](bool on) {
+        m_detailPreferred = on;
+        m_detailPane->setVisible(on);
+    });
+
+    // ---- 文件夹与拖拽 ----
+    m_org = m_orgStore.load();
+    m_model->setOrganization(m_org);
+    rebuildFolderList();
+    connect(m_folderList, &QListWidget::currentRowChanged, this, &VmListPage::onFolderSelected);
+    connect(m_folderList, &QListWidget::customContextMenuRequested,
+            this, &VmListPage::onFolderContextMenu);
+    // 下拉和文件夹栏是同一份数据的两种呈现，始终以列表为准。
+    connect(m_folderCombo, QOverload<int>::of(&QComboBox::activated), this, [this](int index) {
+        if (index >= 0 && index < m_folderList->count())
+            m_folderList->setCurrentRow(index);
+    });
+    connect(m_view, &QTableView::customContextMenuRequested,
+            this, &VmListPage::onViewContextMenu);
+    connect(m_view->selectionModel(), &QItemSelectionModel::selectionChanged, this,
+            [this] { updateDetailPanel(); });
+    connect(m_model, &VmListModel::orderChanged, this, &VmListPage::onOrderChanged);
+    // 重命名后归属与顺序都以域名为键，必须跟着改名，否则会掉进“未分类”。
+    if (m_service) {
+        connect(m_service, &LibvirtService::domainRenamed, this,
+            [this](const QString &oldName, const QString &newName) {
+                vmorg::renameDomain(&m_org, oldName, newName);
+                m_model->setOrganization(m_org);
+                saveOrganization();
+                rebuildFolderList();
+            });
+    }
 
     // ---- 连接 ----
     // 列表约每 3 秒刷新一次；模型 reset 会清空选中，导致「更多」菜单/操作按钮失效。
@@ -161,7 +486,12 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     connect(m_model, &QAbstractItemModel::modelReset, this, [this] {
         if (!m_selectionBeforeReset.isEmpty())
             restoreSelection(m_selectionBeforeReset);
+        else if (!m_model->lastDragNames().isEmpty())
+            restoreSelection(m_model->lastDragNames());
+        // 刷新后域名集合可能变化，文件夹计数需要跟着更新。
+        rebuildFolderList();
         updateActions();
+        updateDetailPanel();
         openPendingViewers();
     });
     connect(refresh, &QToolButton::clicked, this, &VmListPage::refreshRequested);
@@ -192,19 +522,32 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
         if (!name.isEmpty())
             m_service->resumeDomain(name);
     });
-    connect(m_forceOffAction, &QAction::triggered, this, [this] {
+    // 强制操作统一二次确认：可通过设置里的 confirmForceOff 关掉确认。
+    const auto confirmForce = [this](const QString &title, const QString &text) {
+        const bool needConfirm = !m_appConfig || m_appConfig->confirmForceOff();
+        return !needConfirm
+               || QMessageBox::warning(this, title, text,
+                                       QMessageBox::Yes | QMessageBox::No) == QMessageBox::Yes;
+    };
+    connect(m_forceOffAction, &QAction::triggered, this, [this, confirmForce] {
         const QString name = singleSelectedName();
         if (name.isEmpty())
             return;
-        const bool needConfirm = !m_appConfig || m_appConfig->confirmForceOff();
-        if (needConfirm
-            && QMessageBox::warning(this, tr("强制断电"),
-                                    tr("强制断电可能导致数据丢失，确定继续？"),
-                                    QMessageBox::Yes | QMessageBox::No)
-                != QMessageBox::Yes) {
+        if (!confirmForce(tr("强制关机"),
+                          tr("强制关机相当于直接断电，「%1」中未保存的数据可能丢失。确定继续？").arg(name)))
             return;
-        }
-        m_service->forceOffDomain(name);    });
+        m_service->forceOffDomain(name);
+    });
+    connect(m_forceRebootAction, &QAction::triggered, this, [this, confirmForce] {
+        const QString name = singleSelectedName();
+        if (name.isEmpty())
+            return;
+        if (!confirmForce(tr("强制重启"),
+                          tr("强制重启相当于先断电再开机，「%1」中未保存的数据可能丢失。"
+                             "仅在系统卡死、正常重启无响应时使用。确定继续？").arg(name)))
+            return;
+        m_service->forceRebootDomain(name);
+    });
     connect(m_rebootAction, &QAction::triggered, this, [this] {
         const QString name = singleSelectedName();
         if (name.isEmpty())
@@ -365,7 +708,7 @@ void VmListPage::setConnectionState(bool connected, const QString &message)
         m_status->setStyleSheet(QString());
     } else {
         m_status->setText(message.isEmpty() ? tr("libvirt 未连接") : message);
-        m_status->setStyleSheet(QStringLiteral("color: #d9534f;"));
+        m_status->setStyleSheet(uitokens::errorTextStyle());
     }
     updateActions();
 }
@@ -389,8 +732,8 @@ void VmListPage::showOperationResult(bool ok, const QString &message)
                                  ? tr("原文：%1").arg(translated.detail)
                                  : QString());
     }
-    m_status->setStyleSheet(ok ? QStringLiteral("color: #2e7d32;")
-                               : QStringLiteral("color: #d9534f;"));
+    m_status->setStyleSheet(ok ? uitokens::successTextStyle()
+                               : uitokens::errorTextStyle());
 }
 
 void VmListPage::setPools(const QVector<libvirtdata::PoolDetail> &pools)
@@ -529,7 +872,7 @@ QString VmListPage::singleSelectedName()
     if (names.size() == 1)
         return names.first();
     m_status->setText(tr("请先选择一台虚拟机"));
-    m_status->setStyleSheet(QStringLiteral("color: #d9534f;"));
+    m_status->setStyleSheet(uitokens::errorTextStyle());
     return QString();
 }
 
@@ -569,6 +912,8 @@ void VmListPage::updateActions()
     m_deleteAction->setEnabled(enabled && one && state == vmstate::PowerState::Shutoff);
     m_forceOffAction->setEnabled(enabled && one && state != vmstate::PowerState::Shutoff
                                  && state != vmstate::PowerState::Unknown);
+    m_forceRebootAction->setEnabled(enabled && one && state != vmstate::PowerState::Shutoff
+                                    && state != vmstate::PowerState::Unknown);
     m_pauseAction->setEnabled(enabled && one && state == vmstate::PowerState::Running);
     m_resumeAction->setEnabled(enabled && one && state == vmstate::PowerState::Paused);
     m_rebootAction->setEnabled(enabled && one && state == vmstate::PowerState::Running);
@@ -589,6 +934,7 @@ void VmListPage::updateActions()
     m_viewAction->setEnabled(enabled && one);
     m_logAction->setEnabled(enabled && one);
     m_moreButton->setEnabled(enabled && one);
+    updateDetailPanel();
 }
 
 void VmListPage::openDisplay(const QString &name)
@@ -608,9 +954,30 @@ void VmListPage::openDisplay(const QString &name)
         return;
     }
 
+    const QString shareDir = sharelogic::spiceFolder(name);
     QString error;
-    if (!viewer::launch(name, false, &error))
+    bool ok = false;
+    if (m_viewerConfig && m_viewerConfig->tabbedViewerMode() && m_viewerSessions) {
+        ok = m_viewerSessions->open(name, shareDir, QString(), &error);
+    } else {
+        ok = viewer::launch(name, false, &error, shareDir);
+    }
+    if (!ok)
         showOperationResult(false, tr("打开显示失败：%1").arg(error));
+}
+
+void VmListPage::setViewerIntegration(AppConfig *config,
+                                      viewer::ViewerSessionManager *manager)
+{
+    m_viewerConfig = config;
+    m_viewerSessions = manager;
+}
+
+void VmListPage::openDisplayForSelection()
+{
+    const QString name = singleSelectedName();
+    if (!name.isEmpty())
+        openDisplay(name);
 }
 
 void VmListPage::openPendingViewers()
@@ -630,8 +997,15 @@ void VmListPage::openPendingViewers()
         if (!info)
             continue;
         if (vmstate::canOpenDisplay(info->state)) {
+            const QString shareDir = sharelogic::spiceFolder(name);
             QString error;
-            if (!viewer::launch(name, false, &error))
+            bool ok = false;
+            if (m_viewerConfig && m_viewerConfig->tabbedViewerMode() && m_viewerSessions) {
+                ok = m_viewerSessions->open(name, shareDir, QString(), &error);
+            } else {
+                ok = viewer::launch(name, false, &error, shareDir);
+            }
+            if (!ok)
                 showOperationResult(false, tr("启动后打开显示失败：%1").arg(error));
         } else {
             remaining << name;
@@ -640,7 +1014,485 @@ void VmListPage::openPendingViewers()
     m_pendingAutoOpen = remaining;
 }
 
+// ---------------- 详情栏与分档适配 ----------------
+
+void VmListPage::setDetailVisible(bool visible)
+{
+    m_detailPreferred = visible;
+    {
+        const QSignalBlocker blocker(m_detailToggle);
+        m_detailToggle->setChecked(visible);
+    }
+    m_detailPane->setVisible(visible);
+}
+
+void VmListPage::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    applyResponsiveLayout();
+}
+
+void VmListPage::changeEvent(QEvent *event)
+{
+    QWidget::changeEvent(event);
+    // 只对调色板变化做响应：StyleChange 是 updateDetailPanel 自己写样式引起的，
+    // 响应它会形成 changeEvent → setStyleSheet → changeEvent 的递归。
+    if (event->type() == QEvent::PaletteChange)
+        updateDetailPanel(); // 徽章底色依赖主题亮度
+}
+
+void VmListPage::applyResponsiveLayout()
+{
+    const int w = width();
+    // 备注列是“有富余才给”的信息：列表窄时把宽度让给名称，备注仍可在详情栏看。
+    if (m_view)
+        m_view->setColumnHidden(VmListModel::Note, w < 1220);
+    // 三档：宽屏三栏；中屏收起详情栏但保留文件夹；窄屏文件夹栏退化为下拉。
+    const bool foldFolder = w < 940;
+    const bool roomForDetail = w >= 1140;
+
+    // 档位没变就不干预，用户手动开的详情栏不会被一次微小 resize 关掉。
+    if (foldFolder == m_folderFolded && roomForDetail == m_roomy)
+        return;
+    m_folderFolded = foldFolder;
+    m_roomy = roomForDetail;
+
+    if (m_folderPane)
+        m_folderPane->setVisible(!foldFolder);
+    if (m_folderCombo)
+        m_folderCombo->setVisible(foldFolder);
+
+    const bool detailVisible = m_detailPreferred && roomForDetail;
+    if (m_detailPane)
+        m_detailPane->setVisible(detailVisible);
+    if (m_detailToggle) {
+        const QSignalBlocker blocker(m_detailToggle);
+        m_detailToggle->setChecked(detailVisible);
+    }
+}
+
+void VmListPage::updateDetailPanel()
+{
+    if (!m_detailStack || m_updatingDetail)
+        return;
+    m_updatingDetail = true;
+    struct Guard {
+        bool *flag;
+        ~Guard() { *flag = false; }
+    } guard{&m_updatingDetail};
+
+    const QStringList names = selectedNames();
+    const bool dark = palette().color(QPalette::Window).lightness() < 128;
+
+    // 总览数据始终要更新，切回来才不是旧数字。
+    int running = 0;
+    int paused = 0;
+    int shutoff = 0;
+    int other = 0;
+    for (int row = 0; row < m_model->rowCount(); ++row) {
+        const auto *info = m_model->domainAt(row);
+        if (!info)
+            continue;
+        switch (info->state) {
+        case vmstate::PowerState::Running: ++running; break;
+        case vmstate::PowerState::Paused:
+        case vmstate::PowerState::Pmsuspended: ++paused; break;
+        case vmstate::PowerState::Shutoff: ++shutoff; break;
+        default: ++other; break;
+        }
+    }
+    m_overviewCount->setText(tr("%1 台虚拟机").arg(m_model->rowCount()));
+    QStringList parts;
+    parts << tr("运行中 %1").arg(running);
+    if (paused > 0)
+        parts << tr("暂停/休眠 %1").arg(paused);
+    parts << tr("已关机 %1").arg(shutoff);
+    if (other > 0)
+        parts << tr("异常 %1").arg(other);
+    m_overviewBreakdown->setText(parts.join(QStringLiteral(" · ")));
+
+    if (names.size() >= 2) {
+        m_multiSummary->setText(tr("已选择 %1 台").arg(names.size()));
+        m_detailStack->setCurrentIndex(2);
+        m_detailTitle->setText(tr("批量操作"));
+        return;
+    }
+
+    const libvirtdata::DomainInfo *info = selectedInfo();
+    if (!info) {
+        m_detailStack->setCurrentIndex(0);
+        m_detailTitle->setText(tr("总览"));
+        return;
+    }
+
+    m_detailStack->setCurrentIndex(1);
+    m_detailTitle->setText(tr("详情"));
+    // 长名字要能完整读，同时不把详情栏撑破。
+    m_detailName->setText(info->name);
+    m_detailName->setToolTip(info->name);
+    m_detailState->setText(vmstate::text(info->state));
+    const QString badgeStyle = StateBadgeDelegate::badgeStyleSheet(info->state, dark);
+    if (m_detailState->styleSheet() != badgeStyle)
+        m_detailState->setStyleSheet(badgeStyle);
+    m_detailCpu->setText(vmstate::vcpuText(info->vcpu));
+    m_detailMemory->setText(vmstate::memoryText(info->memoryMiB));
+    m_detailIp->setText(info->ip.isEmpty() ? tr("未获取到地址") : info->ip);
+    m_detailNote->setText(info->note.isEmpty() ? tr("—") : info->note);
+    m_detailUuid->setText(info->uuid.isEmpty()
+                              ? QString()
+                              : tr("UUID %1").arg(info->uuid));
+    m_detailUuid->setWordWrap(true);
+}
+
 void VmListPage::updateEmptyState()
 {
     m_stack->setCurrentIndex(m_model->rowCount() == 0 ? 1 : 0);
+}
+
+// ---------------- 文件夹与拖拽归类 ----------------
+
+void VmListPage::rebuildFolderList()
+{
+    const QString prev = m_folderList->currentItem()
+        ? m_folderList->currentItem()->data(Qt::UserRole).toString()
+        : m_model->currentFolder();
+
+    const QStringList allNames = m_model->domainNames();
+    const auto countIn = [this, &allNames](const QString &folder) {
+        int n = 0;
+        for (const QString &name : allNames)
+            if (m_org.assignments.value(name) == folder)
+                ++n;
+        return n;
+    };
+
+    // 重建期间屏蔽 currentRowChanged：过滤状态由模型自己维护，这里只同步显示。
+    {
+        const QSignalBlocker blocker(m_folderList);
+        m_folderList->clear();
+
+        const auto add = [this](const QString &key, const QString &label, const QString &tip) {
+            auto *item = new QListWidgetItem(label, m_folderList);
+            item->setData(Qt::UserRole, key);
+            item->setSizeHint(QSize(0, 30));
+            item->setToolTip(tip.isEmpty() ? label : tip);
+        };
+        add(QString::fromUtf8(VmListModel::kAllFolders),
+            tr("全部虚拟机 (%1)").arg(allNames.size()), tr("显示所有虚拟机"));
+
+        int uncategorized = 0;
+        for (const QString &name : allNames)
+            if (m_org.assignments.value(name).isEmpty())
+                ++uncategorized;
+        add(QString::fromUtf8(VmListModel::kUncategorized),
+            tr("未分类 (%1)").arg(uncategorized), tr("尚未归入任何文件夹的虚拟机"));
+
+        if (!m_org.folders.isEmpty()) {
+            // 系统视图与用户文件夹分组，用一个小节标题把两类条目分开。
+            auto *section = new QListWidgetItem(tr("我的文件夹"), m_folderList);
+            section->setFlags(Qt::NoItemFlags);
+            section->setSizeHint(QSize(0, 28));
+            section->setTextAlignment(Qt::AlignLeft | Qt::AlignBottom);
+            QFont sectionFont = section->font();
+            sectionFont.setPointSizeF(sectionFont.pointSizeF() - 1);
+            section->setFont(sectionFont);
+            QColor sectionColor = palette().color(QPalette::Text);
+            sectionColor.setAlpha(190);
+            section->setForeground(sectionColor);
+        }
+
+        for (const vmorg::Folder &folder : m_org.folders) {
+            add(folder.name,
+                QStringLiteral("%1 (%2)").arg(folder.name).arg(countIn(folder.name)),
+                folder.name);
+        }
+
+        // 恢复此前选中的文件夹；找不到（已被删除）则回到“全部”。
+        const QString want = prev.isEmpty() ? QString::fromUtf8(VmListModel::kAllFolders) : prev;
+        int row = 0;
+        for (int i = 0; i < m_folderList->count(); ++i) {
+            if (m_folderList->item(i)->data(Qt::UserRole).toString() == want) {
+                row = i;
+                break;
+            }
+        }
+        m_folderList->setCurrentRow(row);
+    }
+
+    // 下拉是同一份导航数据的窄屏形态。
+    if (m_folderCombo) {
+        const QSignalBlocker comboBlocker(m_folderCombo);
+        m_folderCombo->clear();
+        for (int i = 0; i < m_folderList->count(); ++i) {
+            const QListWidgetItem *item = m_folderList->item(i);
+            const QString key = item->data(Qt::UserRole).toString();
+            if (key.isEmpty())
+                continue; // 分组标题不是可选目标
+            m_folderCombo->addItem(item->text(), key);
+        }
+        const QString currentKey = m_folderList->currentItem()
+            ? m_folderList->currentItem()->data(Qt::UserRole).toString()
+            : QString();
+        int comboIndex = 0;
+        for (int i = 0; i < m_folderCombo->count(); ++i) {
+            if (m_folderCombo->itemData(i).toString() == currentKey) {
+                comboIndex = i;
+                break;
+            }
+        }
+        m_folderCombo->setCurrentIndex(m_folderCombo->count() > 0 ? comboIndex : -1);
+    }
+}
+
+void VmListPage::onFolderSelected()
+{
+    if (!m_folderList->currentItem())
+        return;
+    const QString key = m_folderList->currentItem()->data(Qt::UserRole).toString();
+    const QString folder = (key == QLatin1String(VmListModel::kAllFolders))
+        ? QString() : key;
+    m_model->setCurrentFolder(folder);
+    updateEmptyState();
+    updateActions();
+    updateDetailPanel();
+}
+
+void VmListPage::saveOrganization()
+{
+    m_orgStore.save(m_org);
+}
+
+void VmListPage::onOrderChanged()
+{
+    m_org = m_model->organization();
+    saveOrganization();
+}
+
+void VmListPage::assignNamesToFolder(const QStringList &names, const QString &folder)
+{
+    if (names.isEmpty())
+        return;
+    for (const QString &name : names) {
+        if (folder.isEmpty() || folder == QLatin1String(VmListModel::kUncategorized))
+            m_org.assignments.remove(name);
+        else
+            m_org.assignments.insert(name, folder);
+    }
+    m_model->setOrganization(m_org);
+    saveOrganization();
+    rebuildFolderList();
+    // 归类后让这些虚拟机保持选中，便于连续操作（如再移到另一个文件夹）。
+    restoreSelection(names);
+    m_selectionBeforeReset = names;
+    updateEmptyState();
+    updateActions();
+    updateDetailPanel();
+}
+
+void VmListPage::createFolder()
+{
+    const QString name = QInputDialog::getText(this, tr("新建文件夹"), tr("文件夹名称："));
+    if (name.isEmpty())
+        return;
+    const QString problem = vmorg::validateFolderName(name, m_org.folders);
+    if (!problem.isEmpty()) {
+        QMessageBox::warning(this, tr("新建文件夹"), problem);
+        return;
+    }
+    m_org.folders.append(vmorg::Folder{name.trimmed(), QString()});
+    m_model->setOrganization(m_org);
+    saveOrganization();
+    rebuildFolderList();
+    // 选中新文件夹。
+    for (int i = 0; i < m_folderList->count(); ++i) {
+        if (m_folderList->item(i)->data(Qt::UserRole).toString() == name.trimmed()) {
+            m_folderList->setCurrentRow(i);
+            break;
+        }
+    }
+}
+
+void VmListPage::renameFolder()
+{
+    auto *item = m_folderList->currentItem();
+    if (!item)
+        return;
+    const QString oldName = item->data(Qt::UserRole).toString();
+    if (oldName == QLatin1String(VmListModel::kAllFolders)
+        || oldName == QLatin1String(VmListModel::kUncategorized))
+        return;
+    const QString name = QInputDialog::getText(this, tr("重命名文件夹"), tr("新名称："),
+                                               QLineEdit::Normal, oldName);
+    if (name.isEmpty() || name == oldName)
+        return;
+    QVector<vmorg::Folder> others;
+    for (const vmorg::Folder &f : m_org.folders)
+        if (f.name != oldName) others << f;
+    const QString problem = vmorg::validateFolderName(name, others);
+    if (!problem.isEmpty()) {
+        QMessageBox::warning(this, tr("重命名文件夹"), problem);
+        return;
+    }
+    const QString trimmed = name.trimmed();
+    for (vmorg::Folder &f : m_org.folders)
+        if (f.name == oldName) f.name = trimmed;
+    for (auto it = m_org.assignments.begin(); it != m_org.assignments.end(); ++it)
+        if (it.value() == oldName) it.value() = trimmed;
+    if (m_model->currentFolder() == oldName)
+        m_model->setCurrentFolder(trimmed);
+    m_model->setOrganization(m_org);
+    saveOrganization();
+    rebuildFolderList();
+}
+
+void VmListPage::deleteFolder()
+{
+    auto *item = m_folderList->currentItem();
+    if (!item)
+        return;
+    const QString name = item->data(Qt::UserRole).toString();
+    if (name == QLatin1String(VmListModel::kAllFolders)
+        || name == QLatin1String(VmListModel::kUncategorized))
+        return;
+    if (QMessageBox::question(this, tr("删除文件夹"),
+                              tr("确定删除文件夹「%1」？其中的虚拟机将移到“未分类”。").arg(name))
+        != QMessageBox::Yes)
+        return;
+    QVector<vmorg::Folder> kept;
+    for (const vmorg::Folder &f : m_org.folders)
+        if (f.name != name) kept << f;
+    m_org.folders = kept;
+    for (const QString &vm : m_org.assignments.keys())
+        if (m_org.assignments.value(vm) == name)
+            m_org.assignments.remove(vm);
+    m_model->setCurrentFolder(QString());
+    m_model->setOrganization(m_org);
+    saveOrganization();
+    rebuildFolderList();
+}
+
+void VmListPage::onFolderContextMenu(const QPoint &pos)
+{
+    auto *item = m_folderList->itemAt(pos);
+    if (!item)
+        return;
+    const QString key = item->data(Qt::UserRole).toString();
+    QMenu menu(this);
+    auto *create = menu.addAction(tr("新建文件夹…"));
+    connect(create, &QAction::triggered, this, &VmListPage::createFolder);
+    const bool isSystem = key == QLatin1String(VmListModel::kAllFolders)
+        || key == QLatin1String(VmListModel::kUncategorized);
+    if (!isSystem) {
+        auto *rename = menu.addAction(tr("重命名…"));
+        auto *remove = menu.addAction(tr("删除文件夹"));
+        connect(rename, &QAction::triggered, this, &VmListPage::renameFolder);
+        connect(remove, &QAction::triggered, this, &VmListPage::deleteFolder);
+    }
+    menu.exec(m_folderList->viewport()->mapToGlobal(pos));
+}
+
+void VmListPage::onViewContextMenu(const QPoint &pos)
+{
+    const QModelIndex index = m_view->indexAt(pos);
+    if (index.isValid() && !m_view->selectionModel()->isRowSelected(index.row(), QModelIndex()))
+        m_view->selectRow(index.row());
+
+    const QStringList names = selectedNames();
+    QMenu menu(this);
+
+    auto *move = menu.addMenu(tr("移动到文件夹"));
+    move->setEnabled(!names.isEmpty());
+
+    auto *uncategorized = move->addAction(tr("未分类"));
+    uncategorized->setCheckable(true);
+    uncategorized->setChecked(false);
+    connect(uncategorized, &QAction::triggered, this, [this, names] {
+        assignNamesToFolder(names, QString());
+    });
+
+    if (!m_org.folders.isEmpty())
+        move->addSeparator();
+    for (const vmorg::Folder &folder : m_org.folders) {
+        auto *action = move->addAction(folder.name);
+        action->setCheckable(true);
+        action->setChecked(names.size() == 1
+                           && m_org.assignments.value(names.first()) == folder.name);
+        connect(action, &QAction::triggered, this, [this, names, folder] {
+            assignNamesToFolder(names, folder.name);
+        });
+    }
+    move->addSeparator();
+    auto *create = move->addAction(tr("新建文件夹…"));
+    connect(create, &QAction::triggered, this, &VmListPage::createFolder);
+
+    menu.addSeparator();
+    auto *open = menu.addAction(tr("打开显示"));
+    open->setEnabled(names.size() == 1);
+    connect(open, &QAction::triggered, this, &VmListPage::openDisplayForSelection);
+
+    menu.exec(m_view->viewport()->mapToGlobal(pos));
+}
+
+bool VmListPage::eventFilter(QObject *watched, QEvent *event)
+{
+    const bool onFolderArea = watched == m_folderList
+        || (m_folderList && watched == m_folderList->viewport());
+    if (!onFolderArea)
+        return QWidget::eventFilter(watched, event);
+
+    const QString mime = QString::fromUtf8(VmListModel::kVmNameMime);
+    switch (event->type()) {
+    case QEvent::DragEnter: {
+        auto *drag = static_cast<QDragEnterEvent *>(event);
+        if (drag->mimeData()->hasFormat(mime)) {
+            drag->acceptProposedAction();
+            return true;
+        }
+        break;
+    }
+    case QEvent::DragMove: {
+        auto *drag = static_cast<QDragMoveEvent *>(event);
+        if (!drag->mimeData()->hasFormat(mime))
+            break;
+        // 只有落在文件夹项上才算有效落点：空白处和“全部虚拟机”都不接收，
+        // 避免“拖到空白”或“拖到全部”把虚拟机误清成未分类。
+        const QListWidgetItem *item = m_folderList->itemAt(drag->position().toPoint());
+        const bool droppable = item
+            && !item->data(Qt::UserRole).toString().isEmpty()
+            && item->data(Qt::UserRole).toString() != QLatin1String(VmListModel::kAllFolders);
+        if (droppable)
+            drag->acceptProposedAction();
+        else
+            drag->ignore();
+        return true;
+    }
+    case QEvent::Drop: {
+        auto *drop = static_cast<QDropEvent *>(event);
+        if (!drop->mimeData()->hasFormat(mime))
+            break;
+        auto *item = m_folderList->itemAt(drop->position().toPoint());
+        const QString key = item ? item->data(Qt::UserRole).toString() : QString();
+        if (key.isEmpty() || key == QLatin1String(VmListModel::kAllFolders)) {
+            drop->ignore();
+            return true;
+        }
+        // “未分类”是有意义的落点：清掉归属。
+        const QString folder = key == QLatin1String(VmListModel::kUncategorized)
+            ? QString() : key;
+        QStringList names = QString::fromUtf8(drop->mimeData()->data(mime))
+                                .split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        names.removeDuplicates();
+        drop->acceptProposedAction();
+        if (!names.isEmpty()) {
+            // 拖拽循环尚未结束，改模型要等这一轮事件处理完，避免视图持有失效索引。
+            QTimer::singleShot(0, this, [this, names, folder] {
+                assignNamesToFolder(names, folder);
+            });
+        }
+        return true;
+    }
+    default:
+        break;
+    }
+    return QWidget::eventFilter(watched, event);
 }

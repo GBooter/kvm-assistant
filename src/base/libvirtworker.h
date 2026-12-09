@@ -35,6 +35,7 @@ public:
             Start,
             Shutdown,
             ForceOff,
+            ForceReboot,
             Pause,
             Resume,
             Reboot,
@@ -125,6 +126,8 @@ signals:
     // M3a-⑨：导入结束带出池内卷路径（失败为空），供拖拽后自动挂载。
     void isoImported(bool ok, QString sourcePath, QString volumePath);
     void domainCreated(bool ok, QString message, QString domainName);
+    // 重命名成功：带出旧/新域名，供上层迁移文件夹归属与顺序。
+    void domainRenamed(QString oldName, QString newName);
     void domainDetailReady(QString name, libvirtdata::DomainDetail detail);
     void snapshotsReady(QString name, QVector<libvirtdata::SnapshotInfo> snapshots);
     void poolsReady(QVector<libvirtdata::PoolDetail> pools);

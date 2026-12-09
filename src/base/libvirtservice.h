@@ -34,6 +34,7 @@ public slots:
     void startDomain(const QString &name);
     void shutdownDomain(const QString &name);
     void forceOffDomain(const QString &name);
+    void forceRebootDomain(const QString &name);
     void pauseDomain(const QString &name);
     void resumeDomain(const QString &name);
     void rebootDomain(const QString &name);
@@ -100,6 +101,7 @@ signals:
     void importProgress(int percent, const QString &message);
     void isoImported(bool ok, const QString &sourcePath, const QString &volumePath);
     void domainCreated(bool ok, const QString &message, const QString &domainName);
+    void domainRenamed(const QString &oldName, const QString &newName);
     void domainDetailReady(const QString &name, libvirtdata::DomainDetail detail);
     void snapshotsReady(const QString &name, QVector<libvirtdata::SnapshotInfo> snapshots);
     void poolsReady(QVector<libvirtdata::PoolDetail> pools);

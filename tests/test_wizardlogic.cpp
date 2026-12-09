@@ -45,6 +45,21 @@ static void testRecommendations()
     check(recommendedVcpu(0) == 1, "0 host cpus fallback -> 1");
     check(recommendedMemoryMiB(OsFamily::Linux) == 2048, "linux recommended 2 GiB");
     check(recommendedMemoryMiB(OsFamily::Windows11) == 4096, "win11 recommended 4 GiB");
+    check(recommendedMemoryMiB(OsFamily::Windows98) == 512, "win98 recommended 512 MiB");
+    check(recommendedMemoryMiB(OsFamily::WindowsXp) == 1024, "winxp recommended 1 GiB");
+    check(recommendedMemoryMiB(OsFamily::Windows7) == 2048, "win7 recommended 2 GiB");
+
+    const Limits win98 = limitsFor(OsFamily::Windows98, 8, 8192);
+    check(win98.vcpuMax == 1 && win98.memoryMaxMiB == 1024 && win98.diskDefaultGiB == 8,
+          "win98 limits: 1 vcpu / 1 GiB / 8 GiB");
+
+    const Limits winxp = limitsFor(OsFamily::WindowsXp, 8, 8192);
+    check(winxp.vcpuMax == 2 && winxp.memoryDefaultMiB == 1024,
+          "winxp limits: 2 vcpu / 1 GiB default");
+
+    const Limits win7 = limitsFor(OsFamily::Windows7, 8, 8192);
+    check(win7.memoryMinMiB == 1024 && win7.diskDefaultGiB == 40,
+          "win7 limits: 1 GiB minimum / 40 GiB default");
 
     const Limits linux = limitsFor(OsFamily::Linux, 8, 8192);
     check(linux.vcpuMax == 8 && linux.vcpuDefault == 4, "linux vcpu limits");
@@ -113,6 +128,22 @@ static void testValidation()
 
     check(hasEnoughSpace(64, 64) && !hasEnoughSpace(65, 64) && !hasEnoughSpace(0, 64),
           "space comparison");
+
+    DomainSpec win98 = specFor(OsFamily::Windows98);
+    check(validate(win98, 8, 8192, 20, {}).ok(), "valid win98 spec");
+    win98.memoryMiB = 2048;
+    check(errorsContain(validate(win98, 8, 8192, 20, {}), QStringLiteral("1 GiB")),
+          "win98 2 GiB rejected");
+    win98 = specFor(OsFamily::Windows98);
+    win98.vcpu = 2;
+    check(errorsContain(validate(win98, 8, 8192, 20, {}), QStringLiteral("1 个 CPU")),
+          "win98 2 vcpu rejected");
+
+    DomainSpec winxp = specFor(OsFamily::WindowsXp);
+    check(validate(winxp, 8, 8192, 30, {}).ok(), "valid winxp spec");
+    winxp.vcpu = 3;
+    check(errorsContain(validate(winxp, 8, 8192, 30, {}), QStringLiteral("2 个 CPU")),
+          "winxp 3 vcpu rejected");
 }
 
 static void testIsoAccessibility()

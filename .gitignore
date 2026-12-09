@@ -11,6 +11,9 @@
 *.autosave
 *.iso
 .DS_Store
+/.workbuddy/
+/rayburst-main/
+/分析项目并继续_*.md
 debian/.debhelper/
 debian/debhelper-build-stamp
 debian/files

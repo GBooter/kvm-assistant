@@ -4,7 +4,9 @@
 // M2-B4/C1~C5：虚拟机列表页。展示只读数据；写操作全部转交 LibvirtService。
 
 #include "base/libvirttypes.h"
+#include "base/vmorganization.h"
 
+#include <QPoint>
 #include <QWidget>
 
 class AppConfig;
@@ -12,11 +14,16 @@ class LibvirtService;
 class HelperClient;
 class VmListModel;
 class QAction;
+class QComboBox;
 class QLabel;
+class QListWidget;
 class QProgressDialog;
+class AppConfig;
+namespace viewer { class ViewerSessionManager; }
 class QStackedWidget;
 class QTableView;
 class QToolButton;
+class QResizeEvent;
 
 class VmListPage : public QWidget
 {
@@ -28,6 +35,15 @@ public:
 
     // 为空时保持默认行为（强制断电仍二次确认）。
     void setAppConfig(AppConfig *config) { m_appConfig = config; }
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
+    void changeEvent(QEvent *event) override;
+
+public:
+    // 注入后才启用单窗口标签页模式；不注入时保持独立窗口行为。
+    void setViewerIntegration(AppConfig *config, viewer::ViewerSessionManager *manager);
 
 public slots:
     void setConnectionState(bool connected, const QString &message);
@@ -44,8 +60,23 @@ signals:
 private slots:
     void updateActions();
     void importBackup();
+    void onFolderSelected();
+    void onOrderChanged();
+    void createFolder();
+    void renameFolder();
+    void deleteFolder();
+    void onFolderContextMenu(const QPoint &pos);
+    void onViewContextMenu(const QPoint &pos);
+    void openDisplayForSelection();
 
 private:
+    void rebuildFolderList();
+    void assignNamesToFolder(const QStringList &names, const QString &folder);
+    // 详情栏：未选中显示总览、单选显示详情、多选显示批量摘要。
+    void applyResponsiveLayout();
+    void updateDetailPanel();
+    void setDetailVisible(bool visible);
+    void saveOrganization();
     QStringList selectedNames() const;
     QString singleSelectedName();
     const libvirtdata::DomainInfo *selectedInfo() const;
@@ -62,6 +93,34 @@ private:
     QLabel *m_status = nullptr;
     QStackedWidget *m_stack = nullptr;
     QTableView *m_view = nullptr;
+    QWidget *m_folderPane = nullptr;
+    QListWidget *m_folderList = nullptr;
+    QComboBox *m_folderCombo = nullptr;
+    QWidget *m_detailPane = nullptr;
+    QStackedWidget *m_detailStack = nullptr;
+    QToolButton *m_detailToggle = nullptr;
+    QLabel *m_detailTitle = nullptr;
+    QLabel *m_detailName = nullptr;
+    QLabel *m_detailState = nullptr;
+    QLabel *m_detailCpu = nullptr;
+    QLabel *m_detailMemory = nullptr;
+    QLabel *m_detailIp = nullptr;
+    QLabel *m_detailNote = nullptr;
+    QLabel *m_detailUuid = nullptr;
+    QLabel *m_overviewCount = nullptr;
+    QLabel *m_overviewBreakdown = nullptr;
+    QLabel *m_overviewHint = nullptr;
+    QLabel *m_multiSummary = nullptr;
+    AppConfig *m_viewerConfig = nullptr;
+    viewer::ViewerSessionManager *m_viewerSessions = nullptr;
+    bool m_detailPreferred = true;
+    // 记录上一档位，只有跨过阈值才重新排布，避免用户手动打开后被下一次微调尺寸关掉。
+    bool m_folderFolded = false;
+    // setStyleSheet 会触发 StyleChange，changeEvent → updateDetailPanel 必须防重入。
+    bool m_updatingDetail = false;
+    bool m_roomy = false;
+    vmorg::Store m_orgStore;
+    vmorg::Data m_org;
 
     QAction *m_startAction = nullptr;
     QAction *m_createAction = nullptr;
@@ -69,6 +128,7 @@ private:
     QAction *m_shutdownAction = nullptr;
     QAction *m_deleteAction = nullptr;
     QAction *m_forceOffAction = nullptr;
+    QAction *m_forceRebootAction = nullptr;
     QAction *m_pauseAction = nullptr;
     QAction *m_resumeAction = nullptr;
     QAction *m_rebootAction = nullptr;

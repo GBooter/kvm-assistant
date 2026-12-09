@@ -9,6 +9,8 @@
 #include "base/snapshotlogic.h"
 #include "ui/configtransaction.h"
 
+#include <QJsonArray>
+#include <QStringList>
 #include <QVector>
 #include <QWidget>
 
@@ -17,7 +19,12 @@ class AppConfig;
 class QCheckBox;
 class QComboBox;
 class QLabel;
+class QLineEdit;
 class QListWidget;
+class QNetworkAccessManager;
+class QNetworkReply;
+class QProgressDialog;
+class QSaveFile;
 class QProgressDialog;
 class QPushButton;
 class QSpinBox;
@@ -55,6 +62,7 @@ signals:
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
+    void changeEvent(QEvent *event) override;
 
 private slots:
     void createSnapshot();
@@ -73,6 +81,22 @@ private slots:
     void removeNic();
     void updateNicActions();
     void applyVideo();
+    void chooseSharedFolder();
+    void clearSharedFolder();
+    void chooseSmbFolder();
+    void createSmbShare();
+    void removeSmbShare();
+    void refreshShareUi();
+    void downloadWindowsTools();
+    void startToolsDownload();
+    void copyLinuxToolsCommand();
+    void startNextToolsDownload();
+    void finishToolsDownload();
+    void buildAndMountToolsIso();
+    void cancelToolsDownload();
+    void refreshToolsUi();
+    void checkToolsUpdate();
+    void startNextToolsUpdateCheck();
     void addDisk();
     void removeDisk();
     void ejectMedia();
@@ -157,6 +181,36 @@ private:
     QPushButton *m_applyVideoButton = nullptr;
     QPushButton *m_openDisplayButton = nullptr;
 
+    // 文件互通
+    QLineEdit *m_sharedFolderEdit = nullptr;
+    QLineEdit *m_smbFolderEdit = nullptr;
+    QCheckBox *m_smbReadOnly = nullptr;
+    QPushButton *m_smbCreateButton = nullptr;
+    QPushButton *m_smbRemoveButton = nullptr;
+    QLabel *m_smbUrlLabel = nullptr;
+    QPushButton *m_windowsToolsButton = nullptr;
+    QPushButton *m_linuxToolsButton = nullptr;
+    QPushButton *m_checkToolsButton = nullptr;
+    QLabel *m_toolsStatusLabel = nullptr;
+
+    // 客机工具下载状态
+    QNetworkAccessManager *m_toolsNetwork = nullptr;
+    QNetworkReply *m_toolsReply = nullptr;
+    QSaveFile *m_toolsSave = nullptr;
+    QProgressDialog *m_toolsProgress = nullptr;
+    QStringList m_toolsUrls;
+    QStringList m_toolsNames;
+    QJsonArray m_toolsFileMeta;
+    QString m_toolsDir;
+    int m_toolsIndex = 0;
+    bool m_toolsCancelled = false;
+
+    // 工具更新检查状态
+    QNetworkReply *m_checkReply = nullptr;
+    int m_checkIndex = 0;
+    int m_checkChanged = 0;
+    int m_checkFailed = 0;
+
     // 快照探测（L1）
     QPushButton *m_probeButton = nullptr;
     bool m_probeAllowed = false;
@@ -175,6 +229,11 @@ private:
     QListWidget *m_bootList = nullptr;
     QCheckBox *m_autostartCheck = nullptr;
     QPushButton *m_applyBootButton = nullptr;
+
+    // P2：左侧分类导航（替代原横向 QTabBar），右侧仍是 QStackedWidget。
+    QListWidget *m_sectionList = nullptr;
+    void refreshSectionTheme();
+    QStackedWidget *m_sectionPages = nullptr;
 
     ConfigTransaction m_transaction;
     QLabel *m_previewLabel = nullptr;

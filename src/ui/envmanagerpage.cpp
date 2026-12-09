@@ -1,6 +1,7 @@
 #include "envmanagerpage.h"
 
 #include "base/appconfig.h"
+#include "base/uitokens.h"
 #include "base/envmanagerlogic.h"
 #include "base/helperclient.h"
 #include "base/libvirtservice.h"
@@ -50,6 +51,12 @@ constexpr env::Card kCardOrder[] = {
 
 constexpr int kStaleMs = 30 * 1000;   // 页面重新可见且距上次检测超过 30s 时自动重测
 
+// 检测卡片的现代外观：圆角 + 细边框。不写死背景色，交由系统调色板
+// 自动适配亮/暗主题，避免暗色下出现白色块。
+const char *const kCardStyle =
+    "QFrame#envCard { border: 1px solid palette(mid); border-radius: 10px; "
+    "padding: 2px; }";
+
 } // namespace
 
 EnvManagerPage::EnvManagerPage(LibvirtService *libvirt, QWidget *parent)
@@ -72,6 +79,11 @@ EnvManagerPage::EnvManagerPage(LibvirtService *libvirt, QWidget *parent)
     title->setFont(titleFont);
     m_summary = new QLabel(tr("正在检测…"), this);
     m_summary->setWordWrap(true);
+    // 状态总览作为视觉锚点：加粗放大，让用户一眼看到"能不能用"。
+    QFont summaryFont = m_summary->font();
+    summaryFont.setBold(true);
+    summaryFont.setPointSizeF(summaryFont.pointSizeF() + 1);
+    m_summary->setFont(summaryFont);
     m_refresh = new QPushButton(tr("重新检测"), this);
     header->addWidget(title);
     header->addSpacing(8);
@@ -111,12 +123,13 @@ EnvManagerPage::EnvManagerPage(LibvirtService *libvirt, QWidget *parent)
     grid->setVerticalSpacing(8);
     for (int i = 0; i < int(std::size(kCardOrder)); ++i) {
         auto *frame = new QFrame(this);
-        frame->setFrameShape(QFrame::StyledPanel);
+        frame->setObjectName(QStringLiteral("envCard"));
+        frame->setStyleSheet(QString::fromUtf8(kCardStyle));
         frame->setMinimumHeight(112);
 
         auto *cardLayout = new QVBoxLayout(frame);
-        cardLayout->setContentsMargins(10, 8, 10, 8);
-        cardLayout->setSpacing(4);
+        cardLayout->setContentsMargins(12, 10, 12, 10);
+        cardLayout->setSpacing(5);
 
         CardUi ui;
         ui.frame = frame;
@@ -921,7 +934,7 @@ void EnvManagerPage::resetUpgradeUi()
 void EnvManagerPage::updateStageText(const QString &text, bool error)
 {
     m_stage->setText(text);
-    m_stage->setStyleSheet(error ? QStringLiteral("color: #c43e3e;") : QString());
+    m_stage->setStyleSheet(error ? uitokens::errorTextStyle() : QString());
 }
 
 void EnvManagerPage::updateResumeBanner()
