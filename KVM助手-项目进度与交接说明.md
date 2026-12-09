@@ -218,7 +218,7 @@ dpkg-buildpackage -b -us -uc -d
 4. **一期缺口收尾计划**未登记 V3 批次（矩阵 v1.48 已记录），可补一行保持两文档一致。
 5. **1.2.0 包的 lintian 为 0E/0I/3W**（`debug-suffix-not-dbg` ×1、`package-contains-timestamped-gzip` ×2）。原因是构建环境无 fakeroot 且 pkexec 非 setuid，只能在隔离副本加三条 debhelper override 绕过；**源工程 `debian/rules` 未改动**。要求 0W 时需在有 fakeroot 的环境用标准 rules 重打。
 6. **1.2.0 真机功能验收已完成（2026-12-09）**：X11 真机、系统安装版 1.2.0，验证「文件夹归类 + 拖拽排序 + 重启持久化」与「单窗口标签页（双标签、切换置前、单标签关闭、全关自动隐藏）」均通过；记录见 `evidence/G6_1.2.0_acceptance/验收记录_1.2.0_真机功能验收_2026-12-09.md`。
-    - **验收发现的 4 项已在 1.2.1 修掉**：新开显示接管当前标签（`ViewerTabBar::setSessions()` 改为识别本轮新增会话）、空文件夹空态文案按筛选区分、UUID 单行中部省略 + ToolTip、设置按钮点击后清除焦点。回归 46/48（同基线，仅 `appconfig`/`libvirtwrite` 环境性失败）。
+    - **验收发现的 4 项已在 1.2.1 修掉并在真机复验**：新开显示接管当前标签（`ViewerTabBar::setSessions()` 改为识别本轮新增会话）、空文件夹空态文案按筛选区分、UUID 单行中部省略 + ToolTip、设置按钮点击后清除焦点。记录见 `evidence/G7_1.2.1_fix/修复验证记录_1.2.1_真机_2026-12-09.md`。回归 46/48（同基线，仅 `appconfig`/`libvirtwrite` 环境性失败）。
     - 受限未覆盖：Wayland 与真实 1.75 DPR（同 T-17/T-18 结论范围）、同时打开的显示 >2、跨文件夹拖拽的其它落点、创建流程自动开标签。
     - 验收产生的 `工作环境` 文件夹与 `m4-test-v1` 归属保留在组织结构文件中，用户可在应用内删除。
 7. **已知测试环境性失败**：`appconfig`（无 DConfig 运行环境）、`libvirtwrite`（qemu 属主），非产品缺陷；在 build 目录直接运行会提示 `value error key: tabbedViewerMode`（读到系统旧 meta，安装包内已带新 meta）。

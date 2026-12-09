@@ -1168,7 +1168,7 @@ void VmListPage::updateEmptyState()
         } else if (folder == QLatin1String(VmListModel::kUncategorized)) {
             m_emptyLabel->setText(tr("所有虚拟机都已归类。选「全部虚拟机」可查看全部，或点左侧文件夹查看。"));
         } else {
-            m_emptyLabel->setText(tr("「%1」里还没有虚拟机。把虚拟机拖到左侧文件夹上即可归类。")
+            m_emptyLabel->setText(tr("「%1」里还没有虚拟机。拖到左侧文件夹即可归类。")
                                       .arg(folder));
         }
     }

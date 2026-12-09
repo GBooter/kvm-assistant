@@ -1691,8 +1691,8 @@ This is not an official deepin application.</source>
     </message>
     <message>
         <location filename="../src/ui/vmlistpage.cpp" line="1171"/>
-        <source>「%1」里还没有虚拟机。把虚拟机拖到左侧文件夹上即可归类。</source>
-        <translation>「%1」里还没有虚拟机。把虚拟机拖到左侧文件夹上即可归类。</translation>
+        <source>「%1」里还没有虚拟机。拖到左侧文件夹即可归类。</source>
+        <translation>「%1」里还没有虚拟机。拖到左侧文件夹即可归类。</translation>
     </message>
     <message>
         <source>强制断电可能导致数据丢失，确定继续？</source>
