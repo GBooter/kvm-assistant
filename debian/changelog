@@ -1,3 +1,12 @@
+kvm-assistant (1.2.2-1) unstable; urgency=medium
+
+  * 显示：单窗口标签页模式改为默认开启（meta 默认值与代码回退值同步为 true），
+    新安装用户开箱即用集中标签管理；已安装且手动关闭过的用户需在设置中重新开启。
+  * 测试：ui-matrix 中标签栏可见性断言改为跟随 tabbedViewerMode 配置值，
+    不再写死“默认关闭”，避免不同 DConfig 环境读数差异导致误报。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Wed, 09 Dec 2026 21:30:00 +0800
+
 kvm-assistant (1.2.1-1) unstable; urgency=medium
 
   * 标签页：新打开的显示自动成为当前标签（原来会停在旧标签，与正在看的
