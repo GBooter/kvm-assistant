@@ -28,7 +28,7 @@ public:
     QString isoDirectory() const;
     QStringList isoScanDirs() const;
     bool autoOpenViewer() const;
-    // 单窗口标签页模式：默认关闭，关闭时保持每台虚拟机独立窗口的既有行为。
+    // 单窗口标签页模式：默认开启，集中管理已打开的显示；关闭时保持每台虚拟机独立窗口。
     bool tabbedViewerMode() const;
     bool confirmForceOff() const;
     bool autoResumeSetup() const;

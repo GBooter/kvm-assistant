@@ -50,7 +50,8 @@ bool AppConfig::autoOpenViewer() const
 
 bool AppConfig::tabbedViewerMode() const
 {
-    return value(QStringLiteral("tabbedViewerMode"), false).toBool();
+    // 单窗口标签页模式默认开启：DConfig meta 未安装/后端不可用时由此 fallback 兜底。
+    return value(QStringLiteral("tabbedViewerMode"), true).toBool();
 }
 
 bool AppConfig::confirmForceOff() const

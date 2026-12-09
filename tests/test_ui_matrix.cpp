@@ -390,7 +390,8 @@ int main(int argc, char *argv[])
     auto *mainStack = window.findChild<QStackedWidget *>();
     check(mainStack && mainStack->count() == 3, "main window three pages");
 
-    // 单窗口标签页模式：注入会话管理器后三页仍完整；开关默认关闭时标签栏隐藏。
+    // 单窗口标签页模式默认开启：注入会话管理器后三页仍完整；无会话时标签栏隐藏，
+    // 有会话时可见性跟随 tabbedViewerMode 配置值（与运行环境是否安装 DConfig meta 解耦）。
     AppConfig viewerConfig;
     viewer::ViewerSessionManager viewerManager;
     window.setViewerIntegration(&viewerConfig, &viewerManager);
@@ -400,10 +401,11 @@ int main(int argc, char *argv[])
     check(viewerTabs != nullptr, "viewer tab bar installed on main window");
     check(stackAfterInject && stackAfterInject->count() == 3,
           "viewer integration keeps three pages");
-    check(viewerTabs && !viewerTabs->isVisible(), "viewer tab bar hidden with mode off");
+    check(viewerTabs && !viewerTabs->isVisible(), "viewer tab bar hidden before any session");
     viewerManager.registerSession(QStringLiteral("vm-alpha"), 1111);
     app.processEvents();
-    check(viewerTabs && !viewerTabs->isVisible(), "viewer tab bar stays hidden with mode off");
+    check(viewerTabs && viewerTabs->isVisible() == viewerConfig.tabbedViewerMode(),
+          "viewer tab bar visibility follows tabbed mode with active session");
 
     // 标签栏控件：会话展示、切换与关闭信号（不触发真实 xdotool）。
     ViewerTabBar tabBar;
