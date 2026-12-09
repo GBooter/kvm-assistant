@@ -116,6 +116,13 @@ target_include_directories(kvm-assistant-test-uitokens PRIVATE ${CMAKE_SOURCE_DI
 target_link_libraries(kvm-assistant-test-uitokens PRIVATE Qt6::Core)
 add_test(NAME uitokens COMMAND kvm-assistant-test-uitokens)
 
+add_executable(kvm-assistant-test-startup-sequence
+    test_startup_sequence.cpp
+)
+target_include_directories(kvm-assistant-test-startup-sequence PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-startup-sequence PRIVATE Qt6::Core)
+add_test(NAME startup-sequence COMMAND kvm-assistant-test-startup-sequence)
+
 add_executable(kvm-assistant-test-sharelogic
     test_sharelogic.cpp
     ${CMAKE_SOURCE_DIR}/src/base/sharelogic.cpp

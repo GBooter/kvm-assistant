@@ -18,18 +18,24 @@
 #include <DApplication>
 #include <DGuiApplicationHelper>
 
+#include <QColor>
 #include <QCommandLineParser>
 #include <QDialog>
 #include <QDir>
+#include <QFont>
 #include <QIcon>
 #include <QLibraryInfo>
 #include <QLocale>
+#include <QPainter>
 #include <QPointer>
+#include <QSplashScreen>
 #include <QStandardPaths>
 #include <QTabWidget>
 #include <QTimer>
 #include <QTranslator>
 #include <QVBoxLayout>
+
+#include <memory>
 
 DWIDGET_USE_NAMESPACE
 
@@ -99,6 +105,35 @@ int main(int argc, char *argv[])
 
     if (!app.setSingleInstance(QStringLiteral(APP_ID)))
         return 0;
+
+    // B1 启动黑闪：在构建重 UI 前显示轻量启动画面，盖住初始化空窗。
+    // 用产品图标（与标题栏同源）画一张中性浅底画面，短暂显示不随主题切换。
+    QPixmap splashPix(420, 240);
+    splashPix.fill(QColor(QStringLiteral("#f7f9fa")));
+    {
+        QPainter p(&splashPix);
+        const QPixmap icon = productIcon.pixmap(QSize(72, 72));
+        p.drawPixmap((splashPix.width() - icon.width()) / 2, 46, icon);
+        QFont titleFont = p.font();
+        titleFont.setPointSizeF(titleFont.pointSizeF() + 4);
+        titleFont.setBold(true);
+        p.setFont(titleFont);
+        p.setPen(QColor(QStringLiteral("#16212b")));
+        p.drawText(QRect(0, 126, splashPix.width(), 32), Qt::AlignCenter,
+                   app.productName());
+        QFont hintFont = p.font();
+        hintFont.setPointSizeF(hintFont.pointSizeF() - 1);
+        hintFont.setBold(false);
+        p.setFont(hintFont);
+        p.setPen(QColor(QStringLiteral("#5b6b78")));
+        p.drawText(QRect(0, 162, splashPix.width(), 26), Qt::AlignCenter,
+                   QObject::tr("正在准备环境…"));
+        p.end();
+    }
+    QSplashScreen splash(splashPix);
+    splash.setWindowFlags(splash.windowFlags() | Qt::WindowStaysOnTopHint);
+    splash.show();
+    app.processEvents();
 
     // 组合根：UI 不直接调用 libvirt，服务在工作线程内只读连接 qemu:///system。
     LibvirtService libvirt;
@@ -228,11 +263,28 @@ int main(int argc, char *argv[])
     MainWindow window(envPage, vmPage, storageTabs, &appConfig);
     window.setViewerIntegration(&appConfig, &viewerSessions);
 
-    // 消除首次启动黑闪：先让 libvirt 工作线程跑起来取首帧数据，
-    // 再用 singleShot(0) 把 show 推到事件循环首个 tick——此时窗口布局、
-    // 样式与首帧内容已就绪，避免先显示一块黑色空白区域再填充内容。
+    // B1 启动黑闪：首帧数据就绪（或 3 秒兜底）后再收起启动画面并显示主窗。
+    // 旧实现用 singleShot(0) 假定首帧已就绪，但 libvirt 工作线程是异步的，
+    // 0 tick 时数据往往还没到， splash 也根本不存在——注释与行为不符。
+    auto revealed = std::make_shared<bool>(false);
+    auto reveal = [&] {
+        if (*revealed)
+            return;
+        *revealed = true;
+        splash.finish(&window);
+        window.show();
+    };
+
+    // snapshotReady 由工作线程经 QueuedConnection 投递，到达时模型已 setSnapshot；
+    // 再推一个 0 tick 让 modelReset 触发的重绘落地，避免显示瞬间仍是空表。
+    QObject::connect(&libvirt, &LibvirtService::snapshotReady, &window,
+                     [&window, reveal] {
+                         QTimer::singleShot(0, &window, reveal);
+                     });
+    // 兜底：libvirt 连接失败/很慢时也必须在 3 秒内让用户看到主窗。
+    QTimer::singleShot(3000, &window, reveal);
+
     libvirt.start();
-    QTimer::singleShot(0, &window, [&window] { window.show(); });
 
     const int exitCode = app.exec();
     libvirt.stop();
