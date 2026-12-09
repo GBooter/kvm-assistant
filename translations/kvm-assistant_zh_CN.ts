@@ -1685,6 +1685,16 @@ This is not an official deepin application.</source>
         <translation>暂无虚拟机。若刚启动 libvirtd，请点击「刷新」。</translation>
     </message>
     <message>
+        <location filename="../src/ui/vmlistpage.cpp" line="1169"/>
+        <source>所有虚拟机都已归类。选「全部虚拟机」可查看全部，或点左侧文件夹查看。</source>
+        <translation>所有虚拟机都已归类。选「全部虚拟机」可查看全部，或点左侧文件夹查看。</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/vmlistpage.cpp" line="1171"/>
+        <source>「%1」里还没有虚拟机。把虚拟机拖到左侧文件夹上即可归类。</source>
+        <translation>「%1」里还没有虚拟机。把虚拟机拖到左侧文件夹上即可归类。</translation>
+    </message>
+    <message>
         <source>强制断电可能导致数据丢失，确定继续？</source>
         <translation>强制断电可能导致数据丢失，确定继续？</translation>
     </message>

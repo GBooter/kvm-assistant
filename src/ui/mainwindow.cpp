@@ -95,7 +95,12 @@ MainWindow::MainWindow(QWidget *envPage, QWidget *vmPage, QWidget *storagePage,
 
     settingsButton->setVisible(m_config != nullptr);
 
-    connect(settingsButton, &QToolButton::clicked, this, &MainWindow::openSettings);
+    // 点击后清掉焦点：DTK 风格会把焦点框画成常驻绿框，关掉对话框后仍留在标题栏上（G6 验收发现）。
+    // 键盘可达性不受影响——Tab 聚焦时仍显示焦点框。
+    connect(settingsButton, &QToolButton::clicked, this, [this, settingsButton] {
+        openSettings();
+        settingsButton->clearFocus();
+    });
     connect(helpAction, &QAction::triggered, this, [] {
         auto *dapp = qobject_cast<DApplication *>(qApp);
         const QString home = dapp ? dapp->applicationHomePage() : QString();

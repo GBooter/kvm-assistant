@@ -1,3 +1,14 @@
+kvm-assistant (1.2.1-1) unstable; urgency=medium
+
+  * 标签页：新打开的显示自动成为当前标签（原来会停在旧标签，与正在看的
+    显示不一致）；关闭当前标签后焦点回落到剩余标签。
+  * 列表空态：进入空文件夹时提示“该文件夹还没有虚拟机，把虚拟机拖到左侧
+    文件夹即可归类”，不再误指 libvirtd 刷新。
+  * 详情栏：UUID 改为单行中部省略并附完整值 ToolTip，避免在连字符处断行。
+  * 标题栏：点击“设置”后清除焦点，不再残留常驻焦点框（键盘 Tab 聚焦不受影响）。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Wed, 09 Dec 2026 20:20:00 +0800
+
 kvm-assistant (1.2.0-1) unstable; urgency=medium
 
   * 界面改版：虚拟机列表改为卡片式两行布局，增加状态徽章、总览/详情/批量

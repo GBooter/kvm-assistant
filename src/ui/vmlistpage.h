@@ -92,6 +92,7 @@ private:
     QString m_pendingLogName;
     QLabel *m_status = nullptr;
     QStackedWidget *m_stack = nullptr;
+    QLabel *m_emptyLabel = nullptr;
     QTableView *m_view = nullptr;
     QWidget *m_folderPane = nullptr;
     QListWidget *m_folderList = nullptr;

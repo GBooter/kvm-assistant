@@ -7,6 +7,7 @@
 #include <QLabel>
 #include <QPainter>
 #include <QPixmap>
+#include <QSet>
 #include <QSignalBlocker>
 #include <QStyle>
 #include <QTabBar>
@@ -86,6 +87,11 @@ void ViewerTabBar::setSessions(const QVector<viewer::SessionInfo> &sessions)
         ? m_names.at(m_tabs->currentIndex())
         : QString();
 
+    // 重建前的会话名集合：用来识别“这一次新打开的显示”。
+    QSet<QString> known;
+    for (const QString &name : m_names)
+        known.insert(name);
+
     const QSignalBlocker blocker(m_tabs);
     while (m_tabs->count() > 0)
         m_tabs->removeTab(0);
@@ -113,9 +119,22 @@ void ViewerTabBar::setSessions(const QVector<viewer::SessionInfo> &sessions)
 
     m_count->setText(tr("%1 台已打开").arg(sessions.size()));
 
-    int select = m_names.indexOf(previous);
-    if (select < 0)
-        select = 0;
+    // 选中规则（真机验收 G6 修正）：
+    // 1) 本轮新出现的会话优先成为当前标签——用户刚点开一台虚拟机，标签必须跟着走；
+    // 2) 没有新会话时保留原来的选中项（关闭其它标签不跳走）；
+    // 3) 原选中项也消失了，退到第一个。
+    int select = -1;
+    for (int i = m_names.size() - 1; i >= 0; --i) {
+        if (!known.contains(m_names.at(i))) {
+            select = i;
+            break;
+        }
+    }
+    if (select < 0) {
+        select = m_names.indexOf(previous);
+        if (select < 0)
+            select = 0;
+    }
     if (!m_names.isEmpty() && select < m_tabs->count())
         m_tabs->setCurrentIndex(select);
     updateTabIcons();

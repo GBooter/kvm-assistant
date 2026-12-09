@@ -30,6 +30,7 @@
 #include <QFileDialog>
 #include <QFrame>
 #include <QFont>
+#include <QFontMetrics>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -271,10 +272,11 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     m_view->setItemDelegate(new VmRowDelegate(m_view));
     m_stack->addWidget(m_view);
 
-    auto *empty = new QLabel(tr("暂无虚拟机。若刚启动 libvirtd，请点击「刷新」。"), m_stack);
-    empty->setAlignment(Qt::AlignCenter);
-    empty->setWordWrap(true);
-    m_stack->addWidget(empty);
+    m_emptyLabel = new QLabel(tr("暂无虚拟机。若刚启动 libvirtd，请点击「刷新」。"), m_stack);
+    m_emptyLabel->setObjectName(QStringLiteral("vmEmptyLabel"));
+    m_emptyLabel->setAlignment(Qt::AlignCenter);
+    m_emptyLabel->setWordWrap(true);
+    m_stack->addWidget(m_emptyLabel);
 
     // ---- 右侧详情栏：未选中=总览，单选=详情，多选=批量摘要 ----
     m_detailPane = new QWidget(splitter);
@@ -360,9 +362,11 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     m_detailNote = new QLabel(single);
     m_detailNote->setWordWrap(true);
     m_detailUuid = new QLabel(single);
+    m_detailUuid->setObjectName(QStringLiteral("vmDetailUuid"));
     m_detailUuid->setTextInteractionFlags(Qt::TextSelectableByMouse);
     m_detailUuid->setStyleSheet(QStringLiteral("color: palette(mid);"));
-    m_detailUuid->setWordWrap(true);
+    // 单行 + 中部省略，避免在连字符处折行（完整值放 ToolTip）。
+    m_detailUuid->setWordWrap(false);
     form->addRow(tr("CPU"), m_detailCpu);
     form->addRow(tr("内存"), m_detailMemory);
     form->addRow(tr("IP"), m_detailIp);
@@ -1138,14 +1142,36 @@ void VmListPage::updateDetailPanel()
     m_detailMemory->setText(vmstate::memoryText(info->memoryMiB));
     m_detailIp->setText(info->ip.isEmpty() ? tr("未获取到地址") : info->ip);
     m_detailNote->setText(info->note.isEmpty() ? tr("—") : info->note);
-    m_detailUuid->setText(info->uuid.isEmpty()
-                              ? QString()
-                              : tr("UUID %1").arg(info->uuid));
-    m_detailUuid->setWordWrap(true);
+    // UUID 比详情栏宽，原来 wordWrap 会在连字符处折成两行且断点难看（G6 验收发现）。
+    // 改为单行中部省略，完整值放 ToolTip，需要时仍可看到/抄全。
+    if (info->uuid.isEmpty()) {
+        m_detailUuid->setText(QString());
+        m_detailUuid->setToolTip(QString());
+    } else {
+        const QString uuidText = tr("UUID %1").arg(info->uuid);
+        const int avail = m_detailUuid->width() > 60 ? m_detailUuid->width() : 190;
+        m_detailUuid->setText(QFontMetrics(m_detailUuid->font())
+                                  .elidedText(uuidText, Qt::ElideMiddle, avail));
+        m_detailUuid->setToolTip(uuidText);
+    }
+    m_detailUuid->setWordWrap(false);
+    m_detailUuid->setTextInteractionFlags(Qt::TextSelectableByMouse);
 }
 
 void VmListPage::updateEmptyState()
 {
+    // 空态文案要区分“真没有虚拟机”和“这个文件夹里没有”（G6 真机验收发现）。
+    if (m_emptyLabel) {
+        const QString folder = m_model->currentFolder();
+        if (folder.isEmpty() || folder == QLatin1String(VmListModel::kAllFolders)) {
+            m_emptyLabel->setText(tr("暂无虚拟机。若刚启动 libvirtd，请点击「刷新」。"));
+        } else if (folder == QLatin1String(VmListModel::kUncategorized)) {
+            m_emptyLabel->setText(tr("所有虚拟机都已归类。选「全部虚拟机」可查看全部，或点左侧文件夹查看。"));
+        } else {
+            m_emptyLabel->setText(tr("「%1」里还没有虚拟机。把虚拟机拖到左侧文件夹上即可归类。")
+                                      .arg(folder));
+        }
+    }
     m_stack->setCurrentIndex(m_model->rowCount() == 0 ? 1 : 0);
 }
 

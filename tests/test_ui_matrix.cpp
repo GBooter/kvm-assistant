@@ -102,19 +102,27 @@ static libvirtdata::Snapshot sampleVmSnapshot()
         int memoryMiB;
         const char *ip;
         const char *note;
+        const char *uuid;
     };
     const Row rows[] = {
-        {"web-prod-01", vmstate::PowerState::Running, 4, 8192, "192.168.122.11", "对外站点"},
-        {"db-prod-01", vmstate::PowerState::Running, 8, 16384, "192.168.122.12", "主库"},
-        {"dev-build-02", vmstate::PowerState::Shutoff, 4, 4096, "", "编译机"},
-        {"兼容性验证-名字很长的旧系统虚拟机", vmstate::PowerState::Shutoff, 2, 4096, "", "长名字回归"},
-        {"cache-redis-03", vmstate::PowerState::Paused, 2, 2048, "192.168.122.13", ""},
-        {"archive-old-xp", vmstate::PowerState::Shutoff, 1, 512, "", "归档"},
+        {"web-prod-01", vmstate::PowerState::Running, 4, 8192, "192.168.122.11", "对外站点",
+         "3f2a9c41-8b7e-4d62-9a10-5c7d1e2b4f88"},
+        {"db-prod-01", vmstate::PowerState::Running, 8, 16384, "192.168.122.12", "主库",
+         "7c1d5e93-2a4b-41f8-b6c3-9e0a8d7f2134"},
+        {"dev-build-02", vmstate::PowerState::Shutoff, 4, 4096, "", "编译机",
+         "b8e4f027-6c1a-4f39-8d52-1a3b7c9e5d06"},
+        {"兼容性验证-名字很长的旧系统虚拟机", vmstate::PowerState::Shutoff, 2, 4096, "", "长名字回归",
+         "d1c7a834-5e2f-4b90-8a61-7f4e2d9c3b15"},
+        {"cache-redis-03", vmstate::PowerState::Paused, 2, 2048, "192.168.122.13", "",
+         "9a6b3e18-7d4c-42a5-9f70-2c8e5b1d6a43"},
+        {"archive-old-xp", vmstate::PowerState::Shutoff, 1, 512, "", "归档",
+         "4e4f2acc-cce7-4262-9b7c-d06873f39b7c"},
     };
     libvirtdata::Snapshot snapshot;
     for (const Row &row : rows) {
         libvirtdata::DomainInfo domain;
         domain.name = QString::fromUtf8(row.name);
+        domain.uuid = QString::fromUtf8(row.uuid);
         domain.state = row.state;
         domain.vcpu = row.vcpu;
         domain.memoryMiB = row.memoryMiB;
@@ -210,6 +218,35 @@ static void testVmListPage(DApplication &app, const QString &scale, LibvirtServi
         check(detailName && !detailName->text().isEmpty()
                   && detailName->text() == model.data(model.index(1, VmListModel::Name)).toString(),
               "detail shows selected vm name");
+
+        // UUID：单行中部省略，完整值在 ToolTip（G6 修正，原来在连字符处折行）。
+        auto *detailUuid = page.findChild<QLabel *>(QStringLiteral("vmDetailUuid"));
+        check(detailUuid != nullptr, "detail uuid label is named");
+        if (detailUuid) {
+            check(!detailUuid->wordWrap(), "detail uuid does not wrap");
+            check(!detailUuid->text().contains(QLatin1Char('\n')), "detail uuid stays on one line");
+
+            // 行序由模型决定，所以从模型的 ToolTip（“名字\nUUID: xxx”）取真实 UUID 再比对。
+            const QString modelTip =
+                model.data(model.index(1, VmListModel::Name), Qt::ToolTipRole).toString();
+            const QString uuid = modelTip.section(QStringLiteral("UUID: "), 1).trimmed();
+
+            // 宽栏（300px）里整串 UUID 正好放得下，不放得下才该省略。
+            // 这里把标签压到 150px 复现窄栏，确认省略而不是折行。
+            detailUuid->setFixedWidth(150);
+            app.processEvents();
+            table->selectRow(2);
+            app.processEvents();
+            table->selectRow(1);
+            app.processEvents();
+            check(detailUuid->text().contains(QStringLiteral("…")), "long uuid elides in a narrow pane");
+            check(!detailUuid->text().contains(QLatin1Char('\n')), "elided uuid keeps one line");
+            check(!uuid.isEmpty() && detailUuid->toolTip() == QStringLiteral("UUID %1").arg(uuid),
+                  "detail uuid tooltip keeps the full value");
+            detailUuid->setMinimumWidth(0);
+            detailUuid->setMaximumWidth(QWIDGETSIZE_MAX);
+            app.processEvents();
+        }
         const QPixmap selected = page.grab();
         check(!selected.isNull(), "vm list selected grab ok");
         if (!shotDir.isEmpty())
@@ -314,6 +351,22 @@ static void testVmListPage(DApplication &app, const QString &scale, LibvirtServi
             check(model.rowCount() == 2, "dropped vm appears inside target folder");
         }
     }
+
+    // 空文件夹的空态文案（G6 修正）：不能再说“点刷新”，要指出是文件夹为空。
+    auto *emptyLabel = page.findChild<QLabel *>(QStringLiteral("vmEmptyLabel"));
+    check(emptyLabel != nullptr, "empty state label is named");
+    model.setCurrentFolder(QStringLiteral("空目录"));
+    app.processEvents();
+    check(model.rowCount() == 0, "folder without vms has no rows");
+    check(emptyLabel && emptyLabel->text().contains(QStringLiteral("空目录")),
+          "empty folder hint names the folder");
+    check(emptyLabel && !emptyLabel->text().contains(QStringLiteral("libvirtd")),
+          "empty folder hint does not blame libvirtd");
+
+    model.setCurrentFolder(QString());
+    app.processEvents();
+    check(emptyLabel && emptyLabel->text().contains(QStringLiteral("libvirtd")),
+          "all-vms empty hint keeps libvirtd wording");
 }
 
 int main(int argc, char *argv[])
@@ -371,9 +424,11 @@ int main(int argc, char *argv[])
     QObject::connect(&tabBar, &ViewerTabBar::closeRequested, &app,
                      [&closedName](const QString &name) { closedName = name; });
     if (tabList) {
-        tabList->setCurrentIndex(1);
+        // 一次性灌入两个会话时，当前标签停在最后打开的那个（见下方“新会话接管”断言），
+        // 这里切到第 0 个来验证点击标签会请求置前。
+        tabList->setCurrentIndex(0);
         app.processEvents();
-        check(activatedName == QStringLiteral("vm-beta"), "tab click requests activation");
+        check(activatedName == QStringLiteral("vm-alpha"), "tab click requests activation");
         auto *closeButton = qobject_cast<QToolButton *>(tabList->tabButton(0, QTabBar::RightSide));
         check(closeButton != nullptr, "each tab has a close button");
         if (closeButton) {
@@ -382,6 +437,26 @@ int main(int argc, char *argv[])
             check(closedName == QStringLiteral("vm-alpha"), "close button requests close");
         }
     }
+    // 新打开的显示必须接管当前标签（G6 真机验收修正：原来会停留在旧选中项）。
+    if (tabList) {
+        tabBar.setSessions(QVector<viewer::SessionInfo>{
+            viewer::SessionInfo{QStringLiteral("vm-alpha"), 1111}});
+        app.processEvents();
+        check(tabList->currentIndex() == 0, "single session becomes current tab");
+
+        tabBar.setSessions(QVector<viewer::SessionInfo>{
+            viewer::SessionInfo{QStringLiteral("vm-alpha"), 1111},
+            viewer::SessionInfo{QStringLiteral("vm-gamma"), 3333}});
+        app.processEvents();
+        check(tabList->currentIndex() == 1, "newly opened session takes over current tab");
+
+        // 关闭当前（最后）标签后回落到剩余项，不跳空。
+        tabBar.setSessions(QVector<viewer::SessionInfo>{
+            viewer::SessionInfo{QStringLiteral("vm-alpha"), 1111}});
+        app.processEvents();
+        check(tabList->currentIndex() == 0, "closing current session falls back to remaining tab");
+    }
+
     tabBar.show();
     app.processEvents();
     const QPixmap tabShot = tabBar.grab();
