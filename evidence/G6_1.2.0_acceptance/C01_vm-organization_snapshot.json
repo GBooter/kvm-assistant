@@ -1,0 +1,16 @@
+{
+    "assignments": {
+        "m4-test-v1": "工作环境"
+    },
+    "folders": [
+        {
+            "color": "",
+            "name": "工作环境"
+        }
+    ],
+    "order": [
+        "m4-test-v1",
+        "linux2022"
+    ],
+    "version": 1
+}
