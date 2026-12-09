@@ -33,7 +33,8 @@
 | 批次 | 状态 | 版本 | 关键结果 |
 |---|---|---|---|
 | B0 | **已完成（2026-12-09）** | 1.2.3-1 | `uitokens` 扩充为亮/暗双主题语义令牌；91 checks 全过，72 组组合达 AA（最低 4.56:1）；报告 `evidence/P2/contrast/CONTRAST.md`；零视觉回归 |
-| B1~B7 | 待施工 | — | 见 §3 授权节奏 |
+| B1 | **已完成（2026-12-09）** | 1.2.4-1 | `main.cpp` 加 QSplashScreen，接 snapshotReady + 3 秒兜底；新增 startup-sequence 10 checks；ctest 47/49 |
+| B2~B7 | 待施工 | — | 见 §3 授权节奏 |
 
 ---
 
@@ -58,7 +59,7 @@
 
 ### P0
 
-#### 【B1】启动黑屏闪烁 —— 未实现
+#### 【B1】启动黑屏闪烁 —— 已完成（1.2.4-1，2026-12-09）
 - **现状**：`src/main.cpp:231-235` 只有 `libvirt.start()`（异步，`libvirtservice.cpp:68-72` 立即返回）+ `QTimer::singleShot(0, show)`；全项目零 `QSplashScreen`。注释声称"首帧内容已就绪"与行为不符，这是典型的"注释误导"。
 - **目标**：加轻量启动画面；首帧数据/布局就绪后再显示主窗口；启动画面淡出。
 - **影响文件**：`src/main.cpp`（主）、新增 `src/ui/splashscreen.h/.cpp`（可选）、`src/CMakeLists.txt`（若新增文件）。
@@ -70,6 +71,13 @@
   - 断言：`QSplashScreen` 实例在 `window.show()` 之前 show；有明确的 finish 调用点（代码级 review + grep）。
   - 离屏截图：启动序列三帧（splash / 首帧 / 稳定态），对比无纯黑帧。
   - 回归：`ctest` 全量通过，`ui-matrix` 启动路径不超时。
+
+- **实施结果（2026-12-09）**：
+  - 只改 `src/main.cpp`（新增 `QSplashScreen` + 就绪接线，未新建 splashscreen 文件、未动 src/CMakeLists）——轻量画面用产品图标 + 产品名 + "正在准备环境…"，浅底、在构建重 UI 前 show。
+  - 接 `LibvirtService::snapshotReady`（QueuedConnection，到达时 `vmModel` 已 setSnapshot）后再 `singleShot(0)` 让 modelReset 重绘落地，才 `splash.finish(&window)` + `window.show()`；3 秒超时兜底 + `revealed` bool 防重入。
+  - 未做透明度淡入动画（提案为可选润色，先保证"不再黑闪"核心）。
+  - 验收：新增 `tests/test_startup_sequence.cpp`（10 checks，源码级断言锁定调用顺序与旧假修复已移除），`tests/CMakeLists.txt` 注册 `startup-sequence`；全量 ctest 47/49（仅 appconfig/libvirtwrite 环境性失败）；离屏启动持续运行不卡死、`--version` 绕开 splash 正常。
+  - 证据口径说明：splash 为瞬态窗口，真机 `import -window root` 连续截图未稳定捕获（截图多为 WorkBuddy 覆盖画面），故以"源码级断言 + 离屏冒烟 + 真机主窗正常出现"三项组合代替三帧截图。
 
 ### P1 · 环境管家
 

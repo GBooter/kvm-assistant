@@ -1,3 +1,13 @@
+kvm-assistant (1.2.4-1) unstable; urgency=medium
+
+  * 启动（B1）：加入轻量启动画面（产品图标 + 产品名 + 状态文字），在构建重 UI
+    前显示、盖住初始化空窗；首帧数据（snapshotReady）就绪后再收起画面并显示
+    主窗，替代原先 singleShot(0) 的假修复；3 秒超时兜底，libvirt 慢/失败也不卡。
+  * 测试：新增 startup-sequence 源码级断言（10 checks），锁定启动时序关键约束，
+    防止回退到 singleShot(0)；离屏启动与 --version 路径不受影响。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Wed, 09 Dec 2026 22:50:00 +0800
+
 kvm-assistant (1.2.3-1) unstable; urgency=medium
 
   * 设计令牌（B0）：uitokens 扩充为亮/暗双主题的语义令牌体系（文字三级、
