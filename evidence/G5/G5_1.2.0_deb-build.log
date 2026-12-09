@@ -1,0 +1,241 @@
+dpkg-buildpackage: info: source package kvm-assistant
+dpkg-buildpackage: info: source version 1.2.0-1
+dpkg-buildpackage: info: source distribution unstable
+dpkg-buildpackage: info: source changed by KVM Assistant Dev <kvmassistant@users.noreply.github.com>
+ dpkg-source --before-build .
+dpkg-buildpackage: info: host architecture amd64
+ debian/rules clean
+dh clean --buildsystem=cmake
+   debian/rules override_dh_auto_clean
+make[1]: 进入目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120”
+skip clean in isolated build copy
+make[1]: 离开目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120”
+   dh_autoreconf_clean -O--buildsystem=cmake
+   dh_clean -O--buildsystem=cmake
+ debian/rules binary
+dh binary --buildsystem=cmake
+   dh_update_autotools_config -O--buildsystem=cmake
+   dh_autoreconf -O--buildsystem=cmake
+   debian/rules override_dh_auto_configure
+make[1]: 进入目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120”
+dh_auto_configure -- -DBUILD_TESTING=OFF \
+    -DCMAKE_CXX_FLAGS="-g -O2 -fstack-protector-strong -fstack-clash-protection -Wformat -Werror=format-security -fcf-protection" -DCMAKE_EXE_LINKER_FLAGS="-Wl,-z,relro -Wl,-z,now"
+	cd obj-x86_64-linux-gnu && DEB_PYTHON_INSTALL_LAYOUT=deb PKG_CONFIG=/usr/bin/pkg-config cmake -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_BUILD_TYPE=None -DCMAKE_INSTALL_SYSCONFDIR=/etc -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_EXPORT_NO_PACKAGE_REGISTRY=ON -DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF -DCMAKE_FIND_PACKAGE_NO_PACKAGE_REGISTRY=ON -DFETCHCONTENT_FULLY_DISCONNECTED=ON -DCMAKE_INSTALL_RUNSTATEDIR=/run -DCMAKE_SKIP_INSTALL_ALL_DEPENDENCY=ON "-GUnix Makefiles" -DCMAKE_VERBOSE_MAKEFILE=ON -DCMAKE_INSTALL_LIBDIR=lib/x86_64-linux-gnu -DBUILD_TESTING=OFF "-DCMAKE_CXX_FLAGS=-g -O2 -fstack-protector-strong -fstack-clash-protection -Wformat -Werror=format-security -fcf-protection" "-DCMAKE_EXE_LINKER_FLAGS=-Wl,-z,relro -Wl,-z,now" ..
+-- Configuring done (0.4s)
+-- Generating done (0.3s)
+-- Build files have been written to: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu
+make[1]: 离开目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120”
+   dh_auto_build -O--buildsystem=cmake
+	cd obj-x86_64-linux-gnu && make -j8 "INSTALL=install --strip-program=true" VERBOSE=1
+make[1]: 进入目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+/usr/bin/cmake -S/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120 -B/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu --check-build-system CMakeFiles/Makefile.cmake 0
+/usr/bin/cmake -E cmake_progress_start /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/CMakeFiles /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu//CMakeFiles/progress.marks
+make  -f CMakeFiles/Makefile2 all
+make[2]: 进入目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+make  -f src/CMakeFiles/kvm-assistant_autogen_timestamp_deps.dir/build.make src/CMakeFiles/kvm-assistant_autogen_timestamp_deps.dir/depend
+make  -f src/CMakeFiles/kvm-assistant-helperguard_autogen_timestamp_deps.dir/build.make src/CMakeFiles/kvm-assistant-helperguard_autogen_timestamp_deps.dir/depend
+make[3]: 进入目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+cd /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu && /usr/bin/cmake -E cmake_depends "Unix Makefiles" /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120 /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/src /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant_autogen_timestamp_deps.dir/DependInfo.cmake "--color="
+make[3]: 进入目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+cd /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu && /usr/bin/cmake -E cmake_depends "Unix Makefiles" /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120 /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/src /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant-helperguard_autogen_timestamp_deps.dir/DependInfo.cmake "--color="
+make[3]: 离开目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+make  -f src/CMakeFiles/kvm-assistant-helperguard_autogen_timestamp_deps.dir/build.make src/CMakeFiles/kvm-assistant-helperguard_autogen_timestamp_deps.dir/build
+make[3]: 离开目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+make  -f src/CMakeFiles/kvm-assistant_autogen_timestamp_deps.dir/build.make src/CMakeFiles/kvm-assistant_autogen_timestamp_deps.dir/build
+make[3]: 进入目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+make[3]: 对“src/CMakeFiles/kvm-assistant-helperguard_autogen_timestamp_deps.dir/build”无需做任何事。
+make[3]: 离开目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+make[3]: 进入目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+make[3]: 对“src/CMakeFiles/kvm-assistant_autogen_timestamp_deps.dir/build”无需做任何事。
+make[3]: 离开目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+[  0%] Built target kvm-assistant-helperguard_autogen_timestamp_deps
+[  0%] Built target kvm-assistant_autogen_timestamp_deps
+make  -f src/CMakeFiles/kvm-assistant_autogen.dir/build.make src/CMakeFiles/kvm-assistant_autogen.dir/depend
+make  -f src/CMakeFiles/kvm-assistant-helperguard_autogen.dir/build.make src/CMakeFiles/kvm-assistant-helperguard_autogen.dir/depend
+make[3]: 进入目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+cd /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu && /usr/bin/cmake -E cmake_depends "Unix Makefiles" /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120 /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/src /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant-helperguard_autogen.dir/DependInfo.cmake "--color="
+make[3]: 进入目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+cd /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu && /usr/bin/cmake -E cmake_depends "Unix Makefiles" /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120 /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/src /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant_autogen.dir/DependInfo.cmake "--color="
+make[3]: 离开目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+make[3]: 离开目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+make  -f src/CMakeFiles/kvm-assistant_autogen.dir/build.make src/CMakeFiles/kvm-assistant_autogen.dir/build
+make  -f src/CMakeFiles/kvm-assistant-helperguard_autogen.dir/build.make src/CMakeFiles/kvm-assistant-helperguard_autogen.dir/build
+make[3]: 进入目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+make[3]: 对“src/CMakeFiles/kvm-assistant-helperguard_autogen.dir/build”无需做任何事。
+make[3]: 离开目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+make[3]: 进入目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+make[3]: 对“src/CMakeFiles/kvm-assistant_autogen.dir/build”无需做任何事。
+make[3]: 离开目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+[  1%] Built target kvm-assistant-helperguard_autogen
+make  -f src/CMakeFiles/kvm-assistant-helperguard.dir/build.make src/CMakeFiles/kvm-assistant-helperguard.dir/depend
+[  2%] Built target kvm-assistant_autogen
+make  -f src/CMakeFiles/kvm-assistant.dir/build.make src/CMakeFiles/kvm-assistant.dir/depend
+make[3]: 进入目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+cd /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu && /usr/bin/cmake -E cmake_depends "Unix Makefiles" /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120 /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/src /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant-helperguard.dir/DependInfo.cmake "--color="
+make[3]: 进入目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+cd /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu && /usr/bin/cmake -E cmake_depends "Unix Makefiles" /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120 /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/src /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/DependInfo.cmake "--color="
+Dependencies file "src/kvm-assistant-helperguard_autogen/deps" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant-helperguard.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant-helperguard.dir/base/mirrorlogic.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant-helperguard.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant-helperguard.dir/base/prefetchlogic.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant-helperguard.dir/compiler_depend.internal".
+Dependencies file "src/kvm-assistant_autogen/deps" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant-helperguard.dir/helper/helperguard.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant-helperguard.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/base/appconfig.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant-helperguard.dir/kvm-assistant-helperguard_autogen/mocs_compilation.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant-helperguard.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/base/aria2client.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/base/aria2engine.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/base/capabilitytable.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/base/domaincopy.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/base/downloadlogic.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/base/envdetector.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/base/envmanagerlogic.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/base/errorl10n.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/base/helperclient.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/base/isodownloader.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/base/isolibrary.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/base/libvirtreader.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/base/libvirtservice.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Consolidate compiler generated dependencies of target kvm-assistant-helperguard
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/base/libvirttypes.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+make[3]: 离开目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/base/libvirtworker.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+make  -f src/CMakeFiles/kvm-assistant-helperguard.dir/build.make src/CMakeFiles/kvm-assistant-helperguard.dir/build
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/base/libvirtwriter.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/base/mirrorlogic.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/base/mirrorprobe.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/base/osidentity.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/base/packagekitservice.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/base/poolpolicy.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/base/prefetchlogic.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/base/repairplan.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/base/setuporchestrator.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/base/setupstate.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/base/sharelogic.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/base/snapshotlogic.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+make[3]: 进入目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+make[3]: 对“src/CMakeFiles/kvm-assistant-helperguard.dir/build”无需做任何事。
+make[3]: 离开目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/base/uitokens.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/base/versioninfo.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/base/viewerlauncher.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/base/viewersession.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/base/vmconfiglogic.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/base/vmorganization.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/base/vmstate.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/base/wizardlogic.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/base/xmlbuilder.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/kvm-assistant_autogen/mocs_compilation.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/main.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/ui/configtransaction.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/ui/envmanagerpage.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/ui/isolibrarypage.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/ui/mainwindow.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/ui/settingsdialog.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/ui/statebadgedelegate.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/ui/storagepage.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/ui/viewertabbar.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/ui/vmdetailpage.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/ui/vmlistmodel.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/ui/vmlistpage.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/ui/vmrowdelegate.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/ui/wizard/createwizard.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant.dir/link.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant.dir/compiler_depend.internal".
+[ 11%] Built target kvm-assistant-helperguard
+make  -f src/CMakeFiles/kvm-assistant-setup-helper_autogen_timestamp_deps.dir/build.make src/CMakeFiles/kvm-assistant-setup-helper_autogen_timestamp_deps.dir/depend
+make[3]: 进入目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+cd /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu && /usr/bin/cmake -E cmake_depends "Unix Makefiles" /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120 /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/src /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant-setup-helper_autogen_timestamp_deps.dir/DependInfo.cmake "--color="
+Consolidate compiler generated dependencies of target kvm-assistant
+make[3]: 离开目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+make  -f src/CMakeFiles/kvm-assistant.dir/build.make src/CMakeFiles/kvm-assistant.dir/build
+make[3]: 离开目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+make  -f src/CMakeFiles/kvm-assistant-setup-helper_autogen_timestamp_deps.dir/build.make src/CMakeFiles/kvm-assistant-setup-helper_autogen_timestamp_deps.dir/build
+make[3]: 进入目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+make[3]: 对“src/CMakeFiles/kvm-assistant-setup-helper_autogen_timestamp_deps.dir/build”无需做任何事。
+make[3]: 离开目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+make[3]: 进入目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+make[3]: 对“src/CMakeFiles/kvm-assistant.dir/build”无需做任何事。
+make[3]: 离开目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+[ 11%] Built target kvm-assistant-setup-helper_autogen_timestamp_deps
+make  -f src/CMakeFiles/kvm-assistant-setup-helper_autogen.dir/build.make src/CMakeFiles/kvm-assistant-setup-helper_autogen.dir/depend
+make[3]: 进入目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+cd /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu && /usr/bin/cmake -E cmake_depends "Unix Makefiles" /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120 /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/src /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant-setup-helper_autogen.dir/DependInfo.cmake "--color="
+make[3]: 离开目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+make  -f src/CMakeFiles/kvm-assistant-setup-helper_autogen.dir/build.make src/CMakeFiles/kvm-assistant-setup-helper_autogen.dir/build
+make[3]: 进入目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+make[3]: 对“src/CMakeFiles/kvm-assistant-setup-helper_autogen.dir/build”无需做任何事。
+make[3]: 离开目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+[ 91%] Built target kvm-assistant-setup-helper_autogen
+[ 94%] Built target kvm-assistant
+make  -f src/CMakeFiles/kvm-assistant-setup-helper.dir/build.make src/CMakeFiles/kvm-assistant-setup-helper.dir/depend
+make[3]: 进入目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+cd /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu && /usr/bin/cmake -E cmake_depends "Unix Makefiles" /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120 /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/src /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant-setup-helper.dir/DependInfo.cmake "--color="
+Dependencies file "src/kvm-assistant-setup-helper_autogen/deps" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant-setup-helper.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant-setup-helper.dir/helper/setup_helper.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant-setup-helper.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant-setup-helper.dir/kvm-assistant-setup-helper_autogen/mocs_compilation.cpp.o.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant-setup-helper.dir/compiler_depend.internal".
+Dependencies file "src/CMakeFiles/kvm-assistant-setup-helper.dir/link.d" is newer than depends file "/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/src/CMakeFiles/kvm-assistant-setup-helper.dir/compiler_depend.internal".
+Consolidate compiler generated dependencies of target kvm-assistant-setup-helper
+make[3]: 离开目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+make  -f src/CMakeFiles/kvm-assistant-setup-helper.dir/build.make src/CMakeFiles/kvm-assistant-setup-helper.dir/build
+make[3]: 进入目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+make[3]: 对“src/CMakeFiles/kvm-assistant-setup-helper.dir/build”无需做任何事。
+make[3]: 离开目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+[100%] Built target kvm-assistant-setup-helper
+make[2]: 离开目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+/usr/bin/cmake -E cmake_progress_start /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu/CMakeFiles 0
+make[1]: 离开目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+   create-stamp debian/debhelper-build-stamp
+   dh_testroot -O--buildsystem=cmake
+   dh_prep -O--buildsystem=cmake
+   dh_auto_install --destdir=debian/kvm-assistant/ -O--buildsystem=cmake
+	cd obj-x86_64-linux-gnu && make -j8 install DESTDIR=/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/debian/kvm-assistant AM_UPDATE_INFO_DIR=no "INSTALL=install --strip-program=true"
+make[1]: 进入目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+/usr/bin/cmake -S/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120 -B/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu --check-build-system CMakeFiles/Makefile.cmake 0
+make  -f CMakeFiles/Makefile2 preinstall
+make[2]: 进入目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+make[2]: 对“preinstall”无需做任何事。
+make[2]: 离开目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+Install the project...
+/usr/bin/cmake -P cmake_install.cmake
+-- Install configuration: "None"
+-- Installing: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/debian/kvm-assistant/usr/bin/kvm-assistant
+-- Installing: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/debian/kvm-assistant/usr/share/kvm-assistant/translations/kvm-assistant_zh_CN.qm
+-- Installing: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/debian/kvm-assistant/usr/share/applications/io.github.kvmassistant.desktop
+-- Installing: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/debian/kvm-assistant/usr/share/dsg/configs/io.github.kvmassistant/io.github.kvmassistant.settings.json
+-- Installing: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/debian/kvm-assistant/usr/share/icons/hicolor/scalable/apps/io.github.kvmassistant.svg
+-- Installing: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/debian/kvm-assistant/usr/share/icons/hicolor/48x48/apps/io.github.kvmassistant.png
+-- Installing: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/debian/kvm-assistant/usr/share/icons/hicolor/64x64/apps/io.github.kvmassistant.png
+-- Installing: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/debian/kvm-assistant/usr/share/icons/hicolor/128x128/apps/io.github.kvmassistant.png
+-- Installing: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/debian/kvm-assistant/usr/share/dsg/icons/io.github.kvmassistant.dci
+-- Installing: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/debian/kvm-assistant/usr/share/man/man1/kvm-assistant.1
+-- Installing: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/debian/kvm-assistant/usr/lib/kvm-assistant/setup-helper
+-- Installing: /media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/debian/kvm-assistant/usr/share/polkit-1/actions/org.kvmassistant.setup-helper.policy
+make[1]: 离开目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120/obj-x86_64-linux-gnu”
+   dh_installdocs -O--buildsystem=cmake
+   dh_installchangelogs -O--buildsystem=cmake
+   dh_installman -O--buildsystem=cmake
+   dh_installsystemduser -O--buildsystem=cmake
+   dh_icons -O--buildsystem=cmake
+   dh_perl -O--buildsystem=cmake
+   dh_link -O--buildsystem=cmake
+   dh_strip_nondeterminism -O--buildsystem=cmake
+   debian/rules override_dh_compress
+make[1]: 进入目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120”
+make[1]: 离开目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120”
+   dh_fixperms -O--buildsystem=cmake
+   dh_missing -O--buildsystem=cmake
+   dh_dwz -a -O--buildsystem=cmake
+   debian/rules override_dh_strip
+make[1]: 进入目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120”
+dh_strip --no-automatic-dbgsym
+make[1]: 离开目录“/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手/.debbuild-120”
+   dh_makeshlibs -a -O--buildsystem=cmake
+   dh_shlibdeps -a -O--buildsystem=cmake
+   dh_installdeb -O--buildsystem=cmake
+   dh_gencontrol -O--buildsystem=cmake
+   dh_md5sums -O--buildsystem=cmake
+   dh_builddeb -O--buildsystem=cmake
+dpkg-deb: 正在 '../kvm-assistant_1.2.0-1_amd64.deb' 中构建软件包 'kvm-assistant'。
+ dpkg-genbuildinfo --build=binary -O../kvm-assistant_1.2.0-1_amd64.buildinfo
+ dpkg-genchanges --build=binary -O../kvm-assistant_1.2.0-1_amd64.changes
+dpkg-genchanges: info: binary-only upload (no source code included)
+ dpkg-source --after-build .
+dpkg-buildpackage: info: binary-only upload (no source included)

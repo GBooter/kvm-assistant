@@ -1,0 +1,3 @@
+W: kvm-assistant: debug-suffix-not-dbg [usr/lib/debug/.dwz/]
+W: kvm-assistant: package-contains-timestamped-gzip 2026-12-08T15:03:34 [usr/share/doc/kvm-assistant/changelog.Debian.gz]
+W: kvm-assistant: package-contains-timestamped-gzip 2026-12-08T15:03:34 [usr/share/man/man1/kvm-assistant.1.gz]
