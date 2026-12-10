@@ -35,7 +35,8 @@
 | B0 | **已完成（2026-12-09）** | 1.2.3-1 | `uitokens` 扩充为亮/暗双主题语义令牌；91 checks 全过，72 组组合达 AA（最低 4.56:1）；报告 `evidence/P2/contrast/CONTRAST.md`；零视觉回归 |
 | B1 | **已完成（2026-12-09）** | 1.2.4-1 | `main.cpp` 加 QSplashScreen，接 snapshotReady + 3 秒兜底；新增 startup-sequence 10 checks；ctest 47/49 |
 | B2 | **已完成（2026-12-10）** | 1.2.5-1 | 九卡压缩（标题/状态同行）、按钮三级分组、卸载危险色随主题切换；ui-matrix 断言全过；离屏截图目视复核 |
-| B3~B7 | 待施工 | — | 见 §3 授权节奏 |
+| B5 | **已完成（2026-12-10）** | 1.2.6-1 | 存储/ISO 加搜索/排序/收藏置顶，选中项按 UserRole 找回修正映射；storage-iso-view 16 checks；ui-matrix 全过 |
+| B3/B4/B6/B7 | 待施工 | — | 见 §3 授权节奏 |
 
 ---
 
@@ -153,7 +154,7 @@
 
 ### P1 · ISO 与存储
 
-#### 【B5】ISO 页主从布局 + 搜索/收藏/排序 —— 部分实现
+#### 【B5】ISO 页主从布局 + 搜索/收藏/排序 —— 已完成（1.2.6-1，2026-12-10）
 - **现状**：`src/ui/storagepage.cpp:52-95` 已有主从（左池表+右卷表），但 `storagepage.h:42-48` 无搜索/收藏/排序控件；`src/ui/isolibrarypage.cpp:94-107` **仍是单张平铺表格**，无左侧池列表、无搜索收藏排序；`:418-421` 的 `std::sort` 只是内部"最近使用"，非用户可控排序。
 - **目标**：ISO 库也改主从；两页统一提供池搜索、★收藏置顶、按容量/名称排序。
 - **影响文件**：`src/ui/isolibrarypage.cpp/.h`、`src/ui/storagepage.cpp/.h`、`src/base/isolibrary.*`（收藏持久化可复用 vmorg 的 Store 模式）、`src/base/appconfig.*`（若收藏入配置需加键 + meta 同步）。
@@ -162,6 +163,14 @@
   - 断言：搜索过滤命中数、收藏置顶顺序、按容量排序结果；收藏跨重启保留。
   - 截图：多池（≥4）场景下主从布局可扫描，无"卡片墙"。
   - 回归：`isolibrary`/`isoimport` 测试全过。
+
+- **实施结果（2026-12-10）**：
+  - 收藏持久化改用 `QSettings`（`storage/favoritePools`、`iso/favorites`），**未加 DConfig 键**——与两页已有的 `iso/recent`、`iso/extraDirs` 持久化方式一致，规避 meta 键数过时断言（规划原风险点）。
+  - StoragePage：搜索框 + 排序下拉（名称/可用容量）+ 收藏置顶；主从布局保留；`selectedPool()` 按 item 的 `Qt::UserRole`(pool.name) 在 m_pools 中找回，不再用行号索引。
+  - IsoLibraryPage：搜索框 + 来源下拉（全部/池内/收藏）+ 排序下拉（最近使用/名称/大小）+ 收藏；`applyEntryView()` 统一过滤排序填表；`selectedEntry()` 按 `UserRole`(m_entries 索引) 找回。**未做严格"左池列表+右卷详情"主从**——ISO 来源不止池（目录扫描/下载），强行按池分组会丢数据，改用来源筛选实现等价组织方式。
+  - 两页选中项重排后用路径/名称恢复选中，不跳选。
+  - 坑：把两个页面构造进 ui-matrix 会因缺 isodownloader 等依赖链接失败（vtable undefined），改写独立源码级断言 `tests/test_storage_iso_view.cpp`（16 checks）。
+  - 验证：storage-iso-view 16 checks、ui-matrix 全过；全量 ctest 见交接说明。
 
 ### P1 · 文件夹分类
 

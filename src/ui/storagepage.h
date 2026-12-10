@@ -10,7 +10,9 @@
 #include <QWidget>
 
 class LibvirtService;
+class QComboBox;
 class QLabel;
+class QLineEdit;
 class QPushButton;
 class QTableWidget;
 
@@ -33,19 +35,27 @@ private slots:
     void createPool();
     void deleteSelectedPool();
     void updateSelection();
+    void applyPoolView();     // B5：搜索/排序/收藏过滤后重建左侧列表
+    void toggleFavorite();    // B5：收藏/取消收藏选中池
 
 private:
     void updateActions();
     int selectedRow() const;
     const libvirtdata::PoolDetail *selectedPool() const;
+    QStringList favoritePools() const;
+    void setFavoritePools(const QStringList &names);
 
     LibvirtService *m_service = nullptr;
     QVector<libvirtdata::PoolDetail> m_pools;
     QLabel *m_status = nullptr;
+    QLineEdit *m_search = nullptr;            // B5 池搜索
+    QComboBox *m_sortCombo = nullptr;         // B5 排序：名称/可用容量
     QTableWidget *m_table = nullptr;          // 左侧池列表
     QTableWidget *m_volumesTable = nullptr;   // 右侧卷详情表格
     QLabel *m_usageSummary = nullptr;         // 选中池容量摘要
     QPushButton *m_deleteButton = nullptr;
+    QPushButton *m_favoriteButton = nullptr;  // B5 收藏切换
+    QString m_selectedPoolName;               // 视图重排后保持选中（按名称，不按行号）
 };
 
 #endif // STORAGEPAGE_H

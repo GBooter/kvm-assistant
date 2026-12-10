@@ -50,6 +50,7 @@ namespace {
 
 constexpr char RECENT_KEY[] = "iso/recent";
 constexpr char EXTRA_DIRS_KEY[] = "iso/extraDirs";
+constexpr char FAVORITE_KEY[] = "iso/favorites";
 constexpr qint64 GiB = 1024LL * 1024 * 1024;
 
 QStringList recentValues()
@@ -90,6 +91,32 @@ IsoLibraryPage::IsoLibraryPage(LibvirtService *service, VmListModel *vmModel, QW
     header->addWidget(addDir);
     header->addWidget(refresh);
     layout->addLayout(header);
+
+    // B5：ISO 搜索 + 来源筛选 + 排序 + 收藏，集中在工具条。
+    auto *tools = new QHBoxLayout;
+    m_search = new QLineEdit(this);
+    m_search->setObjectName(QStringLiteral("isoSearch"));
+    m_search->setPlaceholderText(tr("搜索文件名、来源或路径…"));
+    m_search->setClearButtonEnabled(true);
+    m_sourceCombo = new QComboBox(this);
+    m_sourceCombo->setObjectName(QStringLiteral("isoSource"));
+    m_sourceCombo->addItem(tr("全部来源"), QStringLiteral("all"));
+    m_sourceCombo->addItem(tr("池内"), QStringLiteral("pool"));
+    m_sourceCombo->addItem(tr("收藏"), QStringLiteral("favorite"));
+    m_sortCombo = new QComboBox(this);
+    m_sortCombo->setObjectName(QStringLiteral("isoSort"));
+    m_sortCombo->addItem(tr("最近使用"), QStringLiteral("recent"));
+    m_sortCombo->addItem(tr("按名称"), QStringLiteral("name"));
+    m_sortCombo->addItem(tr("按大小"), QStringLiteral("size"));
+    m_favoriteButton = new QPushButton(tr("收藏"), this);
+    m_favoriteButton->setObjectName(QStringLiteral("isoFavorite"));
+    m_favoriteButton->setCheckable(true);
+    m_favoriteButton->setToolTip(tr("收藏/取消收藏选中的 ISO；收藏项在“收藏”来源中可见。"));
+    tools->addWidget(m_search, 1);
+    tools->addWidget(m_sourceCombo);
+    tools->addWidget(m_sortCombo);
+    tools->addWidget(m_favoriteButton);
+    layout->addLayout(tools);
 
     m_table = new QTableWidget(this);
     m_table->setObjectName(QStringLiteral("isoTable"));
@@ -137,6 +164,12 @@ IsoLibraryPage::IsoLibraryPage(LibvirtService *service, VmListModel *vmModel, QW
     connect(m_cleanupButton, &QPushButton::clicked, this, &IsoLibraryPage::cleanupUnused);
     connect(m_table, &QTableWidget::itemSelectionChanged,
             this, &IsoLibraryPage::updateActions);
+    connect(m_search, &QLineEdit::textChanged, this, &IsoLibraryPage::applyEntryView);
+    connect(m_sourceCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, &IsoLibraryPage::applyEntryView);
+    connect(m_sortCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, &IsoLibraryPage::applyEntryView);
+    connect(m_favoriteButton, &QPushButton::clicked, this, &IsoLibraryPage::toggleFavorite);
 
     m_downloader = new IsoDownloader(this);
     connect(m_downloader, &IsoDownloader::progress, this, &IsoLibraryPage::onDownloadProgress);
@@ -415,29 +448,7 @@ void IsoLibraryPage::rebuildEntries()
     }
 
     applyRecents();
-    std::sort(m_entries.begin(), m_entries.end(),
-              [](const isolibrary::IsoEntry &a, const isolibrary::IsoEntry &b) {
-                  return a.lastUsedAt > b.lastUsedAt;
-              });
-
-    m_table->setRowCount(m_entries.size());
-    for (int row = 0; row < m_entries.size(); ++row) {
-        const isolibrary::IsoEntry &entry = m_entries.at(row);
-        const QStringList cells{
-            entry.fileName,
-            isolibrary::sizeText(entry.sizeBytes),
-            entry.source,
-            entry.lastUsedAt.isValid()
-                ? entry.lastUsedAt.toString(QStringLiteral("yyyy-MM-dd HH:mm"))
-                : QStringLiteral("-"),
-            entry.path,
-        };
-        for (int column = 0; column < cells.size(); ++column) {
-            auto *item = new QTableWidgetItem(cells.at(column));
-            item->setData(Qt::UserRole, row);
-            m_table->setItem(row, column, item);
-        }
-    }
+    // B5：排序下移到 applyEntryView（支持用户切换排序键）；此处只准备数据。
 
     const QString previousPool = m_poolCombo->currentData().toString();
     m_poolCombo->clear();
@@ -462,6 +473,73 @@ void IsoLibraryPage::rebuildEntries()
         status += tr("；%1").arg(warnings.join(QStringLiteral("；")));
     m_status->setText(status);
     m_status->setStyleSheet(QString());
+    applyEntryView();  // B5：按当前搜索/来源/收藏/排序填充表格
+}
+
+void IsoLibraryPage::applyEntryView()
+{
+    const QString query = m_search->text().trimmed();
+    const QString source = m_sourceCombo->currentData().toString();
+    const QString sortBy = m_sortCombo->currentData().toString();
+    const QStringList favorites = favoriteIsos();
+
+    // 记住当前选中 ISO 的路径（视图重排后按路径恢复选中）。
+    QString selectedPath;
+    const int curRow = m_table->currentRow();
+    if (curRow >= 0 && m_table->item(curRow, 4))
+        selectedPath = m_table->item(curRow, 4)->data(Qt::UserRole).toString();
+
+    struct View { const isolibrary::IsoEntry *entry; int index; };
+    QVector<View> shown;
+    for (int i = 0; i < m_entries.size(); ++i) {
+        const isolibrary::IsoEntry &entry = m_entries.at(i);
+        if (!query.isEmpty()
+            && !entry.fileName.contains(query, Qt::CaseInsensitive)
+            && !entry.source.contains(query, Qt::CaseInsensitive)
+            && !entry.path.contains(query, Qt::CaseInsensitive))
+            continue;
+        const bool fav = favorites.contains(entry.path);
+        if (source == QStringLiteral("pool") && entry.poolName.isEmpty())
+            continue;
+        if (source == QStringLiteral("favorite") && !fav)
+            continue;
+        shown.append({&entry, i});
+    }
+
+    std::stable_sort(shown.begin(), shown.end(), [&](const View &a, const View &b) {
+        if (sortBy == QStringLiteral("name"))
+            return a.entry->fileName.localeAwareCompare(b.entry->fileName) < 0;
+        if (sortBy == QStringLiteral("size"))
+            return a.entry->sizeBytes > b.entry->sizeBytes;
+        return a.entry->lastUsedAt > b.entry->lastUsedAt;  // 最近使用
+    });
+
+    m_table->setRowCount(shown.size());
+    int restoreRow = -1;
+    for (int row = 0; row < shown.size(); ++row) {
+        const View &v = shown.at(row);
+        const isolibrary::IsoEntry &entry = *v.entry;
+        if (entry.path == selectedPath)
+            restoreRow = row;
+        const bool fav = favorites.contains(entry.path);
+        const QStringList cells{
+            (fav ? QStringLiteral("★ ") : QString()) + entry.fileName,
+            isolibrary::sizeText(entry.sizeBytes),
+            entry.source,
+            entry.lastUsedAt.isValid()
+                ? entry.lastUsedAt.toString(QStringLiteral("yyyy-MM-dd HH:mm"))
+                : QStringLiteral("-"),
+            entry.path,
+        };
+        for (int column = 0; column < cells.size(); ++column) {
+            auto *item = new QTableWidgetItem(cells.at(column));
+            item->setData(Qt::UserRole,
+                          column == 4 ? entry.path : QVariant(v.index));
+            m_table->setItem(row, column, item);
+        }
+    }
+    if (restoreRow >= 0)
+        m_table->selectRow(restoreRow);
     updateActions();
 }
 
@@ -501,12 +579,45 @@ void IsoLibraryPage::recordRecent(const QString &path)
     settings.setValue(QLatin1String(RECENT_KEY), values);
 }
 
-const isolibrary::IsoEntry *IsoLibraryPage::selectedEntry() const
+QStringList IsoLibraryPage::favoriteIsos() const
+{
+    QSettings settings;
+    return settings.value(QLatin1String(FAVORITE_KEY)).toStringList();
+}
+
+void IsoLibraryPage::setFavoriteIsos(const QStringList &paths)
+{
+    QSettings settings;
+    settings.setValue(QLatin1String(FAVORITE_KEY), paths);
+}
+
+void IsoLibraryPage::toggleFavorite()
 {
     const int row = m_table->currentRow();
-    if (row < 0 || row >= m_entries.size())
+    if (row < 0 || !m_table->item(row, 4))
+        return;
+    const QString path = m_table->item(row, 4)->data(Qt::UserRole).toString();
+    if (path.isEmpty())
+        return;
+    QStringList favorites = favoriteIsos();
+    if (favorites.contains(path))
+        favorites.removeAll(path);
+    else
+        favorites.append(path);
+    setFavoriteIsos(favorites);
+    applyEntryView();
+}
+
+const isolibrary::IsoEntry *IsoLibraryPage::selectedEntry() const
+{
+    // B5：表格行是过滤/排序后的视图，按 UserRole 存的 m_entries 索引找回。
+    const int row = m_table->currentRow();
+    if (row < 0 || !m_table->item(row, 0))
         return nullptr;
-    return &m_entries.at(row);
+    const int index = m_table->item(row, 0)->data(Qt::UserRole).toInt();
+    if (index < 0 || index >= m_entries.size())
+        return nullptr;
+    return &m_entries.at(index);
 }
 
 void IsoLibraryPage::updateActions()
@@ -516,6 +627,10 @@ void IsoLibraryPage::updateActions()
     m_importButton->setEnabled(entry != nullptr && !entry->imported
                                && m_poolCombo->count() > 0);
     m_cleanupButton->setEnabled(!m_pools.isEmpty());
+    const bool fav = entry && favoriteIsos().contains(entry->path);
+    m_favoriteButton->setEnabled(entry != nullptr);
+    m_favoriteButton->setChecked(fav);
+    m_favoriteButton->setText(fav ? tr("取消收藏") : tr("收藏"));
 }
 
 void IsoLibraryPage::importSelected()

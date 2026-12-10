@@ -123,6 +123,13 @@ target_include_directories(kvm-assistant-test-startup-sequence PRIVATE ${CMAKE_S
 target_link_libraries(kvm-assistant-test-startup-sequence PRIVATE Qt6::Core)
 add_test(NAME startup-sequence COMMAND kvm-assistant-test-startup-sequence)
 
+add_executable(kvm-assistant-test-storage-iso-view
+    test_storage_iso_view.cpp
+)
+target_include_directories(kvm-assistant-test-storage-iso-view PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-storage-iso-view PRIVATE Qt6::Core)
+add_test(NAME storage-iso-view COMMAND kvm-assistant-test-storage-iso-view)
+
 add_executable(kvm-assistant-test-sharelogic
     test_sharelogic.cpp
     ${CMAKE_SOURCE_DIR}/src/base/sharelogic.cpp

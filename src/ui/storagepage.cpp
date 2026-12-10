@@ -6,10 +6,12 @@
 #include "base/poolpolicy.h"
 
 #include <QAbstractItemView>
+#include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QFont>
+#include <QSettings>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -21,6 +23,12 @@
 #include <QTableWidget>
 #include <QTableWidgetItem>
 #include <QVBoxLayout>
+
+#include <algorithm>
+
+namespace {
+constexpr char FAVORITE_KEY[] = "storage/favoritePools";
+}
 
 StoragePage::StoragePage(LibvirtService *service, QWidget *parent)
     : QWidget(parent)
@@ -48,6 +56,25 @@ StoragePage::StoragePage(LibvirtService *service, QWidget *parent)
     header->addWidget(create);
     header->addWidget(m_deleteButton);
     layout->addLayout(header);
+
+    // B5：池搜索 + 排序 + 收藏切换，集中在一行工具条。
+    auto *tools = new QHBoxLayout;
+    m_search = new QLineEdit(this);
+    m_search->setObjectName(QStringLiteral("poolSearch"));
+    m_search->setPlaceholderText(tr("搜索池名称或路径…"));
+    m_search->setClearButtonEnabled(true);
+    m_sortCombo = new QComboBox(this);
+    m_sortCombo->setObjectName(QStringLiteral("poolSort"));
+    m_sortCombo->addItem(tr("按名称"), QStringLiteral("name"));
+    m_sortCombo->addItem(tr("按可用容量"), QStringLiteral("available"));
+    m_favoriteButton = new QPushButton(tr("收藏"), this);
+    m_favoriteButton->setObjectName(QStringLiteral("poolFavorite"));
+    m_favoriteButton->setCheckable(true);
+    m_favoriteButton->setToolTip(tr("收藏/取消收藏选中的池；收藏池置顶显示。"));
+    tools->addWidget(m_search, 1);
+    tools->addWidget(m_sortCombo);
+    tools->addWidget(m_favoriteButton);
+    layout->addLayout(tools);
 
     // 主从布局：左侧池列表（紧凑），右侧选中池的卷详情表格。池数量多时
     // 左侧是纵向可扫描列表，不再像横排卡片那样挤成卡片墙。
@@ -105,33 +132,72 @@ StoragePage::StoragePage(LibvirtService *service, QWidget *parent)
     connect(m_deleteButton, &QPushButton::clicked, this, &StoragePage::deleteSelectedPool);
     connect(m_table, &QTableWidget::itemSelectionChanged,
             this, &StoragePage::updateSelection);
+    connect(m_search, &QLineEdit::textChanged, this, &StoragePage::applyPoolView);
+    connect(m_sortCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, &StoragePage::applyPoolView);
+    connect(m_favoriteButton, &QPushButton::clicked, this, &StoragePage::toggleFavorite);
 
     updateActions();
 }
 
 void StoragePage::setPools(const QVector<libvirtdata::PoolDetail> &pools)
 {
+    // 重排前记住当前选中池名称（视图可能因搜索/排序/收藏变化而重排行号）。
+    if (const libvirtdata::PoolDetail *cur = selectedPool())
+        m_selectedPoolName = cur->name;
     m_pools = pools;
-    m_table->setRowCount(pools.size());
+    applyPoolView();
+}
 
-    for (int row = 0; row < pools.size(); ++row) {
-        const libvirtdata::PoolDetail &pool = pools.at(row);
+void StoragePage::applyPoolView()
+{
+    const QString query = m_search->text().trimmed();
+    const QString sortBy = m_sortCombo->currentData().toString();
+    const QStringList favorites = favoritePools();
+
+    // 过滤：按名称或路径匹配（不区分大小写）。
+    QVector<const libvirtdata::PoolDetail *> shown;
+    for (const libvirtdata::PoolDetail &pool : m_pools) {
+        if (!query.isEmpty()
+            && !pool.name.contains(query, Qt::CaseInsensitive)
+            && !pool.path.contains(query, Qt::CaseInsensitive))
+            continue;
+        shown.append(&pool);
+    }
+
+    // 排序：收藏优先置顶，其后按名称或可用容量。
+    std::stable_sort(shown.begin(), shown.end(),
+                     [&](const libvirtdata::PoolDetail *a, const libvirtdata::PoolDetail *b) {
+        const bool af = favorites.contains(a->name);
+        const bool bf = favorites.contains(b->name);
+        if (af != bf)
+            return af > bf;
+        if (sortBy == QStringLiteral("available"))
+            return a->availableGiB > b->availableGiB;
+        return a->name.localeAwareCompare(b->name) < 0;
+    });
+
+    m_table->setRowCount(shown.size());
+    int restoreRow = -1;
+    for (int row = 0; row < shown.size(); ++row) {
+        const libvirtdata::PoolDetail &pool = *shown.at(row);
+        if (pool.name == m_selectedPoolName)
+            restoreRow = row;
         int referenced = 0;
         for (const libvirtdata::PoolVolumeInfo &volume : pool.volumes) {
             if (!volume.usedBy.isEmpty())
                 ++referenced;
         }
-
+        const bool fav = favorites.contains(pool.name);
         const QStringList cells{
-            pool.name,
+            (fav ? QStringLiteral("★ ") : QString()) + pool.name,
             QStringLiteral("%1 / %2 GiB").arg(pool.availableGiB).arg(pool.capacityGiB),
             QString::number(pool.volumes.size()),
         };
         for (int column = 0; column < cells.size(); ++column) {
             auto *item = new QTableWidgetItem(cells.at(column));
-            item->setData(Qt::UserRole, pool.name);
+            item->setData(Qt::UserRole, pool.name);  // 以名称为键，重排后仍可定位
             if (column == 0) {
-                // 名称列悬停显示完整路径与引用数（左侧紧凑列表放不下）。
                 item->setToolTip(tr("%1\n%2\n%3")
                                  .arg(pool.name, pool.path,
                                       referenced > 0 ? tr("%1 个卷被引用").arg(referenced)
@@ -141,9 +207,12 @@ void StoragePage::setPools(const QVector<libvirtdata::PoolDetail> &pools)
         }
     }
 
-    if (!pools.isEmpty() && m_table->currentRow() < 0)
+    if (restoreRow >= 0)
+        m_table->selectRow(restoreRow);
+    else if (!shown.isEmpty() && m_table->currentRow() < 0)
         m_table->selectRow(0);
     updateSelection();
+    updateActions();
 }
 
 void StoragePage::showResult(bool ok, const QString &message)
@@ -177,10 +246,42 @@ int StoragePage::selectedRow() const
 
 const libvirtdata::PoolDetail *StoragePage::selectedPool() const
 {
+    // B5：表格行是过滤/排序后的视图，不能当 m_pools 下标；按名称找回。
     const int row = selectedRow();
-    if (row < 0 || row >= m_pools.size())
+    if (row < 0 || !m_table->item(row, 0))
         return nullptr;
-    return &m_pools.at(row);
+    const QString name = m_table->item(row, 0)->data(Qt::UserRole).toString();
+    for (const libvirtdata::PoolDetail &pool : m_pools) {
+        if (pool.name == name)
+            return &pool;
+    }
+    return nullptr;
+}
+
+QStringList StoragePage::favoritePools() const
+{
+    QSettings settings;
+    return settings.value(QLatin1String(FAVORITE_KEY)).toStringList();
+}
+
+void StoragePage::setFavoritePools(const QStringList &names)
+{
+    QSettings settings;
+    settings.setValue(QLatin1String(FAVORITE_KEY), names);
+}
+
+void StoragePage::toggleFavorite()
+{
+    const libvirtdata::PoolDetail *pool = selectedPool();
+    if (!pool)
+        return;
+    QStringList favorites = favoritePools();
+    if (favorites.contains(pool->name))
+        favorites.removeAll(pool->name);
+    else
+        favorites.append(pool->name);
+    setFavoritePools(favorites);
+    applyPoolView();
 }
 
 void StoragePage::updateSelection()
@@ -223,6 +324,10 @@ void StoragePage::updateActions()
 {
     const libvirtdata::PoolDetail *pool = selectedPool();
     m_deleteButton->setEnabled(pool != nullptr);
+    const bool fav = pool && favoritePools().contains(pool->name);
+    m_favoriteButton->setEnabled(pool != nullptr);
+    m_favoriteButton->setChecked(fav);
+    m_favoriteButton->setText(fav ? tr("取消收藏") : tr("收藏"));
 }
 
 void StoragePage::createPool()

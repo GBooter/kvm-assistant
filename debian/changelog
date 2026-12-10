@@ -1,3 +1,14 @@
+kvm-assistant (1.2.6-1) unstable; urgency=medium
+
+  * 存储池（B5）：池列表加搜索、按名称/可用容量排序、★收藏置顶；收藏用
+    QSettings 持久化。选中池改为按 UserRole 名称找回，过滤排序后不错位。
+  * ISO 库（B5）：加搜索、来源筛选（全部/池内/收藏）、按最近使用/名称/大小
+    排序、★收藏；主从式工具条统一。选中项按 UserRole 索引找回，避免过滤
+    排序后用行号索引错乱；收藏 QSettings 持久化。
+  * 测试：新增 storage-iso-view 源码级断言（16 checks）锁定控件与映射方式。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Thu, 10 Dec 2026 21:50:00 +0800
+
 kvm-assistant (1.2.5-1) unstable; urgency=medium
 
   * 环境管家（B2）：九张检测卡压缩为紧凑卡——标题与状态同行、去 112px 固定高、

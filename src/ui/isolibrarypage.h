@@ -19,6 +19,7 @@ class QComboBox;
 class QDragEnterEvent;
 class QDropEvent;
 class QLabel;
+class QLineEdit;
 class QProgressDialog;
 class QPushButton;
 class QTableWidget;
@@ -60,11 +61,15 @@ private slots:
     void mountSelected();
     void cleanupUnused();
     void updateActions();
+    void applyEntryView();     // B5：按搜索/来源/收藏/排序重建表格
+    void toggleFavorite();     // B5：收藏/取消收藏选中 ISO
 
 private:
     void rebuildEntries();
     void applyRecents();
     void recordRecent(const QString &path);
+    QStringList favoriteIsos() const;
+    void setFavoriteIsos(const QStringList &paths);
     const isolibrary::IsoEntry *selectedEntry() const;
     QStringList extraScanDirs() const;
     void startImport(const QString &path);
@@ -80,6 +85,10 @@ private:
     QVector<isolibrary::IsoEntry> m_entries;
 
     QLabel *m_status = nullptr;
+    QLineEdit *m_search = nullptr;             // B5 ISO 搜索
+    QComboBox *m_sourceCombo = nullptr;        // B5 来源筛选（全部/池内/收藏）
+    QComboBox *m_sortCombo = nullptr;          // B5 排序（最近使用/名称/大小）
+    QPushButton *m_favoriteButton = nullptr;   // B5 收藏切换
     QTableWidget *m_table = nullptr;
     QComboBox *m_poolCombo = nullptr;
     QComboBox *m_vmCombo = nullptr;
