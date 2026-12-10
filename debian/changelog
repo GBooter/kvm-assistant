@@ -1,3 +1,14 @@
+kvm-assistant (1.2.5-1) unstable; urgency=medium
+
+  * 环境管家（B2）：九张检测卡压缩为紧凑卡——标题与状态同行、去 112px 固定高、
+    收紧内边距；信息（详情/指引）保留不丢。
+  * 入口按钮分主要/次要/危险三级分组，卸载按钮用危险色（随 DTK 主题切换
+    亮/暗令牌），objectName 标记供 UI 断言；主要/次要保持系统默认外观，
+    避免禁用态误显示与主题回归。
+  * 测试：ui-matrix 增加卡片压缩、三级分组与危险色令牌断言。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Thu, 10 Dec 2026 21:40:00 +0800
+
 kvm-assistant (1.2.4-1) unstable; urgency=medium
 
   * 启动（B1）：加入轻量启动画面（产品图标 + 产品名 + 状态文字），在构建重 UI

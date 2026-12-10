@@ -11,6 +11,8 @@
 #include "base/repairplan.h"
 #include "base/setuporchestrator.h"
 
+#include <DGuiApplicationHelper>
+
 #include <QDateTime>
 #include <QDebug>
 #include <QDialog>
@@ -34,6 +36,8 @@
 #include <algorithm>
 #include <iterator>
 
+DGUI_USE_NAMESPACE
+
 namespace {
 
 // 与 §2.1.1 及 EnvDetector::detectAll() 的顺序严格一致。
@@ -51,11 +55,11 @@ constexpr env::Card kCardOrder[] = {
 
 constexpr int kStaleMs = 30 * 1000;   // 页面重新可见且距上次检测超过 30s 时自动重测
 
-// 检测卡片的现代外观：圆角 + 细边框。不写死背景色，交由系统调色板
-// 自动适配亮/暗主题，避免暗色下出现白色块。
+// 检测卡片的紧凑外观：圆角 + 细边框，标题与状态同行、详情一行带过。
+// 不写死背景色，交由系统调色板自动适配亮/暗主题，避免暗色下出现白色块。
 const char *const kCardStyle =
-    "QFrame#envCard { border: 1px solid palette(mid); border-radius: 10px; "
-    "padding: 2px; }";
+    "QFrame#envCard { border: 1px solid palette(mid); border-radius: 8px; "
+    "padding: 1px; }";
 
 } // namespace
 
@@ -125,12 +129,16 @@ EnvManagerPage::EnvManagerPage(LibvirtService *libvirt, QWidget *parent)
         auto *frame = new QFrame(this);
         frame->setObjectName(QStringLiteral("envCard"));
         frame->setStyleSheet(QString::fromUtf8(kCardStyle));
-        frame->setMinimumHeight(112);
+        // 紧凑卡：内容决定高度，不再固定 112px；给一个小下限保证可点读性。
+        frame->setMinimumHeight(64);
 
         auto *cardLayout = new QVBoxLayout(frame);
-        cardLayout->setContentsMargins(12, 10, 12, 10);
-        cardLayout->setSpacing(5);
+        cardLayout->setContentsMargins(10, 7, 10, 7);
+        cardLayout->setSpacing(2);
 
+        // 第一行：标题 + 状态徽章同行，减少一个整行、形成清晰基线。
+        auto *headRow = new QHBoxLayout;
+        headRow->setSpacing(6);
         CardUi ui;
         ui.frame = frame;
         ui.title = new QLabel(envmgr::cardTitle(kCardOrder[i]), frame);
@@ -138,6 +146,9 @@ EnvManagerPage::EnvManagerPage(LibvirtService *libvirt, QWidget *parent)
         cardTitleFont.setBold(true);
         ui.title->setFont(cardTitleFont);
         ui.state = new QLabel(tr("检测中…"), frame);
+        headRow->addWidget(ui.title, 1);
+        headRow->addWidget(ui.state);
+
         ui.detail = new QLabel(frame);
         ui.detail->setWordWrap(true);
         ui.guidance = new QLabel(frame);
@@ -147,11 +158,9 @@ EnvManagerPage::EnvManagerPage(LibvirtService *libvirt, QWidget *parent)
         ui.detail->setFont(smallFont);
         ui.guidance->setFont(smallFont);
 
-        cardLayout->addWidget(ui.title);
-        cardLayout->addWidget(ui.state);
+        cardLayout->addLayout(headRow);
         cardLayout->addWidget(ui.detail);
         cardLayout->addWidget(ui.guidance);
-        cardLayout->addStretch(1);
 
         grid->addWidget(frame, i / 3, i % 3);
         m_cards << ui;
@@ -175,7 +184,7 @@ EnvManagerPage::EnvManagerPage(LibvirtService *libvirt, QWidget *parent)
     m_cancel->hide();
     layout->addLayout(progressRow);
 
-    // ---- 入口 ----
+    // ---- 入口：按主要 / 次要 / 危险三级分组，降低误触卸载的风险 ----
     auto *actions = new QHBoxLayout;
     m_install = new QPushButton(tr("一键安装"), this);
     m_repair = new QPushButton(tr("一键修复"), this);
@@ -186,6 +195,22 @@ EnvManagerPage::EnvManagerPage(LibvirtService *libvirt, QWidget *parent)
     for (QPushButton *button : {m_install, m_repair, m_repairPackages, m_uninstall})
         button->setEnabled(false);
     m_repairPackages->hide();
+
+    // 主要/次要/危险三级分组：用 objectName 标记分组供 UI 断言；危险操作用
+    // 危险色文字+描边。主要与次要保持 DTK 默认按钮外观（禁用态会自动灰化、
+    // 主题切换自动跟随），避免写死背景色导致禁用态误显示为可点。
+    m_install->setObjectName(QStringLiteral("actionPrimary"));
+    m_repair->setObjectName(QStringLiteral("actionPrimary"));
+    m_upgradeCheck->setObjectName(QStringLiteral("actionSecondary"));
+    m_mirror->setObjectName(QStringLiteral("actionSecondary"));
+    m_repairPackages->setObjectName(QStringLiteral("actionSecondary"));
+    m_uninstall->setObjectName(QStringLiteral("actionDanger"));
+    applyDangerStyle();
+    if (auto *helper = DGuiApplicationHelper::instance()) {
+        connect(helper, &DGuiApplicationHelper::themeTypeChanged,
+                this, &EnvManagerPage::applyDangerStyle);
+    }
+
     m_install->setToolTip(tr("安装 KVM 组件并完成后续配置（最多两次授权）。"));
     m_repair->setToolTip(tr("检测缺失项并自动补齐；不会自动重启或注销。"));
     m_repairPackages->setToolTip(tr("调用 PackageKit 修复 dpkg 半配置状态（V1 实测通过）。"));
@@ -199,13 +224,18 @@ EnvManagerPage::EnvManagerPage(LibvirtService *libvirt, QWidget *parent)
     smallFont.setPointSizeF(smallFont.pointSizeF() - 0.5);
     m_updated->setFont(smallFont);
 
+    // 主要组
     actions->addWidget(m_install);
     actions->addWidget(m_repair);
-    actions->addWidget(m_repairPackages);
-    actions->addWidget(m_uninstall);
+    actions->addSpacing(12);
+    // 次要组
     actions->addWidget(m_upgradeCheck);
     actions->addWidget(m_mirror);
+    actions->addWidget(m_repairPackages);
     actions->addStretch(1);
+    // 危险组（最右，远离主要操作）
+    actions->addWidget(m_uninstall);
+    actions->addSpacing(12);
     actions->addWidget(m_updated);
     layout->addLayout(actions);
 
@@ -935,6 +965,20 @@ void EnvManagerPage::updateStageText(const QString &text, bool error)
 {
     m_stage->setText(text);
     m_stage->setStyleSheet(error ? uitokens::errorTextStyle() : QString());
+}
+
+void EnvManagerPage::applyDangerStyle()
+{
+    if (!m_uninstall)
+        return;
+    const auto helper = DGuiApplicationHelper::instance();
+    const bool dark = helper && helper->themeType() == DGuiApplicationHelper::DarkType;
+    const uitokens::Theme theme = dark ? uitokens::Theme::Dark : uitokens::Theme::Light;
+    const QString danger = uitokens::roleColor(theme, uitokens::Role::Danger);
+    m_uninstall->setStyleSheet(QStringLiteral(
+                                   "QPushButton#actionDanger { color: %1; "
+                                   "border: 1px solid %1; border-radius: 6px; padding: 4px 10px; }")
+                                   .arg(danger));
 }
 
 void EnvManagerPage::updateResumeBanner()

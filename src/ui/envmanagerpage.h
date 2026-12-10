@@ -71,6 +71,8 @@ private:
     void setBusy(bool busy);
     void updateStageText(const QString &text, bool error = false);
     void updateResumeBanner();
+    // 危险操作色随 DTK 主题切换（亮/暗各取已实测达标的令牌）。
+    void applyDangerStyle();
 
     // ---- M1-⑨ 版本检测与升级 ----
     enum class UpgradePhase { Idle, Checking, Upgrading };

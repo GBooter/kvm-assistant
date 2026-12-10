@@ -1,5 +1,6 @@
 #include "base/appconfig.h"
 #include "base/libvirtservice.h"
+#include "base/uitokens.h"
 #include "base/viewersession.h"
 #include "base/vmorganization.h"
 #include "ui/envmanagerpage.h"
@@ -563,6 +564,39 @@ int main(int argc, char *argv[])
         QThread::msleep(50);
     }
     check(envPage.findChildren<QFrame *>().size() >= 9, "env page nine cards");
+
+    // B2 环境管家改版：卡片压缩 + 按钮三级分组 + 危险色。
+    const auto envCards = envPage.findChildren<QFrame *>();
+    int compactCards = 0;
+    for (QFrame *card : envCards) {
+        if (card->objectName() == QStringLiteral("envCard") && card->minimumHeight() <= 64)
+            ++compactCards;
+    }
+    check(compactCards == 9, "env nine compact cards (min height <= 64)");
+    const auto envButtons = envPage.findChildren<QPushButton *>();
+    int primaryCount = 0, secondaryCount = 0, dangerCount = 0;
+    QPushButton *dangerButton = nullptr;
+    for (QPushButton *btn : envButtons) {
+        if (btn->objectName() == QStringLiteral("actionPrimary")) ++primaryCount;
+        else if (btn->objectName() == QStringLiteral("actionSecondary")) ++secondaryCount;
+        else if (btn->objectName() == QStringLiteral("actionDanger")) {
+            ++dangerCount;
+            dangerButton = btn;
+        }
+    }
+    check(primaryCount == 2, "env primary action group");
+    check(secondaryCount >= 2, "env secondary action group");
+    check(dangerCount == 1, "env single danger action");
+    if (dangerButton) {
+        const QString lightDanger = uitokens::roleColor(
+            uitokens::Theme::Light, uitokens::Role::Danger);
+        const QString darkDanger = uitokens::roleColor(
+            uitokens::Theme::Dark, uitokens::Role::Danger);
+        check(dangerButton->styleSheet().contains(lightDanger)
+                  || dangerButton->styleSheet().contains(darkDanger),
+              "danger action uses design token color (theme-aware)");
+    }
+
     const QPixmap envShot = envPage.grab();
     check(!envShot.isNull() && envShot.width() > 0, "env page grab ok");
     const QString envDir = qEnvironmentVariable("M1_SCREENSHOT_DIR");
@@ -572,6 +606,7 @@ int main(int argc, char *argv[])
     } else {
         saveShot(envShot, QStringLiteral("M1_env_scale%1.png").arg(scale));
     }
+
 
     std::printf("%s: ui-matrix %d checks, %d failures (scale=%s, dpr=%.2f, "
                 "main=%dx%d, detail=%dx%d)\n",

@@ -34,7 +34,8 @@
 |---|---|---|---|
 | B0 | **已完成（2026-12-09）** | 1.2.3-1 | `uitokens` 扩充为亮/暗双主题语义令牌；91 checks 全过，72 组组合达 AA（最低 4.56:1）；报告 `evidence/P2/contrast/CONTRAST.md`；零视觉回归 |
 | B1 | **已完成（2026-12-09）** | 1.2.4-1 | `main.cpp` 加 QSplashScreen，接 snapshotReady + 3 秒兜底；新增 startup-sequence 10 checks；ctest 47/49 |
-| B2~B7 | 待施工 | — | 见 §3 授权节奏 |
+| B2 | **已完成（2026-12-10）** | 1.2.5-1 | 九卡压缩（标题/状态同行）、按钮三级分组、卸载危险色随主题切换；ui-matrix 断言全过；离屏截图目视复核 |
+| B3~B7 | 待施工 | — | 见 §3 授权节奏 |
 
 ---
 
@@ -81,7 +82,7 @@
 
 ### P1 · 环境管家
 
-#### 【B2】九卡平铺 + 按钮无分级 —— 部分实现
+#### 【B2】九卡平铺 + 按钮无分级 —— 已完成（1.2.5-1，2026-12-10）
 - **现状**：`src/ui/envmanagerpage.cpp:40-50` 九项常量、`:120-159` 九卡 3×3（`setMinimumHeight(112)`，未压缩）、`:178-210` 六个按钮平铺在一个 `QHBoxLayout`，无主/次/危险分级。已加的好处：状态总览 `:82-90`、宿主资源 `:107-110`、卡片圆角 `:54-58`——这些保留。
 - **目标**：九卡压缩为紧凑检测卡（每卡补一句结果，去 112px 最小高）；按钮分"主要 / 次要 / 危险"三组，卸载用危险色；保留现有总览与资源摘要。
 - **影响文件**：`src/ui/envmanagerpage.cpp/.h`、令牌来自 B0 的 `src/base/uitokens.*`。
@@ -90,6 +91,13 @@
   - 截图：亮/暗两主题各一张，九卡可见一句话详情、按钮三组视觉可辨。
   - 断言（新增 `test_ui_matrix` 或独立测试）：卸载按钮 objectName / 危险色令牌生效；九卡数量仍为 9；总览文案存在。
   - 交互：`一键安装/修复/卸载` 点击链路不回归（走现有 mock）。
+
+- **实施结果（2026-12-10）**：
+  - 九卡：标题与 `state` 徽章改同行 `QHBoxLayout`；`minimumHeight` 112→64、padding 12/10→10/7、spacing 5→2、去 `addStretch`；`detail`/`guidance` 一行带过且信息保留（异常卡仍有详情与指引）。
+  - 按钮：objectName 三级分组（primary=安装/修复，secondary=检查升级/镜像源/修复包，danger=卸载），危险组置最右远离主要操作；卸载用 `uitokens::roleColor(Theme::Light/Dark, Danger)` 文字+描边。
+  - 主题处理：接 `DGuiApplicationHelper::themeTypeChanged`，新增 `applyDangerStyle()` 按当前主题取亮(#c62828)/暗(#fa8b8b)令牌——避免固定色在暗底对比度不足。主要/次要按钮保持 DTK 默认外观，禁用态自动灰化、主题自动跟随。
+  - 坑：DGuiApplicationHelper 在 `Dtk::Gui` 命名空间，需 `DGUI_USE_NAMESPACE`（不是 DWIDGET）；envmanagerpage 之前未接主题信号，测试目标已链 Dtk6::Gui 故安全。
+  - 验收：ui-matrix 新断言（9 紧凑卡 / 2 主要 / ≥2 次要 / 1 危险且用令牌色）全过；离屏截图目视复核紧凑度与分级清晰。安装/修复/卸载 connect 链路未动。
 
 ### P1 · 虚拟机列表
 
