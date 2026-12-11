@@ -1,3 +1,15 @@
+kvm-assistant (1.2.8-1) unstable; urgency=medium
+
+  * 详情栏与菜单收敛（B4）：详情栏加 pin 按钮——固定后窄屏/切换虚拟机不再
+    自动收起；详情信息增强（开机自启字段）。
+  * 备注改为主窗内内联编辑（回车/失焦保存，不弹 QInputDialog）；日志改在
+    详情栏内子页展开，不再新建顶层 QDialog。
+  * 保留顶层弹窗的项：重命名（UEFI/NVRAM 校验）、换 ISO（文件对话框）、
+    配置（configtransaction 流程）；避免数据一致性风险，见规划 B4。
+  * 测试：ui-matrix 增加 pin/内联备注/日志子页/自启字段断言及 pin 行为测试。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Fri, 11 Dec 2026 23:10:00 +0800
+
 kvm-assistant (1.2.7-1) unstable; urgency=medium
 
   * 列表行内操作（B3）：VM 行新增命中分区——Name 列左侧拖拽手柄、State 列

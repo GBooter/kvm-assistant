@@ -37,7 +37,8 @@
 | B2 | **已完成（2026-12-10）** | 1.2.5-1 | 九卡压缩（标题/状态同行）、按钮三级分组、卸载危险色随主题切换；ui-matrix 断言全过；离屏截图目视复核 |
 | B5 | **已完成（2026-12-10）** | 1.2.6-1 | 存储/ISO 加搜索/排序/收藏置顶，选中项按 UserRole 找回修正映射；storage-iso-view 16 checks；ui-matrix 全过 |
 | B3 | **已完成（2026-12-11）** | 1.2.7-1 | 六命中区+手柄拖拽互斥+行内主操作+四组菜单危险色；ui-matrix 断言全过、截图复核；设计稿 §10 记实测差异 |
-| B4/B6/B7 | 待施工 | — | 见 §3 授权节奏 |
+| B4 | **已完成（2026-12-11）** | 1.2.8-1 | 详情 pin + 自启字段；备注内联、日志子页收敛；重命名/ISO/配置保留弹窗（数据一致性）；ui-matrix 断言全过 |
+| B6/B7 | 待施工 | — | 见 §3 授权节奏 |
 
 ---
 
@@ -135,7 +136,8 @@
   - 断言：`forceOffAction`/`forceRebootAction` 的前景/图标取 `uitokens::dangerColor()`；`confirmForceOff()` 为 true 时弹确认。
   - 截图：常规/强制两组视觉分层，危险色对比度实测 ≥4.5:1（B0 脚本）。
 
-#### 【B4a】详情栏固定(pin) + 复用 VmDetailPage —— 部分实现
+#### 【B4a】详情栏固定(pin) + 复用 VmDetailPage —— 已完成（1.2.8-1，2026-12-11）
+> pin 已落地：📌 checkable 按钮 + 选中态品牌底；`applyResponsiveLayout` 在 `m_detailPinned` 时忽略窄屏档位限制，详情栏保持可见；主动收起（collapse/工具栏 toggle）自动取消 pin。信息增强加"开机自启"字段。**按规划降级建议未做 VmDetailPage 页内嵌**——它是 QDialog，解耦牵动 main.cpp 弹窗与 configtransaction，风险高，与 B4b 配置弹窗一并保留（见下）。
 - **现状**：详情三态已接线（`src/ui/vmlistpage.cpp:281-441, 1078-1159`），但无 pin 控件；`m_detailPreferred`（`vmlistpage.h:117`）只是偏好记忆，不是固定。关键错配：`VmDetailPage`（`src/ui/vmdetailpage.h:36-42`）是六标签**配置对话框**，由 `main.cpp:171-217` `new QDialog` 独立弹出，**不是右侧常驻栏**；右侧栏只有 QLabel（`vmlistpage.cpp:341-386`）。
 - **目标**：详情栏加 pin 按钮（固定后切换虚拟机不自动收起）；右侧详情信息更丰富，向提案的"双状态详情面板"靠拢。
 - **影响文件**：`src/ui/vmlistpage.cpp/.h`（pin 状态 + UI）、`src/ui/vmdetailpage.*`（若做成可嵌入 widget 需从 QDialog 解耦，风险高）。
@@ -144,7 +146,8 @@
   - 断言：pin 切换后 `setDetailVisible` 不再被 `applyResponsiveLayout` 自动关闭；切换虚拟机详情内容更新且保持可见。
   - 截图：未选中（全局总览）/ 选中（详情）/ pin 固定三态各一张。
 
-#### 【B4b】"更多"逐项弹窗 → 详情抽屉 —— 未实现
+#### 【B4b】"更多"逐项弹窗 → 详情抽屉 —— 已完成（1.2.8-1，2026-12-11，部分收敛）
+> 已收敛到详情面板：①备注——`vmNoteStack` 在只读 QLabel / 内联 QLineEdit 间切换，回车/失焦保存，不弹 QInputDialog；②日志——详情栏内新增第 3 页 `vmLogPane`（vmLogView 只读），日志到达切到该页，不再新建顶层 QDialog。**保留顶层弹窗（降级，规避数据一致性风险）**：重命名（UEFI/NVRAM 改名不同步，沿用现有 enabled 校验）、换 ISO（系统文件对话框必须顶层）、配置（configtransaction 保存/恢复/取消流程，QDialog 解耦风险高）。ui-matrix 断言：pin/内联备注/日志子页/自启字段存在 + pin 窄屏行为，全过。
 - **现状**：`src/ui/vmlistpage.cpp:579-643` 重命名/备注/改 ISO/日志各自 `QInputDialog`/`QFileDialog`/`QDialog`；配置仍 `emit configureRequested` → `main.cpp:171-186` 独立 QDialog。提案要求"汇总到详情抽屉；配置改为页内面板"。
 - **目标**：重命名、备注、换 ISO、日志等收敛到右侧详情面板内的分组操作；配置尽量页内化。
 - **影响文件**：`src/ui/vmlistpage.cpp/.h`、`src/ui/vmdetailpage.*`、`src/main.cpp`。
