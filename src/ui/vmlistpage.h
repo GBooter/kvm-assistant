@@ -17,7 +17,9 @@ class VmListModel;
 class QAction;
 class QComboBox;
 class QLabel;
+class QLineEdit;
 class QListWidget;
+class QPlainTextEdit;
 class QProgressDialog;
 class AppConfig;
 namespace viewer { class ViewerSessionManager; }
@@ -110,8 +112,16 @@ private:
     QLabel *m_detailCpu = nullptr;
     QLabel *m_detailMemory = nullptr;
     QLabel *m_detailIp = nullptr;
+    QLabel *m_detailAutostart = nullptr;   // B4a 信息增强：开机自启
     QLabel *m_detailNote = nullptr;
     QLabel *m_detailUuid = nullptr;
+    // B4a pin：固定后详情栏不被响应式收起、切换虚拟机保持可见。
+    QToolButton *m_detailPin = nullptr;
+    bool m_detailPinned = false;
+    // B4b：备注内联编辑 + 日志详情内子页（替代顶层弹窗）。
+    QLineEdit *m_noteEdit = nullptr;
+    QPlainTextEdit *m_logView = nullptr;
+    QString m_logName;
     QLabel *m_overviewCount = nullptr;
     QLabel *m_overviewBreakdown = nullptr;
     QLabel *m_overviewHint = nullptr;

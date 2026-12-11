@@ -22,6 +22,8 @@
 #include <QComboBox>
 #include <QItemSelectionModel>
 #include <QLabel>
+#include <QLineEdit>
+#include <QPlainTextEdit>
 #include <QFrame>
 #include <QHeaderView>
 #include <QListWidget>
@@ -210,6 +212,18 @@ static void testVmListPage(DApplication &app, const QString &scale, LibvirtServi
     check(overviewCount && overviewCount->text().contains(QStringLiteral("6")),
           "overview counts every vm");
 
+    // B4：详情 pin、备注内联、日志子页、开机自启字段。
+    check(page.findChild<QToolButton *>(QStringLiteral("vmDetailPin")) != nullptr,
+          "B4 detail pin button exists");
+    check(page.findChild<QLineEdit *>(QStringLiteral("vmNoteEdit")) != nullptr,
+          "B4 inline note editor exists");
+    check(page.findChild<QPlainTextEdit *>(QStringLiteral("vmLogView")) != nullptr,
+          "B4 log pane in detail (no top-level dialog)");
+    check(page.findChild<QWidget *>(QStringLiteral("vmLogPane")) != nullptr,
+          "B4 log subpage exists");
+    check(page.findChild<QLabel *>(QStringLiteral("vmDetailAutostart")) != nullptr,
+          "B4 autostart field exists");
+
     auto *folders = page.findChild<QListWidget *>();
     check(folders != nullptr, "folder nav exists");
     // 全部 + 未分类 + 3 个自定义文件夹（另有一个不可选的分隔项）。
@@ -330,6 +344,16 @@ static void testVmListPage(DApplication &app, const QString &scale, LibvirtServi
     check(!narrow.isNull(), "narrow layout grab ok");
     if (!shotDir.isEmpty())
         narrow.save(shotDir + QStringLiteral("/P1_vmlist_narrow_scale%1.png").arg(scale));
+
+    // B4a：窄屏下 pin 详情栏后应保持可见（忽略响应式收起）。
+    if (auto *pin = page.findChild<QToolButton *>(QStringLiteral("vmDetailPin"))) {
+        check(detailPane && !detailPane->isVisible(), "B4 narrow hides detail before pin");
+        pin->click();
+        app.processEvents();
+        check(detailPane && detailPane->isVisible(), "B4 pin keeps detail visible on narrow");
+        pin->click();  // 取消 pin，恢复后续测试状态
+        app.processEvents();
+    }
 
     // 回到宽屏继续做文件夹相关验证。
     page.resize(1360, 620);

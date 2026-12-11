@@ -306,12 +306,24 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     QFont detailTitleFont = m_detailTitle->font();
     detailTitleFont.setBold(true);
     m_detailTitle->setFont(detailTitleFont);
+    // B4a：pin 按钮——固定后详情栏在窄屏/切换选择时保持可见。
+    m_detailPin = new QToolButton(m_detailPane);
+    m_detailPin->setObjectName(QStringLiteral("vmDetailPin"));
+    m_detailPin->setCheckable(true);
+    m_detailPin->setAutoRaise(true);
+    m_detailPin->setText(QStringLiteral("📌"));
+    m_detailPin->setToolTip(tr("固定详情栏（切换虚拟机/窄屏不再自动收起）"));
+    // pin 选中态用淡品牌底，避免 emoji 太淡看不出已固定。
+    m_detailPin->setStyleSheet(QStringLiteral(
+        "QToolButton#vmDetailPin:checked { background: palette(highlight); "
+        "border-radius: 4px; }"));
     auto *collapse = new QToolButton(m_detailPane);
     collapse->setText(QStringLiteral("›"));
     collapse->setAutoRaise(true);
     collapse->setToolTip(tr("收起详情栏"));
     detailHeader->addWidget(m_detailTitle);
     detailHeader->addStretch();
+    detailHeader->addWidget(m_detailPin);
     detailHeader->addWidget(collapse);
     detailLayout->addLayout(detailHeader);
 
@@ -372,8 +384,14 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     m_detailCpu = new QLabel(single);
     m_detailMemory = new QLabel(single);
     m_detailIp = new QLabel(single);
+    m_detailAutostart = new QLabel(single);
+    m_detailAutostart->setObjectName(QStringLiteral("vmDetailAutostart"));
     m_detailNote = new QLabel(single);
     m_detailNote->setWordWrap(true);
+    m_noteEdit = new QLineEdit(single);
+    m_noteEdit->setObjectName(QStringLiteral("vmNoteEdit"));
+    m_noteEdit->setPlaceholderText(tr("备注（留空清除，回车保存）"));
+    m_noteEdit->hide();
     m_detailUuid = new QLabel(single);
     m_detailUuid->setObjectName(QStringLiteral("vmDetailUuid"));
     m_detailUuid->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -383,13 +401,23 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     form->addRow(tr("CPU"), m_detailCpu);
     form->addRow(tr("内存"), m_detailMemory);
     form->addRow(tr("IP"), m_detailIp);
-    form->addRow(tr("备注"), m_detailNote);
+    form->addRow(tr("开机自启"), m_detailAutostart);
+    // B4b：备注行用 QStackedWidget 在「只读标签 / 内联编辑框」间切换，不弹顶层窗。
+    auto *noteStack = new QStackedWidget(single);
+    noteStack->setObjectName(QStringLiteral("vmNoteStack"));
+    noteStack->addWidget(m_detailNote);
+    noteStack->addWidget(m_noteEdit);
+    form->addRow(tr("备注"), noteStack);
     QColor labelColor = palette().color(QPalette::Text);
     labelColor.setAlpha(190);
     const QString labelStyle = QStringLiteral("color: rgba(%1,%2,%3,%4);")
                                    .arg(labelColor.red()).arg(labelColor.green())
                                    .arg(labelColor.blue()).arg(labelColor.alpha());
-    for (QLabel *field : {m_detailCpu, m_detailMemory, m_detailIp, m_detailNote}) {
+    for (QWidget *field : {static_cast<QWidget *>(m_detailCpu),
+                           static_cast<QWidget *>(m_detailMemory),
+                           static_cast<QWidget *>(m_detailIp),
+                           static_cast<QWidget *>(m_detailAutostart),
+                           static_cast<QWidget *>(noteStack)}) {
         if (auto *label = qobject_cast<QLabel *>(form->labelForField(field)))
             label->setStyleSheet(labelStyle);
     }
@@ -417,8 +445,12 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
         if (!name.isEmpty())
             emit configureRequested(name);
     });
+    auto *editNoteButton = new QPushButton(tr("改备注"), single);
+    editNoteButton->setObjectName(QStringLiteral("vmEditNoteButton"));
+    editNoteButton->setToolTip(tr("在详情栏内编辑备注（不弹窗）"));
     singleActions->addWidget(openButton);
     singleActions->addWidget(configureButton);
+    singleActions->addWidget(editNoteButton);
     singleActions->addStretch();
     singleLayout->addLayout(singleActions);
     singleLayout->addStretch();
@@ -448,6 +480,40 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     multiLayout->addStretch();
     m_detailStack->addWidget(multi);
 
+    // 页 3（B4b）：日志子页——替代原 QDialog，日志在详情栏内展开。
+    auto *logPage = new QWidget(m_detailStack);
+    logPage->setObjectName(QStringLiteral("vmLogPane"));
+    auto *logLayout = new QVBoxLayout(logPage);
+    logLayout->setContentsMargins(0, 0, 0, 0);
+    logLayout->setSpacing(6);
+    auto *logHeader = new QHBoxLayout;
+    m_logName = QString();
+    auto *logTitle = new QLabel(tr("日志"), logPage);
+    logTitle->setObjectName(QStringLiteral("vmLogTitle"));
+    QFont logTitleFont = logTitle->font();
+    logTitleFont.setBold(true);
+    logTitle->setFont(logTitleFont);
+    auto *logBack = new QToolButton(logPage);
+    logBack->setText(QStringLiteral("‹"));
+    logBack->setAutoRaise(true);
+    logBack->setToolTip(tr("返回详情"));
+    logHeader->addWidget(logTitle);
+    logHeader->addStretch();
+    logHeader->addWidget(logBack);
+    logLayout->addLayout(logHeader);
+    m_logView = new QPlainTextEdit(logPage);
+    m_logView->setObjectName(QStringLiteral("vmLogView"));
+    m_logView->setReadOnly(true);
+    m_logView->setLineWrapMode(QPlainTextEdit::NoWrap);
+    m_logView->setMinimumWidth(240);
+    logLayout->addWidget(m_logView, 1);
+    m_detailStack->addWidget(logPage);
+    connect(logBack, &QToolButton::clicked, this, [this] {
+        m_logName.clear();
+        m_detailStack->setCurrentIndex(selectedNames().size() >= 2 ? 2
+                                       : (selectedNames().isEmpty() ? 0 : 1));
+    });
+
     detailLayout->addWidget(m_detailStack, 1);
     m_detailPane->setMinimumWidth(216);
     m_detailPane->setMaximumWidth(300);
@@ -464,7 +530,50 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     connect(m_detailToggle, &QToolButton::toggled, this, [this](bool on) {
         m_detailPreferred = on;
         m_detailPane->setVisible(on);
+        if (!on && m_detailPinned && m_detailPin) {
+            // 用户主动从工具栏关掉详情，视为取消 pin。
+            m_detailPinned = false;
+            m_detailPin->setChecked(false);
+        }
     });
+    // B4a：pin 切换。固定后窄屏不再自动收起（见 applyResponsiveLayout）。
+    connect(m_detailPin, &QToolButton::toggled, this, [this](bool on) {
+        m_detailPinned = on;
+        if (on) {
+            m_detailPreferred = true;
+            m_detailPane->setVisible(true);
+            {
+                const QSignalBlocker blocker(m_detailToggle);
+                m_detailToggle->setChecked(true);
+            }
+        }
+    });
+    // B4b：备注内联编辑——进入编辑、回车/失焦保存，全程不弹顶层窗。
+    connect(editNoteButton, &QPushButton::clicked, this, [this, noteStack] {
+        const QString name = singleSelectedName();
+        if (name.isEmpty())
+            return;
+        const auto *info = selectedInfo();
+        m_noteEdit->setText(info ? info->note : QString());
+        noteStack->setCurrentIndex(1);
+        m_noteEdit->setFocus();
+        m_noteEdit->selectAll();
+    });
+    const auto commitNote = [this, noteStack] {
+        if (noteStack->currentIndex() != 1)
+            return;
+        noteStack->setCurrentIndex(0);
+        const QString name = singleSelectedName();
+        if (name.isEmpty())
+            return;
+        const auto *info = selectedInfo();
+        const QString oldNote = info ? info->note : QString();
+        const QString newNote = m_noteEdit->text().trimmed();
+        if (newNote != oldNote)
+            m_service->setNote(name, newNote);
+    };
+    connect(m_noteEdit, &QLineEdit::returnPressed, this, commitNote);
+    connect(m_noteEdit, &QLineEdit::editingFinished, this, commitNote);
 
     // ---- 文件夹与拖拽 ----
     m_org = m_orgStore.load();
@@ -653,26 +762,26 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
                     const QString name = m_pendingLogName;
                     m_pendingLogName.clear();
 
-                    QDialog dialog(this);
-                    dialog.setWindowTitle(tr("日志 - %1").arg(name));
-                    dialog.resize(760, 520);
-                    auto *layout = new QVBoxLayout(&dialog);
-                    auto *view = new QPlainTextEdit(&dialog);
-                    view->setReadOnly(true);
+                    // B4b：日志在详情栏内子页展开，不再新建顶层 QDialog。
+                    if (!m_logView || !m_detailStack)
+                        return;
                     if (result == HelperClient::Result::Success)
-                        view->setPlainText(output.isEmpty() ? tr("（日志为空）") : output);
+                        m_logView->setPlainText(output.isEmpty() ? tr("（日志为空）") : output);
                     else if (result == HelperClient::Result::Cancelled)
-                        view->setPlainText(tr("已取消授权。"));
+                        m_logView->setPlainText(tr("已取消授权。"));
                     else
-                        view->setPlainText(error.isEmpty()
-                                               ? tr("读取日志失败，可能需要管理员授权。")
-                                               : error);
-                    layout->addWidget(view);
-                    auto *buttons =
-                        new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
-                    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-                    layout->addWidget(buttons);
-                    dialog.exec();
+                        m_logView->setPlainText(error.isEmpty()
+                                                    ? tr("读取日志失败，可能需要管理员授权。")
+                                                    : error);
+                    m_logName = name;
+                    if (auto *title = findChild<QLabel *>(QStringLiteral("vmLogTitle")))
+                        title->setText(tr("日志 - %1").arg(name));
+                    m_detailPane->setVisible(true);
+                    {
+                        const QSignalBlocker blocker(m_detailToggle);
+                        m_detailToggle->setChecked(true);
+                    }
+                    m_detailStack->setCurrentIndex(3);
                 });
     }
     connect(m_view, &QTableView::doubleClicked, this, [this](const QModelIndex &index) {
@@ -1036,6 +1145,11 @@ void VmListPage::openPendingViewers()
 void VmListPage::setDetailVisible(bool visible)
 {
     m_detailPreferred = visible;
+    // 用户主动收起（collapse 按钮）视为取消 pin。
+    if (!visible && m_detailPinned && m_detailPin) {
+        m_detailPinned = false;
+        m_detailPin->setChecked(false);
+    }
     {
         const QSignalBlocker blocker(m_detailToggle);
         m_detailToggle->setChecked(visible);
@@ -1079,7 +1193,8 @@ void VmListPage::applyResponsiveLayout()
     if (m_folderCombo)
         m_folderCombo->setVisible(foldFolder);
 
-    const bool detailVisible = m_detailPreferred && roomForDetail;
+    // B4a：pin 后忽略窄屏档位限制，详情栏保持可见（用户已明确表达优先级）。
+    const bool detailVisible = m_detailPinned || (m_detailPreferred && roomForDetail);
     if (m_detailPane)
         m_detailPane->setVisible(detailVisible);
     if (m_detailToggle) {
@@ -1144,6 +1259,10 @@ void VmListPage::updateDetailPanel()
 
     m_detailStack->setCurrentIndex(1);
     m_detailTitle->setText(tr("详情"));
+    // 切换虚拟机时退出备注编辑态，避免把上一台的草稿写到新机。
+    if (auto *noteStack = findChild<QStackedWidget *>(QStringLiteral("vmNoteStack")))
+        if (noteStack->currentIndex() != 0)
+            noteStack->setCurrentIndex(0);
     // 长名字要能完整读，同时不把详情栏撑破。
     m_detailName->setText(info->name);
     m_detailName->setToolTip(info->name);
@@ -1154,6 +1273,7 @@ void VmListPage::updateDetailPanel()
     m_detailCpu->setText(vmstate::vcpuText(info->vcpu));
     m_detailMemory->setText(vmstate::memoryText(info->memoryMiB));
     m_detailIp->setText(info->ip.isEmpty() ? tr("未获取到地址") : info->ip);
+    m_detailAutostart->setText(info->autostart ? tr("是") : tr("否"));
     m_detailNote->setText(info->note.isEmpty() ? tr("—") : info->note);
     // UUID 比详情栏宽，原来 wordWrap 会在连字符处折成两行且断点难看（G6 验收发现）。
     // 改为单行中部省略，完整值放 ToolTip，需要时仍可看到/抄全。
