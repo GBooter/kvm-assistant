@@ -8,6 +8,7 @@
 
 const char *VmListModel::kAllFolders = "__all__";
 const char *VmListModel::kUncategorized = "__uncategorized__";
+const char *VmListModel::kFavorites = "__favorites__";
 const char *VmListModel::kVmNameMime = "application/x-kvm-vm-name";
 
 VmListModel::VmListModel(QObject *parent)
@@ -94,6 +95,9 @@ bool VmListModel::domainInCurrentFolder(const libvirtdata::DomainInfo &domain) c
 {
     if (m_currentFolder.isEmpty() || m_currentFolder == QLatin1String(kAllFolders))
         return true;
+    // B6：常用是跨文件夹的收藏集合，与归属无关。
+    if (m_currentFolder == QLatin1String(kFavorites))
+        return m_org.favorites.contains(domain.name);
     const QString folder = m_org.assignments.value(domain.name);
     if (m_currentFolder == QLatin1String(kUncategorized))
         return folder.isEmpty();

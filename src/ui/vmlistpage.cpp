@@ -1339,6 +1339,16 @@ void VmListPage::rebuildFolderList()
         add(QString::fromUtf8(VmListModel::kAllFolders),
             tr("全部虚拟机 (%1)").arg(allNames.size()), tr("显示所有虚拟机"));
 
+        // B6：常用虚拟分组置顶区，跨文件夹。空时也显示并给引导，保证可发现。
+        int favCount = 0;
+        for (const QString &name : allNames)
+            if (m_org.favorites.contains(name))
+                ++favCount;
+        add(QString::fromUtf8(VmListModel::kFavorites),
+            tr("★ 常用 (%1)").arg(favCount),
+            favCount > 0 ? tr("标记为常用的虚拟机（跨文件夹）")
+                         : tr("还没有常用虚拟机：右键列表项选择「加入常用」"));
+
         int uncategorized = 0;
         for (const QString &name : allNames)
             if (m_org.assignments.value(name).isEmpty())
@@ -1448,6 +1458,34 @@ void VmListPage::assignNamesToFolder(const QStringList &names, const QString &fo
     updateDetailPanel();
 }
 
+void VmListPage::setFavorites(const QStringList &names, bool favorite)
+{
+    if (names.isEmpty())
+        return;
+    for (const QString &name : names) {
+        if (favorite) {
+            if (!m_org.favorites.contains(name))
+                m_org.favorites.append(name);
+        } else {
+            m_org.favorites.removeAll(name);
+        }
+    }
+    m_model->setOrganization(m_org);
+    saveOrganization();
+    rebuildFolderList();
+    // 在"常用"视图下移出常用时，该行会消失；回到"全部"更符合预期。
+    if (!favorite && m_model->currentFolder() == QLatin1String(VmListModel::kFavorites)) {
+        m_folderList->setCurrentRow(0);
+        onFolderSelected();
+        return;
+    }
+    restoreSelection(names);
+    m_selectionBeforeReset = names;
+    updateEmptyState();
+    updateActions();
+    updateDetailPanel();
+}
+
 void VmListPage::createFolder()
 {
     const QString name = QInputDialog::getText(this, tr("新建文件夹"), tr("文件夹名称："));
@@ -1540,7 +1578,8 @@ void VmListPage::onFolderContextMenu(const QPoint &pos)
     auto *create = menu.addAction(tr("新建文件夹…"));
     connect(create, &QAction::triggered, this, &VmListPage::createFolder);
     const bool isSystem = key == QLatin1String(VmListModel::kAllFolders)
-        || key == QLatin1String(VmListModel::kUncategorized);
+        || key == QLatin1String(VmListModel::kUncategorized)
+        || key == QLatin1String(VmListModel::kFavorites);
     if (!isSystem) {
         auto *rename = menu.addAction(tr("重命名…"));
         auto *remove = menu.addAction(tr("删除文件夹"));
@@ -1558,6 +1597,19 @@ void VmListPage::onViewContextMenu(const QPoint &pos)
 
     const QStringList names = selectedNames();
     QMenu menu(this);
+
+    // B6：常用切换。全部已常用 → 显示"移出常用"，否则"加入常用"。
+    if (!names.isEmpty()) {
+        bool allFav = true;
+        for (const QString &name : names)
+            if (!m_org.favorites.contains(name))
+                allFav = false;
+        auto *fav = menu.addAction(allFav ? tr("移出常用") : tr("加入常用"));
+        connect(fav, &QAction::triggered, this, [this, names, allFav] {
+            setFavorites(names, !allFav);
+        });
+        menu.addSeparator();
+    }
 
     auto *move = menu.addMenu(tr("移动到文件夹"));
     move->setEnabled(!names.isEmpty());
@@ -1700,9 +1752,10 @@ bool VmListPage::eventFilter(QObject *watched, QEvent *event)
         // 只有落在文件夹项上才算有效落点：空白处和“全部虚拟机”都不接收，
         // 避免“拖到空白”或“拖到全部”把虚拟机误清成未分类。
         const QListWidgetItem *item = m_folderList->itemAt(drag->position().toPoint());
-        const bool droppable = item
-            && !item->data(Qt::UserRole).toString().isEmpty()
-            && item->data(Qt::UserRole).toString() != QLatin1String(VmListModel::kAllFolders);
+        const QString dropKey = item ? item->data(Qt::UserRole).toString() : QString();
+        const bool droppable = !dropKey.isEmpty()
+            && dropKey != QLatin1String(VmListModel::kAllFolders)
+            && dropKey != QLatin1String(VmListModel::kFavorites);  // B6：拖到"常用"不归类
         if (droppable)
             drag->acceptProposedAction();
         else
@@ -1715,7 +1768,8 @@ bool VmListPage::eventFilter(QObject *watched, QEvent *event)
             break;
         auto *item = m_folderList->itemAt(drop->position().toPoint());
         const QString key = item ? item->data(Qt::UserRole).toString() : QString();
-        if (key.isEmpty() || key == QLatin1String(VmListModel::kAllFolders)) {
+        if (key.isEmpty() || key == QLatin1String(VmListModel::kAllFolders)
+            || key == QLatin1String(VmListModel::kFavorites)) {
             drop->ignore();
             return true;
         }

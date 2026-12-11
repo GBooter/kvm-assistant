@@ -37,6 +37,14 @@ QJsonObject toJson(const Data &data)
             order.append(name);
     }
     root.insert(QStringLiteral("order"), order);
+
+    // B6：常用集合。旧文件无此字段 → 读时为空，不影响加载。
+    QJsonArray favorites;
+    for (const QString &name : data.favorites) {
+        if (!name.isEmpty())
+            favorites.append(name);
+    }
+    root.insert(QStringLiteral("favorites"), favorites);
     return root;
 }
 
@@ -67,6 +75,14 @@ bool fromJson(const QJsonObject &root, Data *out)
         const QString name = value.toString();
         if (!name.isEmpty())
             result.order.append(name);
+    }
+
+    // B6：缺字段（旧 JSON）→ 空数组；去重避免异常文件造成重复。
+    const QJsonArray favorites = root.value(QStringLiteral("favorites")).toArray();
+    for (const QJsonValue &value : favorites) {
+        const QString name = value.toString();
+        if (!name.isEmpty() && !result.favorites.contains(name))
+            result.favorites.append(name);
     }
 
     *out = result;
@@ -100,6 +116,10 @@ void renameDomain(Data *data, const QString &oldName, const QString &newName)
     const int index = data->order.indexOf(oldName);
     if (index >= 0)
         data->order[index] = newName;
+    // B6：常用同样以域名为键，改名后跟着改。
+    const int favIndex = data->favorites.indexOf(oldName);
+    if (favIndex >= 0)
+        data->favorites[favIndex] = newName;
 }
 
 Store::Store(const QString &filePath)

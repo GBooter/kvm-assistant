@@ -28,11 +28,13 @@ static void testRoundTrip()
     data.assignments.insert(QStringLiteral("vm-a"), QStringLiteral("开发环境"));
     data.assignments.insert(QStringLiteral("vm-b"), QStringLiteral("测试机"));
     data.order << QStringLiteral("vm-b") << QStringLiteral("vm-a") << QStringLiteral("vm-c");
+    data.favorites << QStringLiteral("vm-a") << QStringLiteral("vm-c");
 
     const QJsonObject root = toJson(data);
     check(root.value(QStringLiteral("version")).toInt() == 1, "version written");
     check(root.value(QStringLiteral("folders")).toArray().size() == 2, "folders written");
     check(root.value(QStringLiteral("order")).toArray().size() == 3, "order written");
+    check(root.value(QStringLiteral("favorites")).toArray().size() == 2, "favorites written");
 
     Data back;
     check(fromJson(root, &back), "fromJson ok");
@@ -42,6 +44,7 @@ static void testRoundTrip()
     check(back.assignments.value(QStringLiteral("vm-a")) == QStringLiteral("开发环境"),
           "assignment roundtrip");
     check(back.order == data.order, "order roundtrip");
+    check(back.favorites == data.favorites, "favorites roundtrip");
 
     // 空字符串不应落盘。
     Data withEmpty;
@@ -94,18 +97,43 @@ static void testStore()
     check(loaded.folders.isEmpty(), "invalid json -> empty data");
 }
 
+// B6：旧版 JSON 无 favorites 字段，加载应成功且常用为空（向后兼容）。
+static void testFavoritesBackwardCompat()
+{
+    const QByteArray legacy = R"({"version":1,
+        "folders":[{"name":"生产环境","color":"#0d9488"}],
+        "assignments":{"vm-a":"生产环境"},
+        "order":["vm-a","vm-b"]})";
+    const QJsonObject root = QJsonDocument::fromJson(legacy).object();
+    Data out;
+    check(fromJson(root, &out), "legacy json (no favorites) loads");
+    check(out.folders.size() == 1, "legacy folders preserved");
+    check(out.favorites.isEmpty(), "legacy json -> empty favorites");
+
+    // favorites 中重复/空项应被去重与忽略。
+    const QJsonObject dup = QJsonDocument::fromJson(
+        R"({"favorites":["vm-a","vm-a","",  "vm-b"]})").object();
+    Data dedup;
+    check(fromJson(dup, &dedup), "dup favorites json loads");
+    check(dedup.favorites.size() == 2, "favorites dedup + empty skipped");
+}
+
 static void testRenameMigration()
 {
     Data data;
     data.folders << Folder{QStringLiteral("生产"), QString()};
     data.assignments.insert(QStringLiteral("vm-old"), QStringLiteral("生产"));
     data.order << QStringLiteral("vm-other") << QStringLiteral("vm-old");
+    data.favorites << QStringLiteral("vm-old");
 
     renameDomain(&data, QStringLiteral("vm-old"), QStringLiteral("vm-new"));
     check(data.assignments.value(QStringLiteral("vm-new")) == QStringLiteral("生产"),
           "rename keeps folder assignment");
     check(!data.assignments.contains(QStringLiteral("vm-old")), "rename drops old key");
     check(data.order.indexOf(QStringLiteral("vm-new")) == 1, "rename keeps order slot");
+    check(data.favorites.contains(QStringLiteral("vm-new"))
+              && !data.favorites.contains(QStringLiteral("vm-old")),
+          "rename migrates favorites");
 
     // 未归类/未在顺序表中的虚拟机改名不应凭空产生条目。
     Data untouched;
@@ -127,6 +155,7 @@ int main(int argc, char *argv[])
     testRoundTrip();
     testValidation();
     testStore();
+    testFavoritesBackwardCompat();
     testRenameMigration();
     std::printf("%s: vmorganization %d checks, %d failures\n",
                 failures ? "FAIL" : "PASS", checks, failures);

@@ -21,6 +21,9 @@ struct Data {
     QVector<Folder> folders;
     QMap<QString, QString> assignments; // 域名 -> 文件夹名（不存在即“未分类”）
     QStringList order;                   // 用户拖拽后的域名顺序
+    // B6：常用（跨文件夹的收藏集合），"常用"虚拟分组据此过滤。
+    // 旧 JSON 缺该字段时为空，天然向后兼容。
+    QStringList favorites;
 };
 
 // 纯逻辑：内存 <-> JSON。未知/损坏字段被忽略，返回 false 仅表示顶层结构非法。

@@ -55,10 +55,11 @@ public:
     // 文件夹与顺序组织数据。设置后按当前文件夹过滤显示、按 order 排序。
     void setOrganization(const vmorg::Data &org);
     vmorg::Data organization() const;
-    void setCurrentFolder(const QString &folder); // 空=全部；kUncategorized=未分类
+    void setCurrentFolder(const QString &folder); // 空=全部；kUncategorized=未分类；kFavorites=常用
     QString currentFolder() const;
     static const char *kAllFolders;
     static const char *kUncategorized;
+    static const char *kFavorites; // B6：常用虚拟分组（跨文件夹的收藏集合）
 
     // 自定义顺序（域名列表）。未设置时按名称稳定排序，状态不参与排序。
     void setCustomOrder(const QStringList &names);

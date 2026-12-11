@@ -226,14 +226,36 @@ static void testVmListPage(DApplication &app, const QString &scale, LibvirtServi
 
     auto *folders = page.findChild<QListWidget *>();
     check(folders != nullptr, "folder nav exists");
-    // 全部 + 未分类 + 3 个自定义文件夹（另有一个不可选的分隔项）。
+    // 全部 + 常用 + 未分类 + 3 个自定义文件夹（另有一个不可选的分隔项）。
     int navEntries = 0;
+    bool hasFavoritesEntry = false;
     if (folders) {
-        for (int i = 0; i < folders->count(); ++i)
-            if (!folders->item(i)->data(Qt::UserRole).toString().isEmpty())
+        for (int i = 0; i < folders->count(); ++i) {
+            const QString key = folders->item(i)->data(Qt::UserRole).toString();
+            if (!key.isEmpty())
                 ++navEntries;
+            if (key == QLatin1String(VmListModel::kFavorites))
+                hasFavoritesEntry = true;
+        }
     }
-    check(navEntries == 5, "folder nav entry count");
+    check(navEntries == 6, "folder nav entry count (含常用)");
+    check(hasFavoritesEntry, "B6 favorites nav entry exists");
+
+    // B6：切到"常用"后，只有被标记为常用的虚拟机可见（此处尚未标记 → 0 行）。
+    if (folders) {
+        for (int i = 0; i < folders->count(); ++i) {
+            if (folders->item(i)->data(Qt::UserRole).toString()
+                == QLatin1String(VmListModel::kFavorites)) {
+                folders->setCurrentRow(i);
+                break;
+            }
+        }
+        app.processEvents();
+        check(model.rowCount() == 0, "B6 favorites view empty when none marked");
+        folders->setCurrentRow(0);  // 回到"全部"，恢复后续断言
+        app.processEvents();
+        check(model.rowCount() == 6, "B6 back to all restores rows");
+    }
     check(model.rowCount() == 6, "list page shows every vm");
 
     // 卡片式行：无表头、CPU/内存/IP 收进摘要、行高 56。

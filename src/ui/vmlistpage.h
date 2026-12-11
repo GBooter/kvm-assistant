@@ -78,6 +78,8 @@ private slots:
 private:
     void rebuildFolderList();
     void assignNamesToFolder(const QStringList &names, const QString &folder);
+    // B6：常用切换（跨文件夹收藏），持久化并刷新"常用"分组。
+    void setFavorites(const QStringList &names, bool favorite);
     // 详情栏：未选中显示总览、单选显示详情、多选显示批量摘要。
     void applyResponsiveLayout();
     void updateDetailPanel();
