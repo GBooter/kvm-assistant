@@ -13,7 +13,7 @@ B3 的核心矛盾：现有行只有 **Name（Stretch）/ State（92px）/ Note�
 
 **设计决策（克制方案，不动列结构）**：
 1. **拖拽手柄**：画在 Name 列最左侧 20px，仅该区可拖；名称整体右移 20px。
-2. **操作簇**：State 列从 92px **加宽到 120px**，容纳「状态徽章 + 主操作按钮 + 更多按钮」。
+2. **操作簇**：State 列从 92px **加宽到 136px**（施工实测修正，原稿写 120px），容纳「状态徽章 + 主操作按钮 + 更多按钮」。
 3. **危险色**：不在行内直接放强制电源按钮（误触风险高），而是"更多"菜单内的强制组用危险色；行内主操作只放安全的"打开显示/启动"。
 4. **命中分区**用一张"分区表"统一定义，委托的 `editorEvent` 按此表分发，避免各功能各自判断导致冲突。
 
@@ -46,14 +46,14 @@ B3 的核心矛盾：现有行只有 **Name（Stretch）/ State（92px）/ Note�
 |---|---|---|---|---|---|---|
 | **A 拖拽手柄** | Name | `[left+0, left+20]` | 20px | 6 点 grip 图标（`palette().mid` 色） | 鼠标按下+拖动 → 重排；按下不触发选择 | 最高（先判） |
 | **B 名称+摘要** | Name | `[left+20, Name 列右]` | 剩余 | 名称（粗体，省略）+ 摘要（小字） | 点击 → 选择行；悬停 → Tooltip 全名 | 中 |
-| **C 状态徽章** | State | State 列左 56px | 56px | 复用 `StateBadgeDelegate`（现有） | 不响应点击（透传给行选择） | 低 |
+| **C 状态徽章** | State | State 列左 4px 起 | 68px | 复用 `StateBadgeDelegate`（现有，限宽 68px 容得下「已关机」+色点） | 不响应点击（透传给行选择） | 低 |
 | **D 主操作** | State | 徽章后 24px | 24px | 图标按钮：运行中→打开显示；关机→启动 | 点击 → 触发对应信号；禁用态灰显 | 高 |
 | **E 更多** | State | 最右 24px | 24px | `⋯` 图标按钮 | 点击 → 弹出操作菜单（分组，见 §4） | 高 |
 | **F 备注** | Note | Note 列 | 176px | 单行文本（现有） | 不响应点击 | 低 |
 
 **分区判定顺序**：A → D → E → B → C/F（命中区不重叠，先判小控件区）。
 
-**State 列加宽**：`resizeSection(State, 120)`（原 92），容纳 C(56)+gap(4)+D(24)+gap(4)+E(24)=112px + 8px 余量。Name 列仍 Stretch，自动吸收宽度损失。
+**State 列加宽**：`resizeSection(State, 136)`（原 92），容纳 左padding(4)+C(68)+gap(4)+D(24)+gap(4)+E(24)+右余量(8)=136px。Name 列仍 Stretch，自动吸收宽度损失。
 
 ---
 
@@ -117,7 +117,7 @@ B3 的核心矛盾：现有行只有 **Name（Stretch）/ State（92px）/ Note�
 - 多选时，D/E 区操作作用于当前点击行（单行），还是选中集？**设计决策**：D 主操作只作用单行（避免批量误开显示）；E 更多菜单的操作沿用现有 `selectedNames()`（多选批量），与工具栏一致。
 
 ### 5.3 与响应式三档共存
-- 窄屏（w<1220）Note 列已隐藏，State 列 120px + Name Stretch 仍可容纳手柄+操作簇。
+- 窄屏（w<1220）Note 列已隐藏，State 列 136px + Name Stretch 仍可容纳手柄+操作簇。
 - 极窄（w<940）文件夹栏退化为下拉，Name 列更窄，名称省略但手柄/操作簇固定宽不被挤压。
 - 行高始终 56px，不随档位变化（现有 `kRowHeight`）。
 
@@ -156,7 +156,7 @@ B3 的核心矛盾：现有行只有 **Name（Stretch）/ State（92px）/ Note�
 | 文件 | 改动 | 复杂度 |
 |---|---|---|
 | `src/ui/vmrowdelegate.h/.cpp` | 加 `editorEvent`、分区常量、手柄/按钮绘制、hover 态 | L |
-| `src/ui/vmlistpage.cpp` | State 列加宽 120、禁用整行拖拽、接 D/E 信号到现有槽 | M |
+| `src/ui/vmlistpage.cpp` | State 列加宽 136、禁用整行拖拽、接 D/E 信号到现有槽 | M |
 | `src/ui/vmlistmodel.cpp/.h` | 复活 `reorderedNames` 调用（或在委托里接） | S |
 | `tests/test_ui_matrix.cpp` | editorEvent 命中测试 + 三档截图 | M |
 | 版本 bump | 1.2.7 + 文档同步 | S |
@@ -173,3 +173,24 @@ B3 的核心矛盾：现有行只有 **Name（Stretch）/ State（92px）/ Note�
 3. **拖拽手柄用绘制而非真实 widget**（键盘用户走工具栏/右键菜单）——是否接受这个无障碍折中？
 
 确认后即可按 §7 验收口径施工。
+
+---
+
+## 10. 施工实测记录（2026-12-11，1.2.7）
+
+用户授权"按设计判断决定"后施工完成，3 项决策均按推荐方案落地（State 加宽 / 危险操作不进行内 / 手柄绘制）。与设计的差异及原因：
+
+| 项 | 设计稿 | 实际实现 | 原因 |
+|---|---|---|---|
+| State 列宽 | 120px | **136px** | 实测徽章「已关机」+色点需 68px（原估 56px 会截断），68+4+24+4+24+padding=136 |
+| 主操作图标 | 通用按钮 | **QStyle 标准图标**（关机 `SP_MediaPlay` / 运行 `SP_ComputerIcon`） | 初版用 `■` 表示"打开显示"被截图发现易误解为"停止"，改标准图标语义清晰且随主题 |
+| 更多菜单危险色 | danger 令牌 | **富文本 HTML 上色 + 临时 proxy action** | Qt6 Widgets 的 QAction 无 `setForeground`；用临时 action 富文本上色并转发 trigger 给共享 action，避免污染顶部工具栏 |
+
+施工采用两阶段：先做委托命中区 + 手柄拖拽互斥闭环，再叠加 D/E 操作，符合 §8 风险建议。
+
+**验证**：
+- ui-matrix 新增 B3 断言（整行拖拽禁用 / State 列 136 / hitTest 六区命中）全过。
+- 拖拽落地逻辑复用现有 `dropMimeData`，由 `test_vmlistmodel` 的 `reorderedNames`/`mimeData`/`dropMimeData`（含移到末尾/自拖/文件夹内）测试覆盖，无需重复。
+- 离屏截图目视复核：手柄、徽章、▶/显示器/⋯ 图标清晰无重叠，语义正确。
+- 坑：QDrag 构造需非 const QWidget（const_cast）；Qt6 QAction 无 setForeground。
+- 行为变化（需告知用户）：整行 `dragEnabled(false)` 后，**拖入文件夹归类也改从手柄区发起**（原来可从行任意位置拖）。这是"仅手柄可拖"的一致性结果；delegate 的 QDrag 仍携带同一 MIME，eventFilter 的文件夹落点逻辑不变，归类功能本身不丢。

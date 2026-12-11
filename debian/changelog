@@ -1,3 +1,16 @@
+kvm-assistant (1.2.7-1) unstable; urgency=medium
+
+  * 列表行内操作（B3）：VM 行新增命中分区——Name 列左侧拖拽手柄、State 列
+    加宽到 136px 容纳「状态徽章+主操作+更多」。整行拖拽改为仅手柄可拖
+    （显式 QDrag），避免吞掉行内按钮点击。
+  * 主操作：关机态=启动，运行/暂停态=打开显示（QStyle 标准图标，语义清晰）。
+    "更多"弹出四组菜单（显示/常规电源/强制电源/维护），强制组用危险色
+    富文本 + 二次确认，危险色随亮暗主题。
+  * 测试：ui-matrix 增加整行拖拽禁用、State 列宽、六命中区断言；离屏截图
+    目视复核。复用 test_vmlistmodel 的拖拽落地测试。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Fri, 11 Dec 2026 22:40:00 +0800
+
 kvm-assistant (1.2.6-1) unstable; urgency=medium
 
   * 存储池（B5）：池列表加搜索、按名称/可用容量排序、★收藏置顶；收藏用
