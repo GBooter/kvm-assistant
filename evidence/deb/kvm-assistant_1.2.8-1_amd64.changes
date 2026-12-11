@@ -1,0 +1,31 @@
+Format: 1.8
+Date: Fri, 11 Dec 2026 23:10:00 +0800
+Source: kvm-assistant
+Binary: kvm-assistant
+Architecture: amd64
+Version: 1.2.8-1
+Distribution: unstable
+Urgency: medium
+Maintainer: KVM Assistant Dev <kvmassistant@users.noreply.github.com>
+Changed-By: KVM Assistant Dev <kvmassistant@users.noreply.github.com>
+Description:
+ kvm-assistant - KVM virtual machine assistant for deepin
+Changes:
+ kvm-assistant (1.2.8-1) unstable; urgency=medium
+ .
+   * 详情栏与菜单收敛（B4）：详情栏加 pin 按钮——固定后窄屏/切换虚拟机不再
+     自动收起；详情信息增强（开机自启字段）。
+   * 备注改为主窗内内联编辑（回车/失焦保存，不弹 QInputDialog）；日志改在
+     详情栏内子页展开，不再新建顶层 QDialog。
+   * 保留顶层弹窗的项：重命名（UEFI/NVRAM 校验）、换 ISO（文件对话框）、
+     配置（configtransaction 流程）；避免数据一致性风险，见规划 B4。
+   * 测试：ui-matrix 增加 pin/内联备注/日志子页/自启字段断言及 pin 行为测试。
+Checksums-Sha1:
+ aef85c4204fda39f6696d16429b605bc28a7f1bd 16066 kvm-assistant_1.2.8-1_amd64.buildinfo
+ 72f6d24154fdd64388d2e1898eb74fb793f0872a 1240496 kvm-assistant_1.2.8-1_amd64.deb
+Checksums-Sha256:
+ 5bf70802a19f8224d60905966a7ed77edfefa8986b0a0b528323ede2bd67232f 16066 kvm-assistant_1.2.8-1_amd64.buildinfo
+ c94d055350bca2208de3306127fffc0de49ec2f805b6d1e2932203c8129c99b6 1240496 kvm-assistant_1.2.8-1_amd64.deb
+Files:
+ 10b099c7ebb35e91cc7c62da7bf939f9 16066 utils optional kvm-assistant_1.2.8-1_amd64.buildinfo
+ 3cc1af23896996c198eda487b2c2ff19 1240496 utils optional kvm-assistant_1.2.8-1_amd64.deb
