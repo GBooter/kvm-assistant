@@ -1,12 +1,19 @@
 #include "vmrowdelegate.h"
 
+#include "base/vmstate.h"
 #include "vmlistmodel.h"
 
+#include <QAbstractItemModel>
 #include <QApplication>
+#include <QDrag>
+#include <QEvent>
 #include <QFontMetrics>
+#include <QIcon>
+#include <QMimeData>
+#include <QMouseEvent>
 #include <QPainter>
-#include <QPalette>
 #include <QStyle>
+#include <QWidget>
 
 namespace {
 
@@ -21,10 +28,11 @@ QColor withAlpha(QColor color, int alpha)
 
 } // namespace
 
-VmRowDelegate::VmRowDelegate(QObject *parent)
+VmRowDelegate::VmRowDelegate(QAbstractItemModel *model, QObject *parent)
     : QStyledItemDelegate(parent)
     // 值成员不能挂在 parent 下：QObject 析构时会 delete children，
     // 之后再析构成员就是二次释放。这里必须传 nullptr。
+    , m_model(model)
     , m_badge(nullptr)
 {
 }
@@ -37,25 +45,64 @@ QSize VmRowDelegate::sizeHint(const QStyleOptionViewItem &option,
     return size;
 }
 
+QRect VmRowDelegate::handleRect(const QRect &cellRect)
+{
+    return QRect(cellRect.left(), cellRect.top(), kHandleWidth, cellRect.height());
+}
+
+QRect VmRowDelegate::primaryRect(const QRect &cellRect)
+{
+    const int x = cellRect.left() + kBadgePad + kBadgeWidth + kButtonGap;
+    const int y = cellRect.top() + (cellRect.height() - kButtonSize) / 2;
+    return QRect(x, y, kButtonSize, kButtonSize);
+}
+
+QRect VmRowDelegate::moreRect(const QRect &cellRect)
+{
+    const int x = primaryRect(cellRect).right() + 1 + kButtonGap;
+    const int y = cellRect.top() + (cellRect.height() - kButtonSize) / 2;
+    return QRect(x, y, kButtonSize, kButtonSize);
+}
+
+VmRowDelegate::Zone VmRowDelegate::hitTest(const QRect &cellRect, int column,
+                                            const QPoint &pos)
+{
+    if (!cellRect.contains(pos))
+        return Zone::None;
+
+    if (column == VmListModel::Name) {
+        if (pos.x() < cellRect.left() + kHandleWidth)
+            return Zone::Handle;
+        return Zone::Name;
+    }
+    if (column == VmListModel::State) {
+        if (primaryRect(cellRect).contains(pos))
+            return Zone::Primary;
+        if (moreRect(cellRect).contains(pos))
+            return Zone::More;
+        return Zone::Badge;
+    }
+    if (column == VmListModel::Note)
+        return Zone::Note;
+    // 隐藏列（Vcpu/Memory/Ip）不参与命中，落到名称默认行为。
+    return Zone::Name;
+}
+
 void VmRowDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option,
                           const QModelIndex &index) const
 {
     // 行高不够时（例如被外部强制压缩）退回默认绘制，宁可朴素也不要画重叠。
-    if (option.rect.height() < kFirstLineHeight + 8) {
+    if (option.rect.height() < kFirstLineHeight) {
         QStyledItemDelegate::paint(painter, option, index);
         return;
     }
 
-    // 1) 背景 / 选中 / 交替行 / 焦点框：交给样式画，但屏蔽文字。
-    //    注意不能用 QStyledItemDelegate::paint —— 它内部会再次 initStyleOption，
-    //    把清掉的文字重新填回来，导致名称被画两遍。drawControl 直接用这份 option。
+    // 1) 背景 / 选中 / 焦点框：交给样式画，但屏蔽文字（避免名称被画两遍）。
     QStyleOptionViewItem opt = option;
     initStyleOption(&opt, index);
     const QString rawText = opt.text;
     opt.text.clear();
     opt.icon = QIcon();
-    // 只清 text 还不够：样式仍会把该单元格当作“有内容”来布局，
-    // 在高 DPI 下会多画一遍默认文字。连 HasDisplay 一起摘掉。
     opt.features.setFlag(QStyleOptionViewItem::HasDisplay, false);
     const QWidget *widget = option.widget;
     QStyle *style = widget ? widget->style() : QApplication::style();
@@ -79,31 +126,90 @@ void VmRowDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option,
     const QRect secondLine(content.left(), rect.top() + 31, content.width(), 18);
 
     if (index.column() == VmListModel::State) {
-        // 徽章只占第一行的高度，保证与名称同一基线，而不是浮在两行之间。
+        // 状态徽章限制在左 kBadgeWidth 内，右侧留给主操作与更多按钮。
         QStyleOptionViewItem badgeOpt = option;
         QRect badgeRect = rect;
+        badgeRect.setLeft(rect.left() + kBadgePad);
+        badgeRect.setWidth(kBadgeWidth);
         badgeRect.setHeight(kFirstLineHeight);
         badgeOpt.rect = badgeRect;
         m_badge.paint(painter, badgeOpt, index);
+
+        // 主操作与更多按钮：运行中/暂停=显示图标，关机=启动三角。
+        const auto stateValue = index.data(VmListModel::StateRole);
+        const int state = stateValue.isValid() ? stateValue.toInt() : -1;
+        const bool canStart = (state == static_cast<int>(vmstate::PowerState::Shutoff)
+                               || state == static_cast<int>(vmstate::PowerState::Unknown));
+
+        const auto drawButton = [&](const QRect &r, const QIcon &icon, Zone zone) {
+            if (m_hoverZone == zone) {
+                painter->setPen(Qt::NoPen);
+                painter->setBrush(withAlpha(option.palette.color(QPalette::Highlight), 90));
+                painter->drawRoundedRect(r.adjusted(0, 0, -1, -1), 5, 5);
+            }
+            icon.paint(painter, r.adjusted(3, 3, -3, -3));
+        };
+
+        // 关机态=启动（▶），运行/暂停态=打开显示（显示器图标），语义清晰不歧义。
+        drawButton(primaryRect(rect),
+                   style->standardIcon(canStart ? QStyle::SP_MediaPlay
+                                                : QStyle::SP_ComputerIcon,
+                                       &opt, widget),
+                   Zone::Primary);
+        // 更多：三点用文字绘制（无合适标准图标，且更小更轻量）。
+        {
+            if (m_hoverZone == Zone::More) {
+                painter->setPen(Qt::NoPen);
+                painter->setBrush(withAlpha(option.palette.color(QPalette::Highlight), 90));
+                painter->drawRoundedRect(moreRect(rect).adjusted(0, 0, -1, -1), 5, 5);
+            }
+            painter->setPen(primary);
+            QFont glyphFont = option.font;
+            glyphFont.setPointSizeF(glyphFont.pointSizeF() + 2);
+            painter->setFont(glyphFont);
+            painter->drawText(moreRect(rect), Qt::AlignCenter, QStringLiteral("\u00b7\u00b7\u00b7"));
+        }
     } else if (index.column() == VmListModel::Name) {
+        // A 区拖拽手柄：6 点 grip，常态淡、悬停加深。
+        const QRect handle = handleRect(rect);
+        const bool handleHot = (m_hoverZone == Zone::Handle);
+        const QColor gripColor = handleHot
+            ? option.palette.color(QPalette::Text)
+            : option.palette.color(QPalette::Mid);
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(gripColor);
+        const int cx = handle.center().x() - 3;
+        const int cy = rect.top() + 16;
+        for (int col = 0; col < 2; ++col) {
+            for (int row = 0; row < 3; ++row)
+                painter->drawEllipse(QRect(cx + col * 6, cy + row * 5, 3, 3));
+        }
+
+        // B 区名称与摘要：整体右移 kHandleWidth，给手柄让位。
+        QRect nameLine = firstLine;
+        nameLine.setLeft(firstLine.left() + kHandleWidth);
+        nameLine.setWidth(qMax(0, firstLine.width() - kHandleWidth));
         QFont nameFont = option.font;
         nameFont.setBold(true);
         nameFont.setPointSizeF(nameFont.pointSizeF() + 0.5);
         painter->setFont(nameFont);
         painter->setPen(primary);
-        painter->drawText(firstLine, Qt::AlignLeft | Qt::AlignVCenter,
+        painter->drawText(nameLine, Qt::AlignLeft | Qt::AlignVCenter,
                           QFontMetrics(nameFont).elidedText(rawText, Qt::ElideRight,
-                                                            firstLine.width()));
+                                                            nameLine.width()));
 
         const QString summary = index.data(VmListModel::SummaryRole).toString();
         if (!summary.isEmpty()) {
+            QRect summaryLine = secondLine;
+            summaryLine.setLeft(secondLine.left() + kHandleWidth);
+            summaryLine.setWidth(qMax(0, secondLine.width() - kHandleWidth));
             QFont summaryFont = option.font;
             summaryFont.setPointSizeF(qMax(6.0, summaryFont.pointSizeF() - 1.0));
             painter->setFont(summaryFont);
             painter->setPen(secondary);
-            painter->drawText(secondLine, Qt::AlignLeft | Qt::AlignVCenter,
+            painter->drawText(summaryLine, Qt::AlignLeft | Qt::AlignVCenter,
                               QFontMetrics(summaryFont).elidedText(summary, Qt::ElideRight,
-                                                                   secondLine.width()));
+                                                                   summaryLine.width()));
         }
     } else {
         // 备注等单行文本：与第一行对齐，避免挂在两行中间。
@@ -124,4 +230,86 @@ void VmRowDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option,
     }
 
     painter->restore();
+}
+
+void VmRowDelegate::updateHover(const QModelIndex &index, Zone zone)
+{
+    if (zone == m_hoverZone)
+        return;
+    const QModelIndex previous(m_pressedIndex);
+    m_hoverZone = zone;
+    // 通知视图重绘该行，让手柄/按钮 hover 态生效；不改任何数据。
+    Q_EMIT sizeHintChanged(index);
+    if (previous.isValid() && previous != index)
+        Q_EMIT sizeHintChanged(previous);
+    m_pressedIndex = index;
+}
+
+bool VmRowDelegate::editorEvent(QEvent *event, QAbstractItemModel *model,
+                                const QStyleOptionViewItem &option,
+                                const QModelIndex &index)
+{
+    Q_UNUSED(model)
+    if (!index.isValid() || (event->type() != QEvent::MouseButtonPress
+                             && event->type() != QEvent::MouseButtonRelease
+                             && event->type() != QEvent::MouseMove
+                             && event->type() != QEvent::Leave))
+        return false;
+    const auto *mouse = static_cast<QMouseEvent *>(event);
+    const QPoint pos = mouse->position().toPoint();
+    const Zone zone = hitTest(option.rect, index.column(), pos);
+
+    switch (event->type()) {
+    case QEvent::MouseMove:
+        updateHover(index, zone);
+        // 手柄区按下后移动超过阈值 -> 显式拖拽（仅手柄可拖）。
+        if (m_pressedZone == Zone::Handle && m_pressedIndex == index
+            && (pos - m_pressPos).manhattanLength() >= QApplication::startDragDistance()) {
+            m_pressedZone = Zone::None;
+            if (m_model && option.widget) {
+                const QModelIndexList indexes{index};
+                if (QMimeData *mime = m_model->mimeData(indexes)) {
+                    auto *drag = new QDrag(const_cast<QWidget *>(option.widget));
+                    drag->setMimeData(mime);
+                    drag->exec(Qt::MoveAction);
+                }
+            }
+            return true;
+        }
+        break;
+    case QEvent::MouseButtonPress:
+        if (mouse->button() != Qt::LeftButton)
+            return false;
+        m_pressedZone = zone;
+        m_pressPos = pos;
+        m_pressedIndex = index;
+        // 手柄/按钮区消费 press，避免视图据此开始整行选择或整行拖拽。
+        return zone == Zone::Handle || zone == Zone::Primary || zone == Zone::More;
+    case QEvent::MouseButtonRelease: {
+        if (mouse->button() != Qt::LeftButton)
+            return false;
+        const bool sameZone = (zone == m_pressedZone);
+        const Zone pressed = m_pressedZone;
+        m_pressedZone = Zone::None;
+        if (!sameZone)
+            return false;
+        if (pressed == Zone::Primary) {
+            Q_EMIT primaryActionRequested(index);
+            return true;
+        }
+        if (pressed == Zone::More) {
+            Q_EMIT moreRequested(index, mouse->globalPosition().toPoint());
+            return true;
+        }
+        if (pressed == Zone::Handle)
+            return true;  // 单击手柄：不触发选择，仅作视觉反馈
+        break;
+    }
+    case QEvent::Leave:
+        updateHover(index, Zone::None);
+        break;
+    default:
+        break;
+    }
+    return false;
 }

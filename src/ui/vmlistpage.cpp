@@ -1,5 +1,7 @@
 #include "vmlistpage.h"
 
+#include <DGuiApplicationHelper>
+
 #include "base/appconfig.h"
 #include "base/uitokens.h"
 #include "base/domaincopy.h"
@@ -54,6 +56,8 @@
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
+
+DGUI_USE_NAMESPACE
 
 VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient *helper,
                        QWidget *parent)
@@ -246,7 +250,9 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     // 去掉表格网格线，让它更像“一行一台”的列表，而不是电子表格。
     m_view->setShowGrid(false);
     m_view->setFrameShape(QFrame::NoFrame);
-    m_view->setDragEnabled(true);
+    // B3：整行拖拽改为仅手柄区可拖（委托 editorEvent 显式 QDrag），
+    // 否则会从任意位置发起拖拽、吞掉行内 D/E 按钮的点击。
+    m_view->setDragEnabled(false);
     m_view->setAcceptDrops(true);
     m_view->setDropIndicatorShown(true);
     // 行内拖拽是“插入到某行前后”，不是覆盖该行内容。
@@ -262,14 +268,21 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     m_view->horizontalHeader()->setVisible(false);
     m_view->horizontalHeader()->setSectionResizeMode(QHeaderView::Fixed);
     m_view->horizontalHeader()->setSectionResizeMode(VmListModel::Name, QHeaderView::Stretch);
-    // 徽章比纯文字宽（色点 + 内边距），按内容撑列会截断，改为固定宽度。
-    m_view->horizontalHeader()->resizeSection(VmListModel::State, 92);
+    // B3：State 列加宽以容纳「状态徽章 + 主操作 + 更多」（见分区稿）。
+    m_view->horizontalHeader()->resizeSection(VmListModel::State,
+                                               VmRowDelegate::kStateColumnWidth);
     m_view->horizontalHeader()->resizeSection(VmListModel::Note, 176);
     // CPU / 内存 / IP 并入名称下方摘要，列本身不再占宽度。
     m_view->setColumnHidden(VmListModel::Vcpu, true);
     m_view->setColumnHidden(VmListModel::Memory, true);
     m_view->setColumnHidden(VmListModel::Ip, true);
-    m_view->setItemDelegate(new VmRowDelegate(m_view));
+    auto *rowDelegate = new VmRowDelegate(m_model, m_view);
+    m_view->setItemDelegate(rowDelegate);
+    // B3：行内主操作 / 更多菜单由委托发信号，回到页面接现有业务槽。
+    connect(rowDelegate, &VmRowDelegate::primaryActionRequested,
+            this, &VmListPage::onRowPrimaryAction);
+    connect(rowDelegate, &VmRowDelegate::moreRequested,
+            this, &VmListPage::onRowMoreRequested);
     m_stack->addWidget(m_view);
 
     m_emptyLabel = new QLabel(tr("暂无虚拟机。若刚启动 libvirtd，请点击「刷新」。"), m_stack);
@@ -1457,6 +1470,90 @@ void VmListPage::onViewContextMenu(const QPoint &pos)
     connect(open, &QAction::triggered, this, &VmListPage::openDisplayForSelection);
 
     menu.exec(m_view->viewport()->mapToGlobal(pos));
+}
+
+void VmListPage::onRowPrimaryAction(const QModelIndex &index)
+{
+    if (!index.isValid())
+        return;
+    // 行内按钮点击不改变选择语义：先把目标行设为唯一选中，再走现有业务槽。
+    m_view->selectionModel()->select(index, QItemSelectionModel::ClearAndSelect
+                                     | QItemSelectionModel::Rows);
+    const auto *info = m_model->domainAt(index.row());
+    if (!info)
+        return;
+    const bool canStart = (info->state == vmstate::PowerState::Shutoff
+                           || info->state == vmstate::PowerState::Unknown);
+    if (canStart) {
+        if (m_startAction->isEnabled())
+            m_startAction->trigger();
+    } else {
+        // 运行/暂停/休眠等：打开显示（openDisplay 内部会校验 canOpenDisplay）。
+        openDisplay(info->name);
+    }
+}
+
+void VmListPage::onRowMoreRequested(const QModelIndex &index, const QPoint &globalPos)
+{
+    if (!index.isValid())
+        return;
+    m_view->selectionModel()->select(index, QItemSelectionModel::ClearAndSelect
+                                     | QItemSelectionModel::Rows);
+
+    QMenu menu(this);
+    const auto add = [this](QMenu *m, QAction *a) { if (a) m->addAction(a); };
+
+    // 1 显示：高频安全项。
+    add(&menu, m_viewAction);
+    add(&menu, m_configureAction);
+    menu.addSeparator();
+
+    // 2 电源·常规。
+    add(&menu, m_startAction);
+    add(&menu, m_shutdownAction);
+    add(&menu, m_rebootAction);
+    add(&menu, m_pauseAction);
+    add(&menu, m_resumeAction);
+    menu.addSeparator();
+
+    // 3 电源·强制：危险色文字 + 组标题，二次确认由原有 action 内部保留。
+    // 用独立的临时 action 上色（富文本），trigger 转发给共享 action，避免
+    // 改动共享 action 文案影响顶部工具栏。
+    const auto helper = DGuiApplicationHelper::instance();
+    const bool dark = helper && helper->themeType() == DGuiApplicationHelper::DarkType;
+    const QString dangerHex = uitokens::roleColor(
+        dark ? uitokens::Theme::Dark : uitokens::Theme::Light,
+        uitokens::Role::Danger);
+    const auto dangerText = [&dangerHex](const QString &text) {
+        return QStringLiteral("<span style=\"color:%1;\">%2</span>").arg(dangerHex, text);
+    };
+    auto *forceTitle = menu.addAction(dangerText(tr("电源·强制（危险）")));
+    forceTitle->setEnabled(false);
+    QFont f = forceTitle->font();
+    f.setBold(true);
+    forceTitle->setFont(f);
+    const auto addForce = [&](QAction *source, const QString &label) {
+        if (!source)
+            return;
+        auto *proxy = menu.addAction(dangerText(label));
+        proxy->setEnabled(source->isEnabled());
+        connect(proxy, &QAction::triggered, this, [source] { source->trigger(); });
+    };
+    addForce(m_forceRebootAction, tr("强制重启"));
+    addForce(m_forceOffAction, tr("强制关机"));
+    menu.addSeparator();
+
+    // 4 维护。
+    add(&menu, m_saveAction);
+    add(&menu, m_restoreAction);
+    add(&menu, m_discardAction);
+    add(&menu, m_renameAction);
+    add(&menu, m_noteAction);
+    add(&menu, m_mediaAction);
+    add(&menu, m_sendKeyAction);
+    add(&menu, m_logAction);
+
+    menu.exec(globalPos);
 }
 
 bool VmListPage::eventFilter(QObject *watched, QEvent *event)

@@ -6,6 +6,7 @@
 #include "base/libvirttypes.h"
 #include "base/vmorganization.h"
 
+#include <QModelIndex>
 #include <QPoint>
 #include <QWidget>
 
@@ -59,6 +60,9 @@ signals:
 
 private slots:
     void updateActions();
+    // B3 行内操作：委托命中区发来的信号，接现有业务槽。
+    void onRowPrimaryAction(const QModelIndex &index);
+    void onRowMoreRequested(const QModelIndex &index, const QPoint &globalPos);
     void importBackup();
     void onFolderSelected();
     void onOrderChanged();

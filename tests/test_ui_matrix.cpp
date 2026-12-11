@@ -7,6 +7,7 @@
 #include "ui/mainwindow.h"
 #include "ui/vmdetailpage.h"
 #include "ui/viewertabbar.h"
+#include "ui/vmrowdelegate.h"
 #include "ui/vmlistmodel.h"
 #include "ui/vmlistpage.h"
 
@@ -170,6 +171,37 @@ static void testVmListPage(DApplication &app, const QString &scale, LibvirtServi
     auto *overviewCount = page.findChild<QLabel *>(QStringLiteral("vmOverviewCount"));
     auto *detailName = page.findChild<QLabel *>(QStringLiteral("vmDetailName"));
     auto *table = page.findChild<QTableView *>(QStringLiteral("vmTableView"));
+
+    // B3 行内交互分区：整行拖拽禁用（仅手柄可拖）、State 列加宽、委托命中区。
+    if (table) {
+        check(!table->dragEnabled(), "B3 whole-row drag disabled");
+        check(table->acceptDrops(), "B3 table still accepts drops");
+        check(table->horizontalHeader()->sectionSize(VmListModel::State)
+                  == VmRowDelegate::kStateColumnWidth,
+              "B3 state column widened for inline actions");
+    }
+    {
+        const QRect nameRect(0, 0, 400, VmRowDelegate::kRowHeight);
+        check(VmRowDelegate::hitTest(nameRect, VmListModel::Name, QPoint(8, 20))
+                  == VmRowDelegate::Zone::Handle, "B3 handle zone at name left");
+        check(VmRowDelegate::hitTest(nameRect, VmListModel::Name, QPoint(100, 20))
+                  == VmRowDelegate::Zone::Name, "B3 name zone after handle");
+        const QRect stateRect(0, 0, VmRowDelegate::kStateColumnWidth,
+                              VmRowDelegate::kRowHeight);
+        check(VmRowDelegate::hitTest(stateRect, VmListModel::State,
+                                     QPoint(VmRowDelegate::kBadgePad + 20, 20))
+                  == VmRowDelegate::Zone::Badge, "B3 badge zone");
+        // D/E 按钮中心点命中测试（与 paint 共用矩形）。
+        const int primaryX = VmRowDelegate::kBadgePad + VmRowDelegate::kBadgeWidth
+                             + VmRowDelegate::kButtonGap + VmRowDelegate::kButtonSize / 2;
+        const int moreX = primaryX + VmRowDelegate::kButtonGap + VmRowDelegate::kButtonSize;
+        check(VmRowDelegate::hitTest(stateRect, VmListModel::State,
+                                     QPoint(primaryX, VmRowDelegate::kRowHeight / 2))
+                  == VmRowDelegate::Zone::Primary, "B3 primary button zone");
+        check(VmRowDelegate::hitTest(stateRect, VmListModel::State,
+                                     QPoint(moreX, VmRowDelegate::kRowHeight / 2))
+                  == VmRowDelegate::Zone::More, "B3 more button zone");
+    }
 
     check(detailPane && detailPane->isVisible(), "wide layout shows detail pane");
     check(folderPane && folderPane->isVisible(), "wide layout shows folder pane");
