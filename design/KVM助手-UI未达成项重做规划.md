@@ -38,7 +38,8 @@
 | B5 | **已完成（2026-12-10）** | 1.2.6-1 | 存储/ISO 加搜索/排序/收藏置顶，选中项按 UserRole 找回修正映射；storage-iso-view 16 checks；ui-matrix 全过 |
 | B3 | **已完成（2026-12-11）** | 1.2.7-1 | 六命中区+手柄拖拽互斥+行内主操作+四组菜单危险色；ui-matrix 断言全过、截图复核；设计稿 §10 记实测差异 |
 | B4 | **已完成（2026-12-11）** | 1.2.8-1 | 详情 pin + 自启字段；备注内联、日志子页收敛；重命名/ISO/配置保留弹窗（数据一致性）；ui-matrix 断言全过 |
-| B6/B7 | 待施工 | — | 见 §3 授权节奏 |
+| B6 | **已完成（2026-12-12）** | 1.2.9-1 | ★常用虚拟分组+右键增删+favorites 字段 JSON 兼容+重命名迁移；vmorganization 35 checks、ui-matrix 全过 |
+| B7 | 待施工 | — | 见 §3 授权节奏 |
 
 ---
 
@@ -179,7 +180,7 @@
 
 ### P1 · 文件夹分类
 
-#### 【B6】"常用"分类 + 死代码清理 —— 部分实现
+#### 【B6】"常用"分类 + 死代码清理 —— 已完成（1.2.9-1，2026-12-12）
 - **现状**：`src/ui/vmlistpage.cpp:1180-1271` 生成"全部 / 未分类 / 我的文件夹"三类，无"常用"；`src/base/vmorganization.h:20-24` 的 `Data` 只有 `folders/assignments/order`，无 favorites 字段。全 `src` 搜"常用"只命中无关注释。
 - **目标**：加"常用"虚拟分组（置顶）；`vmorg::Data` 加 favorites + JSON 兼容读取（旧文件缺字段不崩）。
 - **影响文件**：`src/base/vmorganization.cpp/.h`（结构 + `toJson`/`load` 兼容）、`src/ui/vmlistpage.cpp/.h`（分组 UI + 右键加入/移出常用）、`tests`（迁移用例）。
@@ -187,6 +188,12 @@
 - **验收口径**：
   - 断言：旧 JSON（无 favorites）加载成功且常用为空；加入常用后置顶显示；跨重启保留。
   - 回归：`vmorganization` 相关测试 + 拖拽归类/排序端到端。
+
+- **实施结果（2026-12-12）**：
+  - `vmorg::Data` 加 `QStringList favorites`；`toJson` 写 `favorites` 数组（空名跳过）；`fromJson` 读并去重、缺字段→空（向后兼容）；`renameDomain` 同步迁移 favorites。
+  - `VmListModel` 加 `kFavorites="__favorites__"`；`domainInCurrentFolder` 对常用按 `m_org.favorites.contains(name)` 过滤（与归属无关，跨文件夹）。
+  - `vmlistpage`：`rebuildFolderList` 在"全部"之后、"未分类"之前插入"★ 常用 (N)"，空时也显示并带引导 tooltip（保证可发现）；列表右键加「加入常用/移出常用」（全选已常用→移出）；新增 `setFavorites(names,bool)` 持久化并刷新，在常用视图移出时回「全部」；文件夹右键 `isSystem`、拖拽 DragMove/Drop 均排除 kFavorites（拖到常用不归类）。
+  - 断言：`test_vmorganization` 35 checks（新增 favorites 往返、旧 JSON 无字段→空、重复/空名去重、重命名迁移）；`test_ui_matrix` 增常用分组存在 + 切常用空视图/回全部恢复断言。
 
 ### P2 · 设计系统
 

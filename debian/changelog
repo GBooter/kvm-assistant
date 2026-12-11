@@ -1,3 +1,16 @@
+kvm-assistant (1.2.9-1) unstable; urgency=medium
+
+  * 文件夹分类（B6）：新增"★ 常用"虚拟分组（置顶，跨文件夹收藏），空时
+    也显示并带引导提示；列表右键可「加入常用 / 移出常用」，在常用视图下
+    移出会回到「全部」。常用随重命名自动迁移。
+  * 数据兼容：vmorg::Data 新增 favorites 字段，toJson/fromJson 支持；旧
+    JSON 缺该字段时加载为空（向后兼容，不崩）。
+  * 拖拽：拖到"常用"分组不触发归类（与"全部"一致）。
+  * 测试：vmorganization 增加 favorites 往返/旧 JSON 兼容/重复去重/重命名
+    迁移断言；ui-matrix 增加常用分组存在与筛选断言。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Sat, 12 Dec 2026 07:30:00 +0800
+
 kvm-assistant (1.2.8-1) unstable; urgency=medium
 
   * 详情栏与菜单收敛（B4）：详情栏加 pin 按钮——固定后窄屏/切换虚拟机不再
