@@ -39,7 +39,7 @@
 | B3 | **已完成（2026-12-11）** | 1.2.7-1 | 六命中区+手柄拖拽互斥+行内主操作+四组菜单危险色；ui-matrix 断言全过、截图复核；设计稿 §10 记实测差异 |
 | B4 | **已完成（2026-12-11）** | 1.2.8-1 | 详情 pin + 自启字段；备注内联、日志子页收敛；重命名/ISO/配置保留弹窗（数据一致性）；ui-matrix 断言全过 |
 | B6 | **已完成（2026-12-12）** | 1.2.9-1 | ★常用虚拟分组+右键增删+favorites 字段 JSON 兼容+重命名迁移；vmorganization 35 checks、ui-matrix 全过 |
-| B7 | 待施工 | — | 见 §3 授权节奏 |
+| B7 | **已完成（2026-12-12）** | 1.3.0-1 | TextEmphasis+textColorStyle 令牌收敛 4 处手拼 rgba 次要文字色；uitokens 96 checks 全过；八批收官 |
 
 ---
 
@@ -213,7 +213,7 @@
   - 验收：`uitokens` 91 checks 全过（含 72 组组合断言 + WCAG 计算自检 + 几何令牌 + 旧 API 回归）；全量 ctest 46/48（仅既有 appconfig/libvirtwrite 环境性失败）。报告 `evidence/P2/contrast/CONTRAST.md`。
   - 坑：Qt6 移除 `QString::midRef()`，改用 `mid()`；WCAG 线性化是 `pow(x,2.4)` 不是平方，误写会让对比度系统性偏低。
 
-#### 【B7】散落样式收敛到令牌 —— 部分实现（收尾批次）
+#### 【B7】散落样式收敛到令牌 —— 已完成（1.3.0-1，2026-12-12，八批收官）
 - **现状**：各页 `setStyleSheet` 全是内联字符串（`envmanagerpage.cpp:127`、`vmlistpage.cpp:285`、`vmdetailpage.cpp:237,297` 等 26+ 处）。
 - **目标**：B0~B6 稳定后，分批把这些内联色值替换为令牌函数调用；如需全局 QSS，按亮/暗两套、由 DTK 主题信号驱动 apply。
 - **影响文件**：全 `src/ui/*.cpp`、`src/base/uitokens.*`、可能新增 `.qss` 资源。
@@ -221,6 +221,14 @@
 - **验收口径**：
   - 断言：亮/暗主题切换后各页截图与 B0 基线一致（像素差阈值内）。
   - 截图：四页 × 亮暗（沿用 T-17 口径）。
+
+- **实施结果（2026-12-12）**：
+  - 盘点结论：真正需收敛的是**手拼 `rgba(...)` 的次要文字色样板**（4 处 `setAlpha(190)` + 四段 `arg(r).arg(g).arg(b).arg(a)`）；其余内联样式已走 `uitokens::errorTextStyle()/successTextStyle()` 或 `palette(mid/highlight)` 主题自适应，无需重复替换。
+  - `uitokens` 新增 `TextEmphasis{Primary=255,Secondary=190,Tertiary=145}`、`textAlpha()`、`textColorStyle(baseHex, emphasis)`（复用内部 hex 解析，非法 hex 退化为纯色）。
+  - 收敛点：`viewertabbar.cpp`（计数）、`vmlistpage.cpp`（总览提示 / 表单标签 / 文件夹小节标题）——共 4 处改为 `uitokens::textColorStyle(palette().color(QPalette::Text).name(), Secondary)`；小节标题 `setForeground(QColor)` 用 `textAlpha(Secondary)`。
+  - 绘制层局部 alpha（`vmrowdelegate.cpp` 的 withAlpha 145/180）保持不变——那是 QColor 绘制而非 QSS，改动会触及刚验证的 B3，风险不对等。
+  - 验收：`uitokens` 96 checks（新增 textAlpha×3 + textColorStyle×2；72 组亮暗对比度仍全 PASS）；`ui-matrix`/`ui-matrix-hidpi` 通过（截图无回归）。
+  - 未做全局 `.qss` 资源：现有收敛方式（按控件 setStyleSheet 拼令牌串）已满足一致性，引入全局 QSS 反而增加主题信号驱动复杂度，收益不足。
 
 ---
 
