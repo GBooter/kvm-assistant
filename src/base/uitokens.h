@@ -50,6 +50,16 @@ QString roleColor(Theme theme, Role role);
 QString spacingToken(int step);   // step ∈ {1,2,3,4,6,8,12,16}，返回 "Npx"
 QString radiusToken(int size);    // size ∈ {8,12,16}，返回 "Npx"
 
+// ---------- 文字弱化层级（B7） ----------
+// 次要/弱化文字的统一透明度，替代各页散落的 190/145 魔法数。
+//   Primary=255（不透明）· Secondary=190（次要说明）· Tertiary=145（更弱的辅助文字）
+enum class TextEmphasis { Primary, Secondary, Tertiary };
+int textAlpha(TextEmphasis emphasis);
+
+// 生成 "color: rgba(r,g,b,a);"，baseHex 通常取 palette().color(QPalette::Text).name()，
+// 这样既随主题（亮暗）自适应，又让透明度走统一语义。无效 hex 退化为不透明纯色。
+QString textColorStyle(const QString &baseHex, TextEmphasis emphasis);
+
 // ---------- WCAG 2.1 对比度 ----------
 // 相对亮度：sRGB 分量线性化后按 0.2126R+0.7152G+0.0722B 加权。
 // 入参为 "#rrggbb"；无效输入返回 -1。

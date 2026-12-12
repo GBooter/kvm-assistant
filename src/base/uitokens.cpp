@@ -144,6 +144,25 @@ bool meetsLargeTextAA(const QString &fg, const QString &bg)
     return contrastRatio(fg, bg) >= 3.0;
 }
 
+int textAlpha(TextEmphasis emphasis)
+{
+    switch (emphasis) {
+    case TextEmphasis::Primary:   return 255;
+    case TextEmphasis::Secondary: return 190;
+    case TextEmphasis::Tertiary:  return 145;
+    }
+    return 255;
+}
+
+QString textColorStyle(const QString &baseHex, TextEmphasis emphasis)
+{
+    int r = 0, g = 0, b = 0;
+    if (!parseHex(baseHex, r, g, b))
+        return QStringLiteral("color: %1;").arg(baseHex);  // 非法 hex 退化为纯色
+    return QStringLiteral("color: rgba(%1,%2,%3,%4);")
+        .arg(r).arg(g).arg(b).arg(textAlpha(emphasis));
+}
+
 // ---------- 向后兼容（旧 API，返回值保持不变） ----------
 QString errorColor()
 {

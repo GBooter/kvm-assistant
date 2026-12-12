@@ -1,5 +1,7 @@
 #include "viewertabbar.h"
 
+#include "base/uitokens.h"
+
 #include <QApplication>
 #include <QGuiApplication>
 #include <QIcon>
@@ -63,11 +65,9 @@ ViewerTabBar::ViewerTabBar(QWidget *parent)
     QFont countFont = m_count->font();
     countFont.setPointSizeF(countFont.pointSizeF() - 1);
     m_count->setFont(countFont);
-    QColor muted = palette().color(QPalette::Text);
-    muted.setAlpha(190);
-    m_count->setStyleSheet(QStringLiteral("color: rgba(%1,%2,%3,%4);")
-                               .arg(muted.red()).arg(muted.green())
-                               .arg(muted.blue()).arg(muted.alpha()));
+    // B7：次要文字色用令牌（palette Text + 统一透明度），不再手拼 rgba。
+    m_count->setStyleSheet(uitokens::textColorStyle(
+        palette().color(QPalette::Text).name(), uitokens::TextEmphasis::Secondary));
     layout->addWidget(m_count);
 
     const bool dark = palette().color(QPalette::Window).lightness() < 128;

@@ -115,6 +115,22 @@ int main(int, char **)
     check(uitokens::radiusToken(12) == QStringLiteral("12px"), "radius 12");
     check(uitokens::radiusToken(10).isEmpty(), "invalid radius");
 
+    // ---------- B7 文字弱化层级 ----------
+    check(uitokens::textAlpha(uitokens::TextEmphasis::Primary) == 255,
+          "textAlpha primary opaque");
+    check(uitokens::textAlpha(uitokens::TextEmphasis::Secondary) == 190,
+          "textAlpha secondary 190");
+    check(uitokens::textAlpha(uitokens::TextEmphasis::Tertiary) == 145,
+          "textAlpha tertiary 145");
+    check(uitokens::textColorStyle(QStringLiteral("#16212b"),
+                                   uitokens::TextEmphasis::Secondary)
+              == QStringLiteral("color: rgba(22,33,43,190);"),
+          "textColorStyle builds rgba from hex");
+    check(uitokens::textColorStyle(QStringLiteral("not-a-color"),
+                                   uitokens::TextEmphasis::Primary)
+              == QStringLiteral("color: not-a-color;"),
+          "textColorStyle falls back on invalid hex");
+
     // ---------- 亮/暗两套：所有前景 × 所有背景 ≥ 4.5:1 ----------
     const uitokens::Theme themes[] = {uitokens::Theme::Light, uitokens::Theme::Dark};
     for (uitokens::Theme theme : themes) {

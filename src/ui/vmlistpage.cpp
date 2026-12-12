@@ -346,11 +346,9 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     m_overviewHint = new QLabel(tr("选中一台虚拟机查看详情；把虚拟机拖到左侧文件夹即可归类。"),
                                 overview);
     m_overviewHint->setWordWrap(true);
-    QColor hintColor = palette().color(QPalette::Text);
-    hintColor.setAlpha(190);
-    m_overviewHint->setStyleSheet(QStringLiteral("color: rgba(%1,%2,%3,%4);")
-                                      .arg(hintColor.red()).arg(hintColor.green())
-                                      .arg(hintColor.blue()).arg(hintColor.alpha()));
+    // B7：次要文字色走令牌。
+    m_overviewHint->setStyleSheet(uitokens::textColorStyle(
+        palette().color(QPalette::Text).name(), uitokens::TextEmphasis::Secondary));
     overviewLayout->addWidget(m_overviewCount);
     overviewLayout->addWidget(m_overviewBreakdown);
     overviewLayout->addSpacing(8);
@@ -408,11 +406,9 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     noteStack->addWidget(m_detailNote);
     noteStack->addWidget(m_noteEdit);
     form->addRow(tr("备注"), noteStack);
-    QColor labelColor = palette().color(QPalette::Text);
-    labelColor.setAlpha(190);
-    const QString labelStyle = QStringLiteral("color: rgba(%1,%2,%3,%4);")
-                                   .arg(labelColor.red()).arg(labelColor.green())
-                                   .arg(labelColor.blue()).arg(labelColor.alpha());
+    // B7：表单标签的次要文字色走令牌。
+    const QString labelStyle = uitokens::textColorStyle(
+        palette().color(QPalette::Text).name(), uitokens::TextEmphasis::Secondary);
     for (QWidget *field : {static_cast<QWidget *>(m_detailCpu),
                            static_cast<QWidget *>(m_detailMemory),
                            static_cast<QWidget *>(m_detailIp),
@@ -1366,7 +1362,7 @@ void VmListPage::rebuildFolderList()
             sectionFont.setPointSizeF(sectionFont.pointSizeF() - 1);
             section->setFont(sectionFont);
             QColor sectionColor = palette().color(QPalette::Text);
-            sectionColor.setAlpha(190);
+            sectionColor.setAlpha(uitokens::textAlpha(uitokens::TextEmphasis::Secondary));
             section->setForeground(sectionColor);
         }
 
