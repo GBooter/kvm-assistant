@@ -33,7 +33,9 @@
 #include <QSplitter>
 #include <QTableWidget>
 #include <QMimeData>
+#include <QMouseEvent>
 #include <QPixmap>
+#include <QStyleOptionViewItem>
 #include <QPushButton>
 #include <QStackedWidget>
 #include <QTabBar>
@@ -559,6 +561,257 @@ static void testVmListPage(DApplication &app, const QString &scale, LibvirtServi
             app.processEvents();
             check(detailStack->currentIndex() != 4, "1.3.3 back leaves config page");
         }
+    }
+
+    // ── 行内点击自动化（B3/B4 交互链路）───────────────────────────────
+    // 此前只有 hitTest() 的几何断言 + 源码接线断言，没有真实 event 派发；
+    // 若 editorEvent 的坐标口径/事件类型与 Qt 实际转发不符，测试也会全绿。
+    // 这里补两条独立验证：
+    //   ① 委托直调：option.rect 局部坐标下 press+release 能发射信号（契约层）；
+    //   ② 视图派发：QMouseEvent 经 viewport -> view -> delegate 的完整链路（集成层）。
+    // 业务槽会真的启动/打开显示，测试中先切断 delegate->page 连线，只观测委托信号。
+    if (table) {
+        // 真实拖拽的前提：view 必须接受 drag 进入事件，否则光标变"禁止"、drop 永不触发。
+        // B3 关掉了整行 dragEnabled 改为手柄显式 QDrag，若漏设 dragDropMode，
+        // view 默认 NoDragDrop / viewport 不接收，就会表现为"手柄能按但拖不动"。
+        {
+            QMimeData mime;
+            mime.setData(QString::fromUtf8(VmListModel::kVmNameMime),
+                         QByteArray("web-prod-01"));
+            const QRect probeRect = table->visualRect(table->model()->index(1, VmListModel::Name));
+            check(probeRect.isValid() && probeRect.width() > 0,
+                  "drag: probe row laid out");
+            // 拖拽可用的三个前提——每一层单独出错都会表现为"手柄能按但拖不动、
+            // 光标变禁止"，且三者都是 1.3.5 V1 手点复验实际踩到的坑：
+            //  1) mode 必须是 InternalMove：Qt 只在该模式下接受"自己拖自己"的 drop；
+            //  2) dragEnabled 必须是 false：整行不发起拖拽，只有手柄区显式 QDrag；
+            //  3) 模型必须覆盖 canDropMimeData：基类默认返回 false，会让 view 在
+            //     dragEnter 探测阶段就判定不可 drop。
+            // 注意：不在此断言 QDragEnterEvent::isAccepted()——offscreen 平台没有
+            // 注册原生 drop site，QWidget::event 会丢弃 drag 事件，即使实现正确
+            // 也会假失败（V1 上的真实拖拽才是权威，见复验记录）。
+            // 只断言"不是原始的 NoDragDrop"：dragEnabled=false 时 Qt 的
+            // dragDropMode() getter 会做内部换算（DragDrop→DragOnly 等），
+            // 对 InternalMove 的精确返回值不是稳定契约，断言死值会假失败。
+            check(table->dragDropMode() != QAbstractItemView::NoDragDrop,
+                  "drag: view is configured as a drop target");
+            check(!table->dragEnabled(), "drag: view does not start row drags itself");
+            check(table->acceptDrops(), "drag: view accepts drops");
+            check(table->viewport()->acceptDrops(), "drag: viewport accepts drops");
+            check(table->model()->canDropMimeData(&mime, Qt::MoveAction, 1, 0, QModelIndex()),
+                  "drag: model accepts drop payload (Move)");
+            // IgnoreAction 是 dragEnter/dragMove 的探测动作，必须同样放行。
+            check(table->model()->canDropMimeData(&mime, Qt::IgnoreAction, 1, 0, QModelIndex()),
+                  "drag: model accepts drop probe (IgnoreAction)");
+            // 反过来：非本应用 MIME 必须拒绝，避免接受任意外部拖拽。
+            QMimeData foreign;
+            foreign.setText(QStringLiteral("x"));
+            check(!table->model()->canDropMimeData(&foreign, Qt::MoveAction, 1, 0, QModelIndex()),
+                  "drag: model rejects foreign mime");
+        }
+
+        auto *rowDelegate = qobject_cast<VmRowDelegate *>(table->itemDelegate());
+        check(rowDelegate != nullptr, "inline click: VmRowDelegate installed on view");
+        if (rowDelegate) {
+            QObject::disconnect(rowDelegate, nullptr, &page, nullptr);
+
+            int primaryHits = 0;
+            int moreHits = 0;
+            int lastPrimaryRow = -1;
+            QObject::connect(rowDelegate, &VmRowDelegate::primaryActionRequested,
+                             &page, [&](const QModelIndex &i) {
+                                 ++primaryHits;
+                                 lastPrimaryRow = i.row();
+                             });
+            QObject::connect(rowDelegate, &VmRowDelegate::moreRequested,
+                             &page, [&](const QModelIndex &, const QPoint &) { ++moreHits; });
+
+            const QModelIndex stateIdx = table->model()->index(0, VmListModel::State);
+            const QModelIndex nameIdx = table->model()->index(0, VmListModel::Name);
+            check(stateIdx.isValid() && nameIdx.isValid(), "inline click: first row exists");
+            const QRect stateCell = table->visualRect(stateIdx);
+            const QRect nameCell = table->visualRect(nameIdx);
+            check(stateCell.width() > 0 && nameCell.width() > 0,
+                  "inline click: first row laid out");
+
+            // D/E 按钮中心点（与 paint / hitTest 共用常量）。
+            const int primaryX = stateCell.left() + VmRowDelegate::kBadgePad
+                                 + VmRowDelegate::kBadgeWidth + VmRowDelegate::kButtonGap
+                                 + VmRowDelegate::kButtonSize / 2;
+            const int moreX = primaryX + VmRowDelegate::kButtonGap + VmRowDelegate::kButtonSize;
+            const int btnY = stateCell.center().y();
+
+            // 视图派发：真实 QMouseEvent 送进 viewport。
+            auto clickAt = [&](const QPoint &vp) {
+                const QPointF global(table->viewport()->mapToGlobal(vp));
+                QMouseEvent press(QEvent::MouseButtonPress, QPointF(vp), global,
+                                  Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+                QApplication::sendEvent(table->viewport(), &press);
+                QMouseEvent release(QEvent::MouseButtonRelease, QPointF(vp), global,
+                                    Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+                QApplication::sendEvent(table->viewport(), &release);
+                app.processEvents();
+            };
+
+            // ① 主操作按钮：一次点击恰好一次信号，且携带被点行。
+            primaryHits = 0;
+            lastPrimaryRow = -1;
+            clickAt(QPoint(primaryX, btnY));
+            check(primaryHits == 1, "inline click: primary emits exactly once");
+            check(lastPrimaryRow == 0, "inline click: primary signal carries clicked row");
+
+            // 重复点击不产生粘滞状态（press/release 成对复位）。
+            clickAt(QPoint(primaryX, btnY));
+            check(primaryHits == 2, "inline click: second click emits again");
+
+            // ② 更多按钮：只发 moreRequested，不误触主操作。
+            moreHits = 0;
+            clickAt(QPoint(moreX, btnY));
+            check(moreHits == 1, "inline click: more emits exactly once");
+            check(primaryHits == 2, "inline click: more does not trigger primary");
+
+            // ③ 名称区（手柄右侧）：不发任何行内动作，交回视图默认选中。
+            primaryHits = 0;
+            moreHits = 0;
+            table->clearSelection();
+            clickAt(QPoint(nameCell.left() + VmRowDelegate::kHandleWidth + 40,
+                           nameCell.center().y()));
+            check(primaryHits == 0 && moreHits == 0,
+                  "inline click: name area emits no inline action");
+            check(table->selectionModel()->isRowSelected(0, QModelIndex()),
+                  "inline click: name area keeps default row selection");
+
+            // ④ 手柄区：press 被消费——不发动作、也不选中行（防止误触发）。
+            primaryHits = 0;
+            moreHits = 0;
+            table->clearSelection();
+            clickAt(QPoint(nameCell.left() + 8, nameCell.center().y()));
+            check(primaryHits == 0 && moreHits == 0,
+                  "inline click: handle area emits no action");
+            check(!table->selectionModel()->isRowSelected(0, QModelIndex()),
+                  "inline click: handle press does not select row");
+
+            // ⑤ 委托直调契约：局部坐标下 press+release 命中主操作并发信号。
+            //    与 ②③④ 的视图派发互补——若 Qt 转发口径变化，②③④ 会失败，
+            //    而这条仍能定位是「委托逻辑」还是「事件转发」的问题。
+            {
+                int directHits = 0;
+                QObject::connect(rowDelegate, &VmRowDelegate::primaryActionRequested,
+                                 &page, [&](const QModelIndex &) { ++directHits; });
+                QStyleOptionViewItem opt;
+                opt.rect = QRect(0, 0, VmRowDelegate::kStateColumnWidth,
+                                 VmRowDelegate::kRowHeight);
+                const QPoint local = QPoint(primaryX - stateCell.left(),
+                                            VmRowDelegate::kRowHeight / 2);
+                check(VmRowDelegate::hitTest(opt.rect, VmListModel::State, local)
+                          == VmRowDelegate::Zone::Primary,
+                      "inline click: local hitTest resolves primary");
+                QMouseEvent dPress(QEvent::MouseButtonPress, QPointF(local), QPointF(local),
+                                   Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+                QMouseEvent dRelease(QEvent::MouseButtonRelease, QPointF(local), QPointF(local),
+                                     Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+                rowDelegate->editorEvent(&dPress, table->model(), opt, stateIdx);
+                rowDelegate->editorEvent(&dRelease, table->model(), opt, stateIdx);
+                check(directHits == 1,
+                      "inline click: direct editorEvent emits primary");
+            }
+
+            table->clearSelection();
+            app.processEvents();
+        }
+    }
+
+    // ── 详情栏操作的真实点击派发（pin / 内联重命名 / 备注）────────────
+    // 这三处此前只有「控件存在」断言，pin 另有 `pin->click()` 程序化触发——
+    // 那是直接发 clicked，绕过了鼠标事件，无法证明按钮真的可点（可见/可用/命中）。
+    // 这里用真实 QMouseEvent 派发到控件本身，验证完整链路。
+    {
+        auto *pin = page.findChild<QToolButton *>(QStringLiteral("vmDetailPin"));
+        auto *renameBtn = page.findChild<QToolButton *>(QStringLiteral("vmInlineRenameButton"));
+        auto *noteBtn = page.findChild<QPushButton *>(QStringLiteral("vmEditNoteButton"));
+        auto *nameStack = page.findChild<QStackedWidget *>(QStringLiteral("vmNameStack"));
+        auto *nameEdit = page.findChild<QLineEdit *>(QStringLiteral("vmNameEdit"));
+        auto *noteStack = page.findChild<QStackedWidget *>(QStringLiteral("vmNoteStack"));
+        auto *noteEdit = page.findChild<QLineEdit *>(QStringLiteral("vmNoteEdit"));
+
+        check(pin && renameBtn && noteBtn && nameStack && nameEdit && noteStack && noteEdit,
+              "detail click: pin/rename/note widgets present");
+
+        // press+release 送进控件本身：QAbstractButton 在 release 时按 hitButton 判定后发 clicked。
+        auto clickWidget = [&](QWidget *w) {
+            if (!w)
+                return;
+            const QPoint local = w->rect().center();
+            const QPointF global(w->mapToGlobal(local));
+            QMouseEvent press(QEvent::MouseButtonPress, QPointF(local), global,
+                              Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(w, &press);
+            QMouseEvent release(QEvent::MouseButtonRelease, QPointF(local), global,
+                                Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+            QApplication::sendEvent(w, &release);
+            app.processEvents();
+        };
+
+        // 1) pin：真实点击进入 checked，并同步工具栏详情开关；再点一次释放。
+        auto *detailToggle = page.findChild<QToolButton *>(QStringLiteral("vmDetailToggle"));
+        if (pin) {
+            if (pin->isChecked())
+                clickWidget(pin);
+            check(!pin->isChecked(), "detail click: pin starts unchecked");
+            clickWidget(pin);
+            check(pin->isChecked(), "detail click: real click pins detail");
+            check(detailToggle && detailToggle->isChecked(),
+                  "detail click: pin keeps toolbar detail toggle on");
+            clickWidget(pin);
+            check(!pin->isChecked(), "detail click: real click releases pin");
+        }
+
+        // 内联重命名/备注按钮只在单选页可用，先选中一台关机 VM（重命名 action 才 enabled）。
+        int shutoffRow = -1;
+        for (int r = 0; r < model.rowCount(); ++r) {
+            if (model.data(model.index(r, VmListModel::Name)).toString()
+                == QStringLiteral("dev-build-02")) {
+                shutoffRow = r;
+                break;
+            }
+        }
+        check(shutoffRow >= 0, "detail click: shutoff vm row found");
+        if (table && shutoffRow >= 0) {
+            table->selectRow(shutoffRow);
+            app.processEvents();
+        }
+        check(detailStack && detailStack->currentIndex() == 1,
+              "detail click: single selection shows detail page");
+
+        // 2) 内联重命名：真实点击✎ -> 名称容器切到编辑态并载入当前名。
+        if (renameBtn && nameStack && nameEdit && shutoffRow >= 0) {
+            check(nameStack->currentIndex() == 0, "detail click: name starts in read mode");
+            check(renameBtn->isEnabled(), "detail click: rename enabled for shutoff vm");
+            clickWidget(renameBtn);
+            check(nameStack->currentIndex() == 1,
+                  "detail click: real click enters inline rename");
+            check(nameEdit->text() == QStringLiteral("dev-build-02"),
+                  "detail click: rename editor carries vm name");
+            // 退出编辑态：直接切回只读页，commitName 见 index!=1 会直接返回，不回写 service。
+            nameStack->setCurrentIndex(0);
+            app.processEvents();
+            check(nameStack->currentIndex() == 0, "detail click: rename exits without change");
+        }
+
+        // 3) 备注：真实点击「改备注」-> 备注容器切到编辑态并载入现有备注。
+        if (noteBtn && noteStack && noteEdit && shutoffRow >= 0) {
+            check(noteStack->currentIndex() == 0, "detail click: note starts in read mode");
+            clickWidget(noteBtn);
+            check(noteStack->currentIndex() == 1,
+                  "detail click: real click enters inline note edit");
+            check(noteEdit->text() == QStringLiteral("编译机"),
+                  "detail click: note editor carries existing note");
+            noteStack->setCurrentIndex(0);
+            app.processEvents();
+        }
+
+        table->clearSelection();
+        app.processEvents();
     }
 }
 
