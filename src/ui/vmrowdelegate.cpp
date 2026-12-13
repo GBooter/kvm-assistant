@@ -269,6 +269,10 @@ bool VmRowDelegate::editorEvent(QEvent *event, QAbstractItemModel *model,
             if (m_model && option.widget) {
                 const QModelIndexList indexes{index};
                 if (QMimeData *mime = m_model->mimeData(indexes)) {
+                    // 拖拽"源"必须是 view 自己（option.widget）：配合 vmlistpage 里的
+                    // InternalMove 模式，Qt 才接受"自己拖自己"的 drop。
+                    // 反过来把源换成顶层窗口不会更好——那会走外部 Xdnd 路径，
+                    // 事件反而到不了 view（V1 实测过，勿再尝试）。
                     auto *drag = new QDrag(const_cast<QWidget *>(option.widget));
                     drag->setMimeData(mime);
                     drag->exec(Qt::MoveAction);

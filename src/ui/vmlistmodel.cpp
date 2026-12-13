@@ -245,6 +245,22 @@ QMimeData *VmListModel::mimeData(const QModelIndexList &indexes) const
     return mime;
 }
 
+bool VmListModel::canDropMimeData(const QMimeData *data, Qt::DropAction action,
+                                  int row, int column, const QModelIndex &parent) const
+{
+    Q_UNUSED(action)
+    Q_UNUSED(row)
+    Q_UNUSED(column)
+    Q_UNUSED(parent)
+    if (!data || !data->hasFormat(QString::fromUtf8(kVmNameMime)))
+        return false;
+    // 注意：dragEnter/dragMove 阶段 action 是 IgnoreAction（"能否放到这里"的探测），
+    // 这里必须回 true，否则 view 在探测阶段就判定不可 drop——表现为光标变"禁止"、
+    // drop 永不触发（1.3.5 V1 手点复验实测）。Qt 自带模型如 QStandardItemModel
+    // 对 IgnoreAction 同样返回 true。
+    return true;
+}
+
 bool VmListModel::dropMimeData(const QMimeData *data, Qt::DropAction action,
                                int row, int column, const QModelIndex &parent)
 {

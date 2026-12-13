@@ -38,6 +38,11 @@ public:
     Qt::ItemFlags flags(const QModelIndex &index) const override;
     QStringList mimeTypes() const override;
     QMimeData *mimeData(const QModelIndexList &indexes) const override;
+    // 必须与 dropMimeData 成对覆盖：基类默认返回 false，只覆盖 dropMimeData 时
+    // QAbstractItemView 会在 dragEnter 阶段判定"不可 drop"，光标变"禁止"、
+    // drop 永不触发（单测直接调 dropMimeData 不会暴露此问题）。
+    bool canDropMimeData(const QMimeData *data, Qt::DropAction action,
+                         int row, int column, const QModelIndex &parent) const override;
     bool dropMimeData(const QMimeData *data, Qt::DropAction action,
                       int row, int column, const QModelIndex &parent) override;
     static const char *kVmNameMime;

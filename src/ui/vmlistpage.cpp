@@ -258,6 +258,16 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     m_view->setFrameShape(QFrame::NoFrame);
     // B3：整行拖拽改为仅手柄区可拖（委托 editorEvent 显式 QDrag），
     // 否则会从任意位置发起拖拽、吞掉行内 D/E 按钮的点击。
+    // 必须是 InternalMove：Qt 只在 InternalMove 下接受"自己拖自己"的 drop
+    // （QAbstractItemViewPrivate::canDrop 对 source==view 且非 InternalMove 直接拒绝）。
+    // 但 B3 要求整行不可拖、只有手柄能发起，所以紧接着把 dragEnabled 关掉——
+    // 拖拽由 delegate 在手柄区显式 new QDrag(view) 发起。
+    // 坑一：默认 NoDragDrop 时 viewport 根本不接收拖拽，手柄能按但拖不动、
+    //       光标变"禁止"（1.3.5 V1 手点复验实测）。
+    // 坑二：不能写 DragDrop + setDragEnabled(false)——dragDropMode() 在
+    //       dragEnabled 为 false 时会把 DragDrop 退化成 DragOnly，同样拒收。
+    // 另：模型侧还必须覆盖 canDropMimeData（基类默认返回 false），见 VmListModel。
+    m_view->setDragDropMode(QAbstractItemView::InternalMove);
     m_view->setDragEnabled(false);
     m_view->setAcceptDrops(true);
     m_view->setDropIndicatorShown(true);
