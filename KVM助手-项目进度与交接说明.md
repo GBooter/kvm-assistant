@@ -15,6 +15,8 @@
 
 > **1.3.1（2026-12-13，B3 遗留清理）**：删除 `VmListModel::reorderedNames()` 死代码（生产零调用，仅 test_vmlistmodel 两处调用一并移除；拖拽顺序真实路径 `dropMimeData` 测试保持不变，36 checks 全过）；补齐提案 B3c 要求的强制电源「闪电图标」——绘制危险色闪电 QIcon 挂到强制重启/强制关机 proxy action，随主题取色、不依赖字体 glyph，形状目视复核为清晰闪电。ui-matrix 新增两项源码断言锁定清理（死代码已删 + 闪电图标已加）。详见规划 §5 遗留汇总。
 >
+> **1.3.1 deb 打包（2026-12-13）**：`evidence/deb/kvm-assistant_1.3.1-1_amd64.deb`（1,243,908 字节，SHA-256 `1add5022…98f`），隔离副本 `/tmp/kvmdeb-1.3.1` + 同两条 override 构建，源工程 rules 未改。产物 lintian **0E/0I/1W**（同一条 `debug-suffix-not-dbg`）、man/changelog 已压缩、依赖与关键文件齐全，`.changes` SHA-256 交叉核对一致。相对 1.3.0 仅两项源码改动（删死代码 + 闪电图标），无新增依赖。**未在 V1 做 1.3.1 安装端到端**（如需逐版本复验须重跑 T-20 + 快照回滚）。详见 `evidence/deb/构建记录_1.3.1.md`。
+>
 > **1.3.0（2026-12-12，UI 重做 B7 样式收敛 / 八批收官）**：uitokens 新增文字弱化层级 `TextEmphasis`（Primary 255 / Secondary 190 / Tertiary 145）与 `textColorStyle()`，把 viewertabbar 计数、vmlist 总览提示/表单标签/文件夹小节标题四处手拼 `rgba(...)` 半透明文字色收敛到统一令牌，消除 190 魔法数与四段 arg 样板。语义色（error/success/danger）此前已走令牌函数、绘制层局部 alpha 保持不变以避免视觉回归。uitokens 96 checks（新增 5 条，亮暗 72 组对比度全 PASS）、ui-matrix 通过。**八批 UI 改版（B0~B7）至此全部完成**。
 >
 > **1.3.0 deb 打包（2026-12-12）**：八批 UI 改版累积打成 `evidence/deb/kvm-assistant_1.3.0-1_amd64.deb`（1,243,832 字节，SHA-256 `e9927489…6881a7`）。沿用 1.2.8 流程：仓库外隔离副本 `/tmp/kvmdeb-1.3.0` 构建、源工程 `debian/rules` 未改；副本两条 override 绕沙箱 gzip/cp 时间戳限制（`dh_compress` 手动 gzip + `dh_strip --no-automatic-dbgsym`）。产物 0E/0I/1W（`debug-suffix-not-dbg`），man/changelog 已压缩，关键文件与依赖齐全。**T-20 已在 V1 内端到端通过（2026-12-13）**：`dpkg -i` 后 `Status: install ok installed`/`Version: 1.3.0-1`、依赖与 8 类关键文件齐全，图形会话启动九卡全绿、`--version`=1.3.0，`dpkg -P` 后包查无、8 类文件零残留、`dpkg --audit` 空。装包前建回滚快照 `pre-1.3.0-e2e`（V1 此前无快照），验证后恢复 V1 关机。未在宿主安装（遵守硬约束）。详见 `evidence/deb/构建记录_1.3.0.md` 与 `evidence/deb/T-20_1.3.0_V1验证记录.md`。
@@ -218,7 +220,7 @@ ctest --test-dir build --output-on-failure
 dpkg-buildpackage -b -us -uc -d
 ```
 
-当前 `build/src/kvm-assistant` 为 1.3.0 产物（2026-12-12 全量编译）；最新 deb 产物 `evidence/deb/kvm-assistant_1.3.0-1_amd64.deb`（另有 1.2.8 包同目录留档）。宿主**未安装** kvm-assistant deb（`dpkg -l` 无记录），V1 内曾装过多版用于验证。
+当前 `build/src/kvm-assistant` 为 1.3.1 产物（2026-12-13 全量编译）；最新 deb 产物 `evidence/deb/kvm-assistant_1.3.1-1_amd64.deb`（SHA-256 `1add5022…98f`；同目录留档 1.3.0 包已 V1 T-20 验证、1.2.8 包）。宿主**未安装** kvm-assistant deb（`dpkg -l` 无记录），V1 内曾装过多版用于验证；1.3.1 包尚未做 V1 安装端到端。
 
 ---
 
@@ -251,4 +253,4 @@ dpkg-buildpackage -b -us -uc -d
 
 ## 8. 新会话开场提示（可直接粘贴）
 
-> 项目在 `/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手`，先读 `KVM助手-项目进度与交接说明.md`、`KVM助手-验收追溯矩阵.md`（v1.66）、`KVM助手-一期缺口收尾计划.md`、`design/KVM助手-UI改版设计提案.html`（v1.6）。当前应用版本 `1.3.1-1`（1.2.1 修复四体验问题、1.2.2 标签页默认开启、1.2.3 B0 令牌底座、1.2.4 B1 启动黑闪、1.2.5 B2 环境管家、1.2.6 B5 存储与 ISO 库、1.2.7 B3 行内操作、1.2.8 B4 详情与菜单收敛、1.2.9 B6 常用分组、1.3.0 B7 样式收敛、1.3.1 B3 遗留清理，八批 UI 改版收官，1.3.0 已打包并在 V1 通过 T-20；1.3.1 尚未打包），一期验收 35/39 端到端通过，G5 发布物已归档 `evidence/G5/`。UI 改版 P0/P1/P2 的主体已按八批落地（1.2.3→1.3.0），逐项审计的遗留降级/受限项见规划 §5 达成度盘点（5 降级 + 3 细节 + 1 受限，其中 B3 的两项细节已于 1.3.1 清理）。测试虚拟机 `m4-test-v1`（BIOS，2C/6G，登录 `m4tes/123456`）。遵守：不碰 `linux2022` 与 `pool`/`系统镜像`，测试资产用 `m*-test-` 前缀并清理，子项证据不得记为端到端通过，每批结束跑全量 ctest 后单独提交。
+> 项目在 `/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手`，先读 `KVM助手-项目进度与交接说明.md`、`KVM助手-验收追溯矩阵.md`（v1.66）、`KVM助手-一期缺口收尾计划.md`、`design/KVM助手-UI改版设计提案.html`（v1.6）。当前应用版本 `1.3.1-1`（1.2.1 修复四体验问题、1.2.2 标签页默认开启、1.2.3 B0 令牌底座、1.2.4 B1 启动黑闪、1.2.5 B2 环境管家、1.2.6 B5 存储与 ISO 库、1.2.7 B3 行内操作、1.2.8 B4 详情与菜单收敛、1.2.9 B6 常用分组、1.3.0 B7 样式收敛、1.3.1 B3 遗留清理，八批 UI 改版收官，1.3.0 已打包并在 V1 通过 T-20，1.3.1 已打包（未做 V1 安装端到端）），一期验收 35/39 端到端通过，G5 发布物已归档 `evidence/G5/`。UI 改版 P0/P1/P2 的主体已按八批落地（1.2.3→1.3.0），逐项审计的遗留降级/受限项见规划 §5 达成度盘点（5 降级 + 3 细节 + 1 受限，其中 B3 的两项细节已于 1.3.1 清理）。测试虚拟机 `m4-test-v1`（BIOS，2C/6G，登录 `m4tes/123456`）。遵守：不碰 `linux2022` 与 `pool`/`系统镜像`，测试资产用 `m*-test-` 前缀并清理，子项证据不得记为端到端通过，每批结束跑全量 ctest 后单独提交。

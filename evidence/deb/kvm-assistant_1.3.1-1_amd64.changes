@@ -1,0 +1,29 @@
+Format: 1.8
+Date: Sun, 13 Dec 2026 08:45:00 +0800
+Source: kvm-assistant
+Binary: kvm-assistant
+Architecture: amd64
+Version: 1.3.1-1
+Distribution: unstable
+Urgency: medium
+Maintainer: KVM Assistant Dev <kvmassistant@users.noreply.github.com>
+Changed-By: KVM Assistant Dev <kvmassistant@users.noreply.github.com>
+Description:
+ kvm-assistant - KVM virtual machine assistant for deepin
+Changes:
+ kvm-assistant (1.3.1-1) unstable; urgency=medium
+ .
+   * B3 遗留清理：删除 VmListModel::reorderedNames() 死代码（生产零调用，
+     测试调用一并移除，拖拽顺序真实路径 dropMimeData 测试保持不变）。
+   * B3c 补齐提案要求的强制电源「闪电图标」：绘制危险色闪电 QIcon 挂到
+     强制重启/强制关机 proxy action，随主题取色、不依赖字体 glyph。
+   * ui-matrix 新增两项源码断言锁定以上清理。
+Checksums-Sha1:
+ ce40c19acc93bdff880b4f9de395c30d4cc5f38d 16066 kvm-assistant_1.3.1-1_amd64.buildinfo
+ 460cf1f464db449b46d139d4a556e018c0dcf202 1243908 kvm-assistant_1.3.1-1_amd64.deb
+Checksums-Sha256:
+ 068cbec8b529382d5656fec09b14c0cf50cde50819d68347de6449df6193acb1 16066 kvm-assistant_1.3.1-1_amd64.buildinfo
+ 1add5022738dde29d2f3c10630d4ec71dd7d1eeaad429a41b44eab1521c2098f 1243908 kvm-assistant_1.3.1-1_amd64.deb
+Files:
+ 1798e199eba6f49261451b597bfe966c 16066 utils optional kvm-assistant_1.3.1-1_amd64.buildinfo
+ c2f1562c4e3e9326229675889c10b9b3 1243908 utils optional kvm-assistant_1.3.1-1_amd64.deb
