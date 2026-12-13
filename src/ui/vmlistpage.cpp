@@ -38,6 +38,7 @@
 #include <QHeaderView>
 #include <QInputDialog>
 #include <QItemSelectionModel>
+#include <QIcon>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -49,6 +50,9 @@
 #include <QPushButton>
 #include <QListWidget>
 #include <QMimeData>
+#include <QPainter>
+#include <QPixmap>
+#include <QPolygon>
 #include <QSignalBlocker>
 #include <QSplitter>
 #include <QStackedWidget>
@@ -1695,7 +1699,26 @@ void VmListPage::onRowMoreRequested(const QModelIndex &index, const QPoint &glob
     const auto dangerText = [&dangerHex](const QString &text) {
         return QStringLiteral("<span style=\"color:%1;\">%2</span>").arg(dangerHex, text);
     };
-    auto *forceTitle = menu.addAction(dangerText(tr("电源·强制（危险）")));
+    // 闪电图标：随危险色绘制，避免依赖字体是否含 ⚡ glyph（部分字体缺失会显示豆腐块）。
+    const auto makeBoltIcon = [&dangerHex]() {
+        const int s = 20;
+        QPixmap pm(s, s);
+        pm.fill(Qt::transparent);
+        QPainter p(&pm);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(dangerHex));
+        // 闪电多边形（左上 → 中折 → 右下），缩放到图标内。
+        static const int bolt[] = {11,1, 4,11, 9,11, 7,19, 16,8, 11,8, 12,1};
+        QPolygon poly;
+        for (int i = 0; i < 14; i += 2)
+            poly << QPoint(bolt[i], bolt[i + 1]);
+        p.drawPolygon(poly);
+        p.end();
+        return QIcon(pm);
+    };
+    const QIcon boltIcon = makeBoltIcon();
+    auto *forceTitle = menu.addAction(boltIcon, dangerText(tr("电源·强制（危险）")));
     forceTitle->setEnabled(false);
     QFont f = forceTitle->font();
     f.setBold(true);
@@ -1703,7 +1726,7 @@ void VmListPage::onRowMoreRequested(const QModelIndex &index, const QPoint &glob
     const auto addForce = [&](QAction *source, const QString &label) {
         if (!source)
             return;
-        auto *proxy = menu.addAction(dangerText(label));
+        auto *proxy = menu.addAction(boltIcon, dangerText(label));
         proxy->setEnabled(source->isEnabled());
         connect(proxy, &QAction::triggered, this, [source] { source->trigger(); });
     };

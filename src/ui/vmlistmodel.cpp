@@ -177,39 +177,6 @@ QStringList VmListModel::customOrder() const
     return m_org.order;
 }
 
-QStringList VmListModel::reorderedNames(int fromRow, int toRow) const
-{
-    QStringList order = m_org.order;
-    if (order.isEmpty())
-        for (const libvirtdata::DomainInfo &d : m_allDomains)
-            order << d.name;
-
-    // 以当前可见顺序为准确定被拖动的域名。
-    if (fromRow < 0 || toRow < 0 || fromRow >= m_domains.size() || toRow >= m_domains.size())
-        return order;
-    const QString movedName = m_domains.at(fromRow).name;
-
-    // 在可见列表里算出目标位置对应的“前一个/后一个域名”，在 order 中据此插入，
-    // 保证跨文件夹拖拽时顺序稳定。
-    QString beforeName;
-    if (toRow > fromRow && toRow + 1 < m_domains.size())
-        beforeName = m_domains.at(toRow + 1).name; // 向下拖：插到目标后面
-    else if (toRow < fromRow)
-        beforeName = m_domains.at(toRow).name;     // 向上拖：插到目标前面
-
-    order.removeAll(movedName);
-    if (beforeName.isEmpty()) {
-        order.append(movedName);
-    } else {
-        const int insertAt = order.indexOf(beforeName);
-        if (insertAt < 0)
-            order.append(movedName);
-        else
-            order.insert(insertAt, movedName);
-    }
-    return order;
-}
-
 const libvirtdata::DomainInfo *VmListModel::domainAt(int row) const
 {
     if (row < 0 || row >= m_domains.size())

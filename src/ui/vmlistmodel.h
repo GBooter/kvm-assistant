@@ -65,10 +65,6 @@ public:
     void setCustomOrder(const QStringList &names);
     QStringList customOrder() const;
 
-    // 拖拽排序：把可见区 from 行移动到 to 行，返回更新后的全量顺序。
-    // 仅在“全部”文件夹下调用；文件夹内拖拽等价重排全量顺序中的对应项。
-    QStringList reorderedNames(int fromRow, int toRow) const;
-
     // 最近一次被拖动/归类的域名。视图在模型重置后据此恢复选中。
     QStringList lastDragNames() const { return m_lastDragNames; }
 

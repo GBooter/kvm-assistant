@@ -20,6 +20,7 @@
 #include <QDropEvent>
 #include <QElapsedTimer>
 #include <QComboBox>
+#include <QFile>
 #include <QItemSelectionModel>
 #include <QLabel>
 #include <QLineEdit>
@@ -223,6 +224,27 @@ static void testVmListPage(DApplication &app, const QString &scale, LibvirtServi
           "B4 log subpage exists");
     check(page.findChild<QLabel *>(QStringLiteral("vmDetailAutostart")) != nullptr,
           "B4 autostart field exists");
+
+    // 1.3.1：B3 遗留清理——reorderedNames 死代码已删、强制项闪电图标已补。
+    {
+        const QString srcRoot = QString::fromUtf8(KVM_ASSISTANT_SOURCE_DIR);
+        auto read = [&srcRoot](const char *rel) {
+            QFile f(srcRoot + QString::fromUtf8(rel));
+            return f.open(QIODevice::ReadOnly | QIODevice::Text)
+                       ? QString::fromUtf8(f.readAll()) : QString();
+        };
+        const QString modelH = read("/src/ui/vmlistmodel.h");
+        const QString modelCpp = read("/src/ui/vmlistmodel.cpp");
+        const QString listCpp = read("/src/ui/vmlistpage.cpp");
+        check(!modelH.isEmpty() && !modelCpp.isEmpty() && !listCpp.isEmpty(),
+              "1.3.1 source files readable");
+        check(!modelH.contains(QStringLiteral("reorderedNames"))
+                  && !modelCpp.contains(QStringLiteral("reorderedNames")),
+              "B3b dead code reorderedNames removed");
+        check(listCpp.contains(QStringLiteral("makeBoltIcon"))
+                  && listCpp.contains(QStringLiteral("QIcon(pm)")),
+              "B3c force actions have drawn bolt icon");
+    }
 
     auto *folders = page.findChild<QListWidget *>();
     check(folders != nullptr, "folder nav exists");

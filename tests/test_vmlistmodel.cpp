@@ -91,13 +91,6 @@ static void testModel()
     check(model.data(model.index(1, VmListModel::Name)).toString() == QLatin1String("a-running"),
           "custom order second");
 
-    // 拖拽顺序：把第 0 行移到第 2 行。
-    const QStringList moved = model.reorderedNames(0, 2);
-    check(moved.size() == 3 && moved.at(2) == QLatin1String("c-paused"),
-          "drag reorders names");
-    const QStringList invalidMove = model.reorderedNames(-1, 2);
-    check(invalidMove == model.customOrder(), "invalid drag keeps existing order");
-
     // 文件夹过滤：把 a-running 归到“开发环境”，切到该文件夹只剩它。
     vmorg::Data org;
     org.folders << vmorg::Folder{QStringLiteral("开发环境"), QStringLiteral("#0d9488")};
