@@ -224,6 +224,13 @@ static void testVmListPage(DApplication &app, const QString &scale, LibvirtServi
           "B4 log subpage exists");
     check(page.findChild<QLabel *>(QStringLiteral("vmDetailAutostart")) != nullptr,
           "B4 autostart field exists");
+    // 1.3.2：重命名内联——名称编辑框/切换容器/✎按钮存在。
+    check(page.findChild<QLineEdit *>(QStringLiteral("vmNameEdit")) != nullptr,
+          "1.3.2 inline name editor exists");
+    check(page.findChild<QStackedWidget *>(QStringLiteral("vmNameStack")) != nullptr,
+          "1.3.2 name read/edit stack exists");
+    check(page.findChild<QToolButton *>(QStringLiteral("vmInlineRenameButton")) != nullptr,
+          "1.3.2 inline rename button exists");
 
     // 1.3.1：B3 遗留清理——reorderedNames 死代码已删、强制项闪电图标已补。
     {
@@ -244,6 +251,11 @@ static void testVmListPage(DApplication &app, const QString &scale, LibvirtServi
         check(listCpp.contains(QStringLiteral("makeBoltIcon"))
                   && listCpp.contains(QStringLiteral("QIcon(pm)")),
               "B3c force actions have drawn bolt icon");
+        // 1.3.2：重命名 action 不再弹 QInputDialog；统一走 beginInlineRename。
+        check(listCpp.contains(QStringLiteral("beginInlineRename")),
+              "1.3.2 inline rename entry exists");
+        check(listCpp.contains(QStringLiteral("connect(m_renameAction, &QAction::triggered, this, [this] { beginInlineRename(); });")),
+              "1.3.2 rename action routes to inline editor");
     }
 
     auto *folders = page.findChild<QListWidget *>();

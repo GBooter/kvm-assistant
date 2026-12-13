@@ -373,11 +373,29 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     m_detailName->setFont(nameFont);
     m_detailName->setWordWrap(true);
     m_detailName->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    // 1.3.2：名称行支持内联重命名（只读标签 / 编辑框切换，不弹 QInputDialog）。
+    m_nameEdit = new QLineEdit(single);
+    m_nameEdit->setObjectName(QStringLiteral("vmNameEdit"));
+    m_nameEdit->setFont(nameFont);
+    m_nameEdit->setPlaceholderText(tr("虚拟机名称（回车保存）"));
+    m_nameEdit->hide();
+    m_nameStack = new QStackedWidget(single);
+    m_nameStack->setObjectName(QStringLiteral("vmNameStack"));
+    m_nameStack->addWidget(m_detailName);
+    m_nameStack->addWidget(m_nameEdit);
+    auto *renameButton = new QToolButton(single);
+    renameButton->setObjectName(QStringLiteral("vmInlineRenameButton"));
+    renameButton->setText(QStringLiteral("✎"));
+    renameButton->setAutoRaise(true);
+    renameButton->setToolTip(tr("在详情栏内重命名（不弹窗）"));
+    renameButton->setStyleSheet(QStringLiteral("color: %1;").arg(
+        palette().color(QPalette::Highlight).name()));
     m_detailState = new QLabel(single);
     m_detailState->setObjectName(QStringLiteral("vmDetailState"));
     auto *stateRow = new QHBoxLayout;
     stateRow->addWidget(m_detailState);
     stateRow->addStretch();
+    stateRow->addWidget(renameButton);
     auto *form = new QFormLayout;
     form->setContentsMargins(0, 6, 0, 0);
     form->setHorizontalSpacing(12);
@@ -421,7 +439,7 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
         if (auto *label = qobject_cast<QLabel *>(form->labelForField(field)))
             label->setStyleSheet(labelStyle);
     }
-    singleLayout->addWidget(m_detailName);
+    singleLayout->addWidget(m_nameStack);
     singleLayout->addLayout(stateRow);
     singleLayout->addLayout(form);
     singleLayout->addWidget(m_detailUuid);
@@ -575,6 +593,27 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     connect(m_noteEdit, &QLineEdit::returnPressed, this, commitNote);
     connect(m_noteEdit, &QLineEdit::editingFinished, this, commitNote);
 
+    // 1.3.2：重命名内联——复用 m_renameAction 的 enabled 校验（UEFI 域禁用），
+    // 点击编辑→回车/失焦保存，走同一 service 路径（NVRAM 校验仍在底层）。
+    renameButton->setEnabled(m_renameAction->isEnabled());
+    connect(m_renameAction, &QAction::changed, renameButton, [this, renameButton] {
+        renameButton->setEnabled(m_renameAction->isEnabled());
+    });
+    connect(renameButton, &QToolButton::clicked, this, [this] {
+        beginInlineRename();
+    });
+    const auto commitName = [this] {
+        if (m_nameStack->currentIndex() != 1)
+            return;
+        m_nameStack->setCurrentIndex(0);
+        const QString name = singleSelectedName();
+        const QString newName = m_nameEdit->text().trimmed();
+        if (!name.isEmpty() && !newName.isEmpty() && newName != name)
+            m_service->renameDomain(name, newName);
+    };
+    connect(m_nameEdit, &QLineEdit::returnPressed, this, commitName);
+    connect(m_nameEdit, &QLineEdit::editingFinished, this, commitName);
+
     // ---- 文件夹与拖拽 ----
     m_org = m_orgStore.load();
     m_model->setOrganization(m_org);
@@ -698,17 +737,8 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
         if (!name.isEmpty())
             m_service->discardSavedState(name);
     });
-    connect(m_renameAction, &QAction::triggered, this, [this] {
-        const QString name = singleSelectedName();
-        if (name.isEmpty())
-            return;
-        bool ok = false;
-        const QString newName = QInputDialog::getText(this, tr("重命名"),
-                                                      tr("新名称"), QLineEdit::Normal,
-                                                      name, &ok);
-        if (ok && !newName.isEmpty() && newName != name)
-            m_service->renameDomain(name, newName);
-    });
+    // 1.3.2：重命名统一走详情栏内联编辑（工具栏/右键/详情✎ 同一入口，不弹 QInputDialog）。
+    connect(m_renameAction, &QAction::triggered, this, [this] { beginInlineRename(); });
     connect(m_noteAction, &QAction::triggered, this, [this] {
         const QString name = singleSelectedName();
         if (name.isEmpty())
@@ -1157,6 +1187,23 @@ void VmListPage::setDetailVisible(bool visible)
     m_detailPane->setVisible(visible);
 }
 
+void VmListPage::beginInlineRename()
+{
+    const QString name = singleSelectedName();
+    if (name.isEmpty() || !m_renameAction->isEnabled())
+        return;
+    // 详情栏收起时先展开，确保在窄屏/总览态下操作项也一步可达。
+    if (!m_detailPane->isVisible())
+        setDetailVisible(true);
+    updateDetailPanel();          // 确保单选页数据已填充（可能刚从总览/多选切回）。
+    if (m_detailStack->currentIndex() != 1)
+        m_detailStack->setCurrentIndex(1);
+    m_nameEdit->setText(name);
+    m_nameStack->setCurrentIndex(1);
+    m_nameEdit->setFocus();
+    m_nameEdit->selectAll();
+}
+
 void VmListPage::resizeEvent(QResizeEvent *event)
 {
     QWidget::resizeEvent(event);
@@ -1263,6 +1310,9 @@ void VmListPage::updateDetailPanel()
     if (auto *noteStack = findChild<QStackedWidget *>(QStringLiteral("vmNoteStack")))
         if (noteStack->currentIndex() != 0)
             noteStack->setCurrentIndex(0);
+    // 1.3.2：切换虚拟机时退出名称编辑态（beginInlineRename 会在之后重新进入）。
+    if (m_nameStack && m_nameStack->currentIndex() != 0)
+        m_nameStack->setCurrentIndex(0);
     // 长名字要能完整读，同时不把详情栏撑破。
     m_detailName->setText(info->name);
     m_detailName->setToolTip(info->name);

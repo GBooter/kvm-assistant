@@ -84,6 +84,8 @@ private:
     void applyResponsiveLayout();
     void updateDetailPanel();
     void setDetailVisible(bool visible);
+    // 1.3.2：统一入口——确保详情栏可见并进入名称内联编辑。
+    void beginInlineRename();
     void saveOrganization();
     QStringList selectedNames() const;
     QString singleSelectedName();
@@ -110,6 +112,8 @@ private:
     QToolButton *m_detailToggle = nullptr;
     QLabel *m_detailTitle = nullptr;
     QLabel *m_detailName = nullptr;
+    QLineEdit *m_nameEdit = nullptr;       // 1.3.2 重命名内联
+    QStackedWidget *m_nameStack = nullptr;
     QLabel *m_detailState = nullptr;
     QLabel *m_detailCpu = nullptr;
     QLabel *m_detailMemory = nullptr;
