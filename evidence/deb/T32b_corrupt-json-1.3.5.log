@@ -1,0 +1,14 @@
+== truncate to 120 bytes ==
+--- content ---
+{
+    "appVersion": "0.5.0",
+    "groupsAdded": true,
+    "lastError": "",
+    "networkReady": true,
+    "packagesDone":
+size=120
+== launch ==
+APP_RUNNING
+-- log --
+dtk.core.dsg: Identify from AM failed: can't find application:session-11
+size_after=120

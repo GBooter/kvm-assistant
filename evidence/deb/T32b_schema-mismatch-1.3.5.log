@@ -1,0 +1,11 @@
+== backup ==
+3bc61924025ed55c40e538cfd5fad269  /tmp/state.orig.json
+== inject 999 ==
+    "schemaVersion": 999,
+== launch ==
+APP_RUNNING
+-- log --
+dtk.core.dsg: Identify from AM failed: can't find application:session-10
+== file after launch ==
+    "schemaVersion": 999,
+53960f7c50e14563f96721e82fe8e80a  /home/m4tes/.local/share/kvmassistant/kvm-assistant/setup-state.json

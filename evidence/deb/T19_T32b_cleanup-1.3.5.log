@@ -1,0 +1,18 @@
+== stop app ==
+APP_STOPPED
+== state file md5 ==
+3bc61924025ed55c40e538cfd5fad269  /home/m4tes/.local/share/kvmassistant/kvm-assistant/setup-state.json
+== purge ==
+正在处理用于 dde-dconfig-daemon (1.0.47) 的触发器 ...
+Configuration trigger detected, reload completed successfully
+正在处理用于 desktop-file-utils (0.28-1) 的触发器 ...
+验证成功
+PURGE_RC=0
+== pkg ==
+dpkg-query: 没有找到与 kvm-assistant 相匹配的软件包
+== residue ==
+      8 clean
+== audit ==
+AUDIT_END
+== tmp ==
+TMP_CLEAN

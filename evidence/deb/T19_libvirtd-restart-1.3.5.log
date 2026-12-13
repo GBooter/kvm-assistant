@@ -1,0 +1,13 @@
+请输入密码验证成功
+== units ==
+active
+active
+active
+active
+== virsh ==
+ Id   名称   状态
+-------------------
+
+== sock ==
+srw-rw-rw- 1 root root 0 12月13日 12:20 /var/run/libvirt/libvirt-sock
+srw-rw-rw- 1 root root 0 12月13日 12:20 /var/run/libvirt/libvirt-sock-ro
