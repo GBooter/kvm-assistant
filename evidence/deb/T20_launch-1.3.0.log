@@ -1,0 +1,24 @@
+# V1 X11 session probe
+# 2026-12-13T08:03:14+08:00
+Warning: Permanently added '192.168.122.195' (ED25519) to the list of known hosts.
+--- who/session ---
+m4tes    tty1         2026-12-13 00:01 (:0)
+--- DISPLAY env of user processes ---
+root        1186  1.9  1.6 633328 101108 tty1    Ssl+ 08:01   0:02 /usr/lib/xorg/Xorg -background none :0 -seat seat0 -auth /var/run/lightdm/root/:0 -nolisten tcp vt1 -novtswitch
+m4tes       1676  0.2  0.3 331208 19228 ?        Ssl  08:01   0:00 /usr/bin/dde-session
+m4tes       2045  0.3  0.3 405072 19460 ?        Sl   08:01   0:00 /usr/libexec/deepin/dde-session --systemd-service --fd1 3 --fd2 4
+m4tes       2061  1.3  0.6 2521652 39684 ?       Sl   08:01   0:01 /usr/libexec/deepin/dde-session-daemon --fd1 3 --fd2 4
+--- XAUTHORITY candidates ---
+-rw------- 1 m4tes m4tes 53 12月13日 00:01 /home/m4tes/.Xauthority
+--- screenshot tool ---
+--- version offscreen ---
+kvm-assistant 1.3.0
+=== launch in X11 session ===
+Warning: Permanently added '192.168.122.195' (ED25519) to the list of known hosts.
+PID=3515
+--- process alive ---
+3515 /usr/bin/kvm-assistant
+--- app log ---
+dtk.core.dsg: Identify from AM failed: can't find application:session-11
+--- windows ---
+Qt Selection Owner for deepin-service-manager

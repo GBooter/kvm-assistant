@@ -15,7 +15,7 @@
 
 > **1.3.0（2026-12-12，UI 重做 B7 样式收敛 / 八批收官）**：uitokens 新增文字弱化层级 `TextEmphasis`（Primary 255 / Secondary 190 / Tertiary 145）与 `textColorStyle()`，把 viewertabbar 计数、vmlist 总览提示/表单标签/文件夹小节标题四处手拼 `rgba(...)` 半透明文字色收敛到统一令牌，消除 190 魔法数与四段 arg 样板。语义色（error/success/danger）此前已走令牌函数、绘制层局部 alpha 保持不变以避免视觉回归。uitokens 96 checks（新增 5 条，亮暗 72 组对比度全 PASS）、ui-matrix 通过。**八批 UI 改版（B0~B7）至此全部完成**。
 >
-> **1.3.0 deb 打包（2026-12-12）**：八批 UI 改版累积打成 `evidence/deb/kvm-assistant_1.3.0-1_amd64.deb`（1,243,832 字节，SHA-256 `e9927489…6881a7`）。沿用 1.2.8 流程：仓库外隔离副本 `/tmp/kvmdeb-1.3.0` 构建、源工程 `debian/rules` 未改；副本两条 override 绕沙箱 gzip/cp 时间戳限制（`dh_compress` 手动 gzip + `dh_strip --no-automatic-dbgsym`）。产物 0E/0I/1W（`debug-suffix-not-dbg`），man/changelog 已压缩，关键文件与依赖齐全。未在宿主/V1 安装验证（需单独授权）。详见 `evidence/deb/构建记录_1.3.0.md`。
+> **1.3.0 deb 打包（2026-12-12）**：八批 UI 改版累积打成 `evidence/deb/kvm-assistant_1.3.0-1_amd64.deb`（1,243,832 字节，SHA-256 `e9927489…6881a7`）。沿用 1.2.8 流程：仓库外隔离副本 `/tmp/kvmdeb-1.3.0` 构建、源工程 `debian/rules` 未改；副本两条 override 绕沙箱 gzip/cp 时间戳限制（`dh_compress` 手动 gzip + `dh_strip --no-automatic-dbgsym`）。产物 0E/0I/1W（`debug-suffix-not-dbg`），man/changelog 已压缩，关键文件与依赖齐全。**T-20 已在 V1 内端到端通过（2026-12-13）**：`dpkg -i` 后 `Status: install ok installed`/`Version: 1.3.0-1`、依赖与 8 类关键文件齐全，图形会话启动九卡全绿、`--version`=1.3.0，`dpkg -P` 后包查无、8 类文件零残留、`dpkg --audit` 空。装包前建回滚快照 `pre-1.3.0-e2e`（V1 此前无快照），验证后恢复 V1 关机。未在宿主安装（遵守硬约束）。详见 `evidence/deb/构建记录_1.3.0.md` 与 `evidence/deb/T-20_1.3.0_V1验证记录.md`。
 
 > **1.2.9（2026-12-12，UI 重做 B6 常用分组）**：文件夹导航新增"★ 常用"虚拟分组（置顶、跨文件夹收藏），空时也显示并带引导 tooltip；列表右键「加入常用 / 移出常用」，在常用视图下移出自动回「全部」；常用随虚拟机重命名自动迁移。`vmorg::Data` 新增 favorites 字段并写入 JSON，旧 JSON 缺字段时加载为空（向后兼容）。拖到"常用"分组不触发归类。vmorganization 35 checks（新增 favorites 往返/旧 JSON 兼容/去重/重命名迁移）、ui-matrix 通过（常用分组存在 + 筛选行为）。详见规划 B6。
 
