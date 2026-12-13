@@ -6,6 +6,7 @@
 #include "base/domaincopy.h"
 #include "base/errorl10n.h"
 #include "base/appconfig.h"
+#include "base/isolibrary.h"
 #include "base/vmconfiglogic.h"
 #include "base/sharelogic.h"
 #include "base/vmstate.h"
@@ -30,6 +31,7 @@
 #include <QFont>
 #include <QFormLayout>
 #include <QFrame>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QJsonDocument>
@@ -60,6 +62,7 @@
 #include <QTableWidget>
 #include <QTableWidgetItem>
 #include <QThread>
+#include <QToolButton>
 #include <QTreeView>
 #include <QVBoxLayout>
 
@@ -384,7 +387,10 @@ QWidget *VmDetailPage::buildDiskTab()
     m_diskTable->horizontalHeader()->setSectionResizeMode(7, QHeaderView::Stretch);
     layout->addWidget(m_diskTable, 1);
 
-    auto *buttons = new QHBoxLayout;
+    // 4×2 网格：详情栏 620px 内 8 个按钮排一行必然截断（「插入 ISO…」曾显示成「入 ISC」）。
+    auto *buttons = new QGridLayout;
+    buttons->setHorizontalSpacing(6);
+    buttons->setVerticalSpacing(6);
     auto *refresh = new QPushButton(tr("刷新"), page);
     m_resizeDiskButton = new QPushButton(tr("扩容…"), page);
     m_resizeDiskButton->setObjectName(QStringLiteral("resizeDisk"));
@@ -400,16 +406,67 @@ QWidget *VmDetailPage::buildDiskTab()
     m_insertButton->setObjectName(QStringLiteral("insertMedia"));
     m_exportButton = new QPushButton(tr("备份导出…"), page);
     m_exportButton->setObjectName(QStringLiteral("exportDisks"));
-    buttons->addWidget(refresh);
-    buttons->addWidget(m_resizeDiskButton);
-    buttons->addWidget(m_migrateButton);
-    buttons->addWidget(m_addDiskButton);
-    buttons->addWidget(m_removeDiskButton);
-    buttons->addWidget(m_ejectButton);
-    buttons->addWidget(m_insertButton);
-    buttons->addWidget(m_exportButton);
-    buttons->addStretch();
+    buttons->addWidget(refresh, 0, 0);
+    buttons->addWidget(m_resizeDiskButton, 0, 1);
+    buttons->addWidget(m_migrateButton, 0, 2);
+    buttons->addWidget(m_addDiskButton, 0, 3);
+    buttons->addWidget(m_removeDiskButton, 1, 0);
+    buttons->addWidget(m_ejectButton, 1, 1);
+    buttons->addWidget(m_insertButton, 1, 2);
+    buttons->addWidget(m_exportButton, 1, 3);
     layout->addLayout(buttons);
+
+    // 1.3.5：内联 ISO 选择面板——「插入 ISO…」不再直接弹系统文件对话框，
+    // 先从 ISO 库（扫描目录 + 池内卷）里页内挑选；「浏览文件…」仅作兜底。
+    m_isoPanel = new QWidget(page);
+    m_isoPanel->setObjectName(QStringLiteral("isoInsertPanel"));
+    m_isoPanel->hide();
+    auto *panelLayout = new QVBoxLayout(m_isoPanel);
+    panelLayout->setContentsMargins(0, 4, 0, 4);
+    panelLayout->setSpacing(6);
+
+    auto *panelTools = new QHBoxLayout;
+    panelTools->addWidget(new QLabel(tr("ISO 库"), m_isoPanel));
+    m_isoSearch = new QLineEdit(m_isoPanel);
+    m_isoSearch->setObjectName(QStringLiteral("isoInsertSearch"));
+    m_isoSearch->setPlaceholderText(tr("搜索 ISO 文件名…"));
+    m_isoSearch->setClearButtonEnabled(true);
+    auto *isoRefresh = new QPushButton(tr("刷新"), m_isoPanel);
+    auto *isoBrowse = new QPushButton(tr("浏览…"), m_isoPanel);
+    isoBrowse->setObjectName(QStringLiteral("isoInsertBrowse"));
+    isoBrowse->setToolTip(tr("ISO 不在库中时，用系统文件对话框手动选择"));
+    auto *isoInsert = new QPushButton(tr("插入"), m_isoPanel);
+    isoInsert->setObjectName(QStringLiteral("isoInsertApply"));
+    auto *isoCollapse = new QToolButton(m_isoPanel);
+    isoCollapse->setText(QStringLiteral("›"));
+    isoCollapse->setAutoRaise(true);
+    isoCollapse->setToolTip(tr("收起 ISO 选择"));
+    panelTools->addWidget(m_isoSearch, 1);
+    panelTools->addWidget(isoRefresh);
+    panelTools->addWidget(isoBrowse);
+    panelTools->addWidget(isoInsert);
+    panelTools->addWidget(isoCollapse);
+    panelLayout->addLayout(panelTools);
+
+    m_isoList = new QListWidget(m_isoPanel);
+    m_isoList->setObjectName(QStringLiteral("isoInsertList"));
+    m_isoList->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_isoList->setMaximumHeight(120);
+    panelLayout->addWidget(m_isoList);
+    layout->addWidget(m_isoPanel);
+    // 面板显示即刷新候选（避免「展开后空白」；eventFilter 里处理 Show 事件）。
+    m_isoPanel->installEventFilter(this);
+
+    connect(isoRefresh, &QPushButton::clicked, this, &VmDetailPage::refreshIsoCandidates);
+    connect(isoBrowse, &QPushButton::clicked, this, &VmDetailPage::browseIso);
+    connect(isoInsert, &QPushButton::clicked, this, &VmDetailPage::insertSelectedIso);
+    connect(m_isoList, &QListWidget::itemDoubleClicked,
+            this, &VmDetailPage::insertSelectedIso);
+    connect(m_isoSearch, &QLineEdit::textChanged, this, [this] { refreshIsoCandidates(); });
+    connect(isoCollapse, &QToolButton::clicked, this, [this] {
+        if (m_isoPanel)
+            m_isoPanel->hide();
+    });
 
     m_discardHint = new QLabel(page);
     m_discardHint->setWordWrap(true);
@@ -1669,14 +1726,102 @@ void VmDetailPage::insertMedia()
     const libvirtdata::DiskInfo *disk = selectedDisk();
     if (!disk || disk->device != QLatin1String("cdrom"))
         return;
+    if (!m_isoPanel)
+        return;
+    // 1.3.5：展开/刷新页内 ISO 选择面板，不再直接弹系统文件对话框。
+    refreshIsoCandidates();
+    m_isoPanel->show();
+    if (m_isoList)
+        m_isoList->setFocus();
+}
+
+void VmDetailPage::refreshIsoCandidates()
+{
+    if (!m_isoList)
+        return;
+    const QString query = m_isoSearch ? m_isoSearch->text().trimmed() : QString();
+
+    QStringList dirs = isolibrary::defaultScanDirs();
+    if (m_appConfig) {
+        const QStringList configured = m_appConfig->isoScanDirs();
+        for (const QString &dir : configured) {
+            if (!dirs.contains(dir))
+                dirs << dir;
+        }
+    }
+    QStringList warnings;
+    const QVector<isolibrary::IsoEntry> scanned =
+        isolibrary::scanDirectories(dirs, 200, &warnings);
+
+    m_isoList->clear();
+    for (const isolibrary::IsoEntry &entry : scanned) {
+        if (!query.isEmpty() && !entry.fileName.contains(query, Qt::CaseInsensitive))
+            continue;
+        auto *item = new QListWidgetItem(tr("%1（扫描目录）").arg(entry.fileName), m_isoList);
+        item->setData(Qt::UserRole, entry.path);
+        item->setToolTip(entry.path);
+    }
+    for (const libvirtdata::PoolDetail &pool : m_pools) {
+        for (const libvirtdata::PoolVolumeInfo &volume : pool.volumes) {
+            if (!volume.name.endsWith(QStringLiteral(".iso"), Qt::CaseInsensitive))
+                continue;
+            if (!query.isEmpty() && !volume.name.contains(query, Qt::CaseInsensitive))
+                continue;
+            auto *item = new QListWidgetItem(
+                tr("%1（池内 · %2）").arg(volume.name, pool.name), m_isoList);
+            item->setData(Qt::UserRole, volume.path);
+            item->setToolTip(volume.path);
+        }
+    }
+    if (m_isoList->count() == 0) {
+        auto *hint = new QListWidgetItem(
+            tr("没有可用 ISO；可点「浏览…」手动选择"), m_isoList);
+        hint->setFlags(Qt::NoItemFlags);
+    }
+    if (m_isoList->count() > 0 && m_isoList->currentRow() < 0)
+        m_isoList->setCurrentRow(0);
+}
+
+void VmDetailPage::insertSelectedIso()
+{
+    if (!m_isoList)
+        return;
+    const QListWidgetItem *item = m_isoList->currentItem();
+    if (!item)
+        return;
+    const QString path = item->data(Qt::UserRole).toString();
+    if (path.isEmpty())
+        return;
+    m_service->changeMedia(m_domainName, path);
+    if (m_isoPanel)
+        m_isoPanel->hide();
+}
+
+void VmDetailPage::browseIso()
+{
+    // 兜底路径：ISO 不在库中时仍需系统文件对话框（平台原生，无法内嵌）。
     const QString iso = QFileDialog::getOpenFileName(
         this, tr("选择 ISO"), QString(), tr("ISO 镜像 (*.iso);;所有文件 (*)"));
-    if (!iso.isEmpty())
-        m_service->changeMedia(m_domainName, iso);
+    if (iso.isEmpty())
+        return;
+    m_service->changeMedia(m_domainName, iso);
+    if (m_isoPanel)
+        m_isoPanel->hide();
+}
+
+void VmDetailPage::showDiskSection()
+{
+    if (m_sectionList)
+        m_sectionList->setCurrentRow(1);
 }
 
 bool VmDetailPage::eventFilter(QObject *watched, QEvent *event)
 {
+    // 1.3.5：ISO 选择面板一旦显示就填充候选，避免展开后列表空白。
+    if (watched == m_isoPanel && event->type() == QEvent::Show) {
+        refreshIsoCandidates();
+        return QWidget::eventFilter(watched, event);
+    }
     if (watched != m_diskPage)
         return QWidget::eventFilter(watched, event);
 

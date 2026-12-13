@@ -810,11 +810,11 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
         const QString name = singleSelectedName();
         if (name.isEmpty())
             return;
-        const QString iso = QFileDialog::getOpenFileName(
-            this, tr("选择 ISO"), QString(),
-            tr("ISO 镜像 (*.iso);;所有文件 (*)"));
-        if (!iso.isEmpty())
-            m_service->changeMedia(name, iso);
+        // 1.3.5：换 ISO 不再弹系统文件对话框，落到内嵌配置页「磁盘与存储」分节，
+        // 由页内 ISO 库选择面板完成（磁盘页仍留「浏览文件…」兜底）。
+        showConfigInline(name);
+        if (m_configPage)
+            m_configPage->showDiskSection();
     });
     connect(m_sendKeyAction, &QAction::triggered, this, [this] {
         const QString name = singleSelectedName();

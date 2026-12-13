@@ -3,6 +3,7 @@
 #include "base/uitokens.h"
 #include "base/viewersession.h"
 #include "base/vmorganization.h"
+#include "ui/isolibrarypage.h"
 #include "ui/envmanagerpage.h"
 #include "ui/mainwindow.h"
 #include "ui/vmdetailpage.h"
@@ -29,6 +30,8 @@
 #include <QFrame>
 #include <QHeaderView>
 #include <QListWidget>
+#include <QSplitter>
+#include <QTableWidget>
 #include <QMimeData>
 #include <QPixmap>
 #include <QPushButton>
@@ -275,6 +278,15 @@ static void testVmListPage(DApplication &app, const QString &scale, LibvirtServi
                   && !mainCpp.contains(QStringLiteral("new VmDetailPage"))
                   && !mainCpp.contains(QStringLiteral("detailDialog")),
               "1.3.3 main.cpp no longer pops config QDialog");
+        // 1.3.5：换 ISO 不再直弹文件对话框——列表快捷入口落配置页磁盘分节，
+        // 磁盘页内联 ISO 选择面板（浏览文件仅兜底）。
+        const QString detailCpp = read("/src/ui/vmdetailpage.cpp");
+        check(listCpp.contains(QStringLiteral("m_configPage->showDiskSection")),
+              "1.3.5 media action routes to inline disk section");
+        check(detailCpp.contains(QStringLiteral("isoInsertPanel"))
+                  && detailCpp.contains(QStringLiteral("refreshIsoCandidates"))
+                  && detailCpp.contains(QStringLiteral("browseIso")),
+              "1.3.5 disk page has inline ISO picker with browse fallback");
     }
 
     auto *folders = page.findChild<QListWidget *>();
@@ -520,14 +532,87 @@ static void testVmListPage(DApplication &app, const QString &scale, LibvirtServi
             }
         }
         check(embedded, "1.3.3 VmDetailPage embedded with configHost as parent");
+        // 1.3.5：内嵌配置页的磁盘分节含页内 ISO 选择面板（默认隐藏，控件应已构造）。
+        if (configHost) {
+            check(configHost->findChild<QListWidget *>(QStringLiteral("isoInsertList")) != nullptr
+                      && configHost->findChild<QLineEdit *>(QStringLiteral("isoInsertSearch"))
+                             != nullptr,
+                  "1.3.5 inline ISO picker present in disk section");
+        }
         const QString shotDir = qEnvironmentVariable("P1_SCREENSHOT_DIR");
         if (!shotDir.isEmpty())
             page.grab().save(shotDir + QStringLiteral("/P1_vmlist_config_inline_scale%1.png").arg(scale));
+        // 1.3.5：切到「磁盘与存储」并展开页内 ISO 选择面板，抓图留证。
+        if (configHost) {
+            if (auto *secList =
+                    configHost->findChild<QListWidget *>(QStringLiteral("configSectionList")))
+                secList->setCurrentRow(1);
+            if (auto *panel =
+                    configHost->findChild<QWidget *>(QStringLiteral("isoInsertPanel")))
+                panel->show();
+            app.processEvents();
+            if (!shotDir.isEmpty())
+                page.grab().save(shotDir + QStringLiteral("/P1_vmlist_iso_picker_scale%1.png").arg(scale));
+        }
         if (configBack) {
             configBack->click();
             app.processEvents();
             check(detailStack->currentIndex() != 4, "1.3.3 back leaves config page");
         }
+    }
+}
+
+// 1.3.4：ISO 库主从布局——左侧来源/池列表 + 右侧搜索/排序/卷表格。
+static void testIsoLibraryPage(DApplication &app, const QString &scale, LibvirtService *service)
+{
+    VmListModel model;
+    IsoLibraryPage page(service, &model);
+    page.resize(1080, 640);
+    page.show();
+    app.processEvents();
+
+    auto *sourceList = page.findChild<QListWidget *>(QStringLiteral("isoSourceList"));
+    auto *splitter = page.findChild<QSplitter *>(QStringLiteral("isoSplitter"));
+    auto *table = page.findChild<QTableWidget *>(QStringLiteral("isoTable"));
+    check(sourceList != nullptr, "1.3.4 iso source master list exists");
+    check(splitter != nullptr, "1.3.4 iso master-detail splitter exists");
+    check(table != nullptr, "1.3.4 iso volume table exists");
+    check(sourceList && sourceList->count() >= 3, "1.3.4 iso source list has fixed groups");
+
+    bool hasAll = false;
+    bool hasFavorite = false;
+    bool hasRecent = false;
+    if (sourceList) {
+        for (int i = 0; i < sourceList->count(); ++i) {
+            const QString key = sourceList->item(i)->data(Qt::UserRole).toString();
+            hasAll = hasAll || key == QStringLiteral("all");
+            hasFavorite = hasFavorite || key == QStringLiteral("favorite");
+            hasRecent = hasRecent || key == QStringLiteral("recent");
+        }
+    }
+    check(hasAll && hasFavorite && hasRecent,
+          "1.3.4 iso source groups cover all/favorite/recent");
+
+    // 切到「收藏」应把表格收窄（本测试环境未预置收藏，行数只会不变或变少）。
+    const int allRows = table ? table->rowCount() : 0;
+    if (sourceList) {
+        for (int i = 0; i < sourceList->count(); ++i) {
+            if (sourceList->item(i)->data(Qt::UserRole).toString()
+                == QStringLiteral("favorite")) {
+                sourceList->setCurrentRow(i);
+                break;
+            }
+        }
+        app.processEvents();
+        check(table && table->rowCount() <= allRows, "1.3.4 favorite group narrows table");
+        sourceList->setCurrentRow(0);
+        app.processEvents();
+    }
+
+    const QString shotDir = qEnvironmentVariable("P1_SCREENSHOT_DIR");
+    if (!shotDir.isEmpty()) {
+        QDir().mkpath(shotDir);
+        page.grab().save(shotDir + QStringLiteral("/P1_iso_master_scale%1.png").arg(scale));
     }
 }
 
@@ -712,6 +797,9 @@ int main(int argc, char *argv[])
 
     // P1 第二批：虚拟机列表页的文件夹导航与归类拖放。
     testVmListPage(app, scale, &service);
+
+    // 1.3.4：ISO 库主从布局（左侧来源/池列表 + 右侧卷表格）。
+    testIsoLibraryPage(app, scale, &service);
 
     // M1-⑦a 环境管家只读仪表盘：九卡构造 + 异步检测完成后抓图（离屏不看亮暗，只看几何与文案）。
     EnvManagerPage envPage;

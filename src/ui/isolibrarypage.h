@@ -20,6 +20,7 @@ class QDragEnterEvent;
 class QDropEvent;
 class QLabel;
 class QLineEdit;
+class QListWidget;
 class QProgressDialog;
 class QPushButton;
 class QTableWidget;
@@ -66,6 +67,8 @@ private slots:
 
 private:
     void rebuildEntries();
+    void rebuildSourceList();                  // 1.3.4 聚合 m_entries 生成左侧来源/池列表
+    QString currentSourceKey() const;          // 1.3.4 当前左侧选中的过滤键
     void applyRecents();
     void recordRecent(const QString &path);
     QStringList favoriteIsos() const;
@@ -86,7 +89,7 @@ private:
 
     QLabel *m_status = nullptr;
     QLineEdit *m_search = nullptr;             // B5 ISO 搜索
-    QComboBox *m_sourceCombo = nullptr;        // B5 来源筛选（全部/池内/收藏）
+    QListWidget *m_sourceList = nullptr;       // 1.3.4 左侧来源/池主列表（全部/收藏/最近/池内·池/扫描目录）
     QComboBox *m_sortCombo = nullptr;          // B5 排序（最近使用/名称/大小）
     QPushButton *m_favoriteButton = nullptr;   // B5 收藏切换
     QTableWidget *m_table = nullptr;

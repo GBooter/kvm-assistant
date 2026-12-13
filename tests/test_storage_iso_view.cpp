@@ -51,9 +51,14 @@ int main(int, char **)
     check(storage.contains(QStringLiteral("data(Qt::UserRole).toString()")),
           "storage selectedPool resolves by name, not row index");
 
-    // ISO 页：搜索 / 来源 / 排序 / 收藏控件。
+    // ISO 页：左侧来源/池主列表 + 右侧搜索/排序/收藏（1.3.4 主从改造）。
     check(iso.contains(QStringLiteral("isoSearch")), "iso search box");
-    check(iso.contains(QStringLiteral("isoSource")), "iso source filter");
+    check(iso.contains(QStringLiteral("isoSourceList")), "iso source/pool master list");
+    check(iso.contains(QStringLiteral("isoSplitter")), "iso master-detail splitter");
+    check(iso.contains(QStringLiteral("rebuildSourceList")), "iso source list rebuilt from entries");
+    check(iso.contains(QStringLiteral("pool:")) && iso.contains(QStringLiteral("favorite"))
+              && iso.contains(QStringLiteral("recent")),
+          "iso source groups cover pool/favorite/recent");
     check(iso.contains(QStringLiteral("isoSort")), "iso sort combo");
     check(iso.contains(QStringLiteral("isoFavorite")), "iso favorite button");
     check(iso.contains(QStringLiteral("applyEntryView")), "iso view rebuild on filter/sort");

@@ -50,6 +50,9 @@ public:
     // 仅用于读取默认存储池（M3a-⑨ 拖拽导入）。
     void setAppConfig(AppConfig *config) { m_appConfig = config; }
 
+    // 1.3.5：「更换 ISO」快捷入口复用内嵌配置页，直接落到「磁盘与存储」分节。
+    void showDiskSection();
+
 public slots:
     void setDetail(const QString &name, const libvirtdata::DomainDetail &detail);
     void setSnapshots(const QString &name,
@@ -105,6 +108,10 @@ private slots:
     void removeDisk();
     void ejectMedia();
     void insertMedia();
+    // 1.3.5：页内 ISO 选择（替代系统文件对话框主路径）。
+    void refreshIsoCandidates();
+    void insertSelectedIso();
+    void browseIso();
     void exportDisks();
     void openDisplay();
     void probeSnapshot();
@@ -178,6 +185,10 @@ private:
     QPushButton *m_insertButton = nullptr;
     QPushButton *m_exportButton = nullptr;
     QLabel *m_discardHint = nullptr;
+    // 1.3.5：磁盘页内联 ISO 选择面板（默认隐藏，点「插入 ISO…」展开）。
+    QWidget *m_isoPanel = nullptr;
+    QListWidget *m_isoList = nullptr;
+    QLineEdit *m_isoSearch = nullptr;
 
     // 显示
     QComboBox *m_videoCombo = nullptr;

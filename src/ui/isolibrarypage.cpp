@@ -32,11 +32,15 @@
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QMessageBox>
 #include <QMimeData>
 #include <QProgressDialog>
 #include <QPushButton>
+#include <QSet>
 #include <QSettings>
+#include <QSignalBlocker>
+#include <QSplitter>
 #include <QTableWidget>
 #include <QTableWidgetItem>
 #include <QUrl>
@@ -92,33 +96,45 @@ IsoLibraryPage::IsoLibraryPage(LibvirtService *service, VmListModel *vmModel, QW
     header->addWidget(refresh);
     layout->addLayout(header);
 
-    // B5：ISO 搜索 + 来源筛选 + 排序 + 收藏，集中在工具条。
+    // 1.3.4：主从布局——左侧「来源/池」列表，右侧搜索 + 排序 + 卷表格。
+    // 原「来源」下拉升级为列表，功能不丢：全部 / 收藏 / 最近使用 / 池内·<池> / 扫描目录。
+    auto *splitter = new QSplitter(Qt::Horizontal, this);
+    splitter->setObjectName(QStringLiteral("isoSplitter"));
+
+    m_sourceList = new QListWidget(splitter);
+    m_sourceList->setObjectName(QStringLiteral("isoSourceList"));
+    m_sourceList->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_sourceList->setFrameShape(QFrame::NoFrame);
+    m_sourceList->setMinimumWidth(140);
+    m_sourceList->setMaximumWidth(240);
+    splitter->addWidget(m_sourceList);
+
+    auto *rightPane = new QWidget(splitter);
+    auto *rightLayout = new QVBoxLayout(rightPane);
+    rightLayout->setContentsMargins(8, 0, 0, 0);
+    rightLayout->setSpacing(8);
+
     auto *tools = new QHBoxLayout;
-    m_search = new QLineEdit(this);
+    m_search = new QLineEdit(rightPane);
     m_search->setObjectName(QStringLiteral("isoSearch"));
     m_search->setPlaceholderText(tr("搜索文件名、来源或路径…"));
     m_search->setClearButtonEnabled(true);
-    m_sourceCombo = new QComboBox(this);
-    m_sourceCombo->setObjectName(QStringLiteral("isoSource"));
-    m_sourceCombo->addItem(tr("全部来源"), QStringLiteral("all"));
-    m_sourceCombo->addItem(tr("池内"), QStringLiteral("pool"));
-    m_sourceCombo->addItem(tr("收藏"), QStringLiteral("favorite"));
-    m_sortCombo = new QComboBox(this);
+    m_sortCombo = new QComboBox(rightPane);
     m_sortCombo->setObjectName(QStringLiteral("isoSort"));
+    m_sortCombo->setMinimumWidth(108);   // 避免「最近使用」被截断成「最近…」
     m_sortCombo->addItem(tr("最近使用"), QStringLiteral("recent"));
     m_sortCombo->addItem(tr("按名称"), QStringLiteral("name"));
     m_sortCombo->addItem(tr("按大小"), QStringLiteral("size"));
-    m_favoriteButton = new QPushButton(tr("收藏"), this);
+    m_favoriteButton = new QPushButton(tr("收藏"), rightPane);
     m_favoriteButton->setObjectName(QStringLiteral("isoFavorite"));
     m_favoriteButton->setCheckable(true);
-    m_favoriteButton->setToolTip(tr("收藏/取消收藏选中的 ISO；收藏项在“收藏”来源中可见。"));
+    m_favoriteButton->setToolTip(tr("收藏/取消收藏选中的 ISO；收藏项在左侧「收藏」中可见。"));
     tools->addWidget(m_search, 1);
-    tools->addWidget(m_sourceCombo);
     tools->addWidget(m_sortCombo);
     tools->addWidget(m_favoriteButton);
-    layout->addLayout(tools);
+    rightLayout->addLayout(tools);
 
-    m_table = new QTableWidget(this);
+    m_table = new QTableWidget(rightPane);
     m_table->setObjectName(QStringLiteral("isoTable"));
     m_table->setColumnCount(5);
     m_table->setHorizontalHeaderLabels(
@@ -131,7 +147,13 @@ IsoLibraryPage::IsoLibraryPage(LibvirtService *service, VmListModel *vmModel, QW
     m_table->verticalHeader()->setVisible(false);
     m_table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     m_table->horizontalHeader()->setSectionResizeMode(4, QHeaderView::Stretch);
-    layout->addWidget(m_table, 1);
+    rightLayout->addWidget(m_table, 1);
+
+    splitter->addWidget(rightPane);
+    splitter->setStretchFactor(0, 0);
+    splitter->setStretchFactor(1, 1);
+    splitter->setSizes({190, 760});
+    layout->addWidget(splitter, 1);
 
     auto *actions = new QHBoxLayout;
     m_poolCombo = new QComboBox(this);
@@ -165,7 +187,7 @@ IsoLibraryPage::IsoLibraryPage(LibvirtService *service, VmListModel *vmModel, QW
     connect(m_table, &QTableWidget::itemSelectionChanged,
             this, &IsoLibraryPage::updateActions);
     connect(m_search, &QLineEdit::textChanged, this, &IsoLibraryPage::applyEntryView);
-    connect(m_sourceCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
+    connect(m_sourceList, &QListWidget::currentRowChanged,
             this, &IsoLibraryPage::applyEntryView);
     connect(m_sortCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &IsoLibraryPage::applyEntryView);
@@ -473,15 +495,94 @@ void IsoLibraryPage::rebuildEntries()
         status += tr("；%1").arg(warnings.join(QStringLiteral("；")));
     m_status->setText(status);
     m_status->setStyleSheet(QString());
-    applyEntryView();  // B5：按当前搜索/来源/收藏/排序填充表格
+    rebuildSourceList();   // 1.3.4：先按 m_entries 重建左侧来源/池列表
+    applyEntryView();      // B5：按当前搜索/来源/收藏/排序填充表格
+}
+
+void IsoLibraryPage::rebuildSourceList()
+{
+    if (!m_sourceList)
+        return;
+    const QString previous = currentSourceKey();
+
+    QHash<QString, int> poolCounts;
+    int dirCount = 0;
+    for (const isolibrary::IsoEntry &entry : m_entries) {
+        if (entry.poolName.isEmpty())
+            ++dirCount;
+        else
+            poolCounts[entry.poolName] += 1;
+    }
+    // 收藏 / 最近使用只统计「库里确实存在」的项，避免显示虚高数字。
+    const QStringList favorites = favoriteIsos();
+    QSet<QString> recentPaths;
+    for (const QString &value : recentValues()) {
+        const QStringList parts = value.split(QLatin1Char('\t'));
+        if (!parts.isEmpty() && !parts.at(0).isEmpty())
+            recentPaths.insert(parts.at(0));
+    }
+    int favCount = 0;
+    int recentCount = 0;
+    for (const isolibrary::IsoEntry &entry : m_entries) {
+        if (favorites.contains(entry.path))
+            ++favCount;
+        if (recentPaths.contains(entry.path))
+            ++recentCount;
+    }
+
+    const QSignalBlocker blocker(m_sourceList);
+    m_sourceList->clear();
+    const auto addRow = [this](const QString &label, const QString &key) {
+        auto *item = new QListWidgetItem(label, m_sourceList);
+        item->setData(Qt::UserRole, key);
+        item->setToolTip(label);
+    };
+    addRow(tr("全部 ISO（%1）").arg(m_entries.size()), QStringLiteral("all"));
+    addRow(tr("收藏（%1）").arg(favCount), QStringLiteral("favorite"));
+    addRow(tr("最近使用（%1）").arg(recentCount), QStringLiteral("recent"));
+    QStringList poolNames = poolCounts.keys();
+    poolNames.sort();
+    for (const QString &poolName : poolNames)
+        addRow(tr("池内 · %1（%2）").arg(poolName).arg(poolCounts.value(poolName)),
+               QStringLiteral("pool:") + poolName);
+    if (dirCount > 0)
+        addRow(tr("扫描目录（%1）").arg(dirCount), QStringLiteral("dir"));
+
+    int restore = -1;
+    for (int i = 0; i < m_sourceList->count(); ++i) {
+        if (m_sourceList->item(i)->data(Qt::UserRole).toString() == previous) {
+            restore = i;
+            break;
+        }
+    }
+    m_sourceList->setCurrentRow(restore >= 0 ? restore : 0);
+}
+
+QString IsoLibraryPage::currentSourceKey() const
+{
+    if (!m_sourceList)
+        return QStringLiteral("all");
+    const QListWidgetItem *item = m_sourceList->currentItem();
+    return item ? item->data(Qt::UserRole).toString() : QStringLiteral("all");
 }
 
 void IsoLibraryPage::applyEntryView()
 {
     const QString query = m_search->text().trimmed();
-    const QString source = m_sourceCombo->currentData().toString();
+    const QString sourceKey = currentSourceKey();
+    const QString source = sourceKey.startsWith(QStringLiteral("pool:"))
+                               ? sourceKey.mid(5)
+                               : QString();
     const QString sortBy = m_sortCombo->currentData().toString();
     const QStringList favorites = favoriteIsos();
+
+    // 最近使用以 QSettings 记录为准（扫描项的 lastUsedAt 是文件修改时间，不可作依据）。
+    QSet<QString> recentPaths;
+    for (const QString &value : recentValues()) {
+        const QStringList parts = value.split(QLatin1Char('\t'));
+        if (!parts.isEmpty() && !parts.at(0).isEmpty())
+            recentPaths.insert(parts.at(0));
+    }
 
     // 记住当前选中 ISO 的路径（视图重排后按路径恢复选中）。
     QString selectedPath;
@@ -499,9 +600,13 @@ void IsoLibraryPage::applyEntryView()
             && !entry.path.contains(query, Qt::CaseInsensitive))
             continue;
         const bool fav = favorites.contains(entry.path);
-        if (source == QStringLiteral("pool") && entry.poolName.isEmpty())
+        if (!source.isEmpty() && entry.poolName != source)
             continue;
-        if (source == QStringLiteral("favorite") && !fav)
+        if (sourceKey == QStringLiteral("favorite") && !fav)
+            continue;
+        if (sourceKey == QStringLiteral("recent") && !recentPaths.contains(entry.path))
+            continue;
+        if (sourceKey == QStringLiteral("dir") && !entry.poolName.isEmpty())
             continue;
         shown.append({&entry, i});
     }
@@ -605,6 +710,7 @@ void IsoLibraryPage::toggleFavorite()
     else
         favorites.append(path);
     setFavoriteIsos(favorites);
+    rebuildSourceList();   // 1.3.4：收藏计数随左列表同步
     applyEntryView();
 }
 

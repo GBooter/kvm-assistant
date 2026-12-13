@@ -601,6 +601,11 @@ add_executable(kvm-assistant-test-ui-matrix
     ${CMAKE_SOURCE_DIR}/src/ui/statebadgedelegate.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/vmrowdelegate.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/configtransaction.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/isolibrarypage.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/isodownloader.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/downloadlogic.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/aria2client.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/aria2engine.cpp
     ${CMAKE_SOURCE_DIR}/src/base/mirrorlogic.cpp
     ${CMAKE_SOURCE_DIR}/src/base/mirrorprobe.cpp
     ${CMAKE_SOURCE_DIR}/src/base/mirrorprobe.h
