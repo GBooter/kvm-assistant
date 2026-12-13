@@ -363,7 +363,7 @@ table.tbl tbody tr:hover{background:var(--surface-2)}
 </svg>
 
 <header class="doc-header">
-  <div class="doc-title"><span class="dot"></span>KVM 助手 · UI 改版设计提案<span class="doc-sub">v1.6 · 2026-12-08 · 设计方案（2026-12-13 落地状态校正） · P0/P1/P2 主体已落地（v1.3.0），仍有降级与受限项，详见文末状态说明</span></div>
+  <div class="doc-title"><span class="dot"></span>KVM 助手 · UI 改版设计提案<span class="doc-sub">v1.6 · 2026-12-08 · 设计方案（2026-12-13 落地状态校正） · P0/P1/P2 主体已落地（v1.3.1），仍有降级与受限项，详见文末状态说明</span></div>
   <div class="doc-tools"><button class="theme-toggle" id="themeBtn"><svg class="ic"><use href="#i-sun"/></svg><span>亮色 / 暗色</span></button></div>
 </header>
 
@@ -1099,8 +1099,8 @@ table.tbl tbody tr:hover{background:var(--surface-2)}
       <div class="tiny dim">重命名 / 换 ISO / 配置仍顶层弹窗（数据一致性与系统对话框约束）；配置未嵌右侧详情栏；ISO 未做严格左池+右卷主从（按来源筛选替代）。</div>
     </div>
     <div class="card soft">
-      <div class="small" style="margin-bottom:6px"><span class="badge err">细节未做 · 3</span></div>
-      <div class="tiny dim">强制电源「闪电图标」、splash 淡入动画（可选润色）、<code>reorderedNames()</code> 死代码清理；全局 .qss 经权衡主动放弃（第 4 项，非遗漏）。</div>
+      <div class="small" style="margin-bottom:6px"><span class="badge err">细节未做 · 2</span></div>
+      <div class="tiny dim">splash 淡入动画（可选润色）、全局 .qss（经权衡主动放弃，非遗漏）。<b>已补（v1.3.1）</b>：强制电源闪电图标、<code>reorderedNames()</code> 死代码清理。</div>
     </div>
     <div class="card soft">
       <div class="small" style="margin-bottom:6px"><span class="badge info">受限未验全 · 1</span></div>
