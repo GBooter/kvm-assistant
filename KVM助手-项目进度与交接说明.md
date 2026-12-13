@@ -2,7 +2,7 @@
 
 - 生成日期：2026-12-05（2026-12-13 更新至 1.3.1）
 - 代码基线：`master`（1.2.0：`6e558e7` 代码、`780e316` 发布产物；1.2.1 修复验收发现的 4 项体验问题）
-- 应用版本：`1.3.3-1`（`debian/changelog`）
+- 应用版本：`1.3.5-1`（`debian/changelog`）
 - 验收矩阵：`KVM助手-验收追溯矩阵.md` v1.66
 - 回归现状：`ctest` 48 项 46 通过（`appconfig`、`libvirtwrite` 为既有环境性失败）
 - 用途：新建会话时直接交接，不必重新盘点环境
@@ -17,7 +17,11 @@
 >
 > **1.3.2（2026-12-13，重命名内联 / 降级收敛 1）**：详情栏名称行加 ✎ 按钮（品牌色），点击切内联编辑框、回车/失焦保存；工具栏与右键「重命名」action 统一收口到 `beginInlineRename()`，不再弹 `QInputDialog`。UEFI 域仍按 `m_renameAction` enabled 校验禁用，NVRAM 校验保留在 service 层；切换虚拟机/退出编辑态自动退回只读避免草稿串机。ui-matrix 控件存在性 + action 路由源码断言全过，离屏截图复核 ✎ 醒目无重叠。**降级收敛剩余**：配置页内嵌（下一版 1.3.3）；换 ISO / ISO 主从为合理平台约束，保留不动。
 >
-> **1.3.3（2026-12-13，配置页内嵌 / 降级收敛 2）**：`VmDetailPage` 从 main.cpp 独立 QDialog 收敛为右侧详情栏第 5 页（`vmConfigHost`）；6 条 libvirt 信号接线内聚到 VmListPage，`configureRequested` 页内消化，**不再新建顶层窗口**。`ConfigTransaction::isDirty` 未保存修改在切换虚拟机/收起/返回时"提示后放弃"（VmDetailPage 新增 `hasUnsavedChanges()`/`discardChanges()`）。进入配置临时加宽详情栏至约 620px（保存/恢复分栏比例），解决表单挤压——**截图实证**：首次内嵌表单挤成一团、文字重叠，加宽后 6 标签与 CPU/内存字段完整可读。ui-matrix 行为冒烟（切页/parent 关系/返回）+ 源码断言全过，`vmdetailpage` 测试通过（configtransaction 无回归）。**至此 5 项降级里 2 项已收敛**；换 ISO（系统对话框必须顶层）与 ISO 未严格主从（按池分组会丢目录扫描/下载）为合理约束，保留不动。
+> **1.3.3（2026-12-13，配置页内嵌 / 降级收敛 2）**：`VmDetailPage` 从 main.cpp 独立 QDialog 收敛为右侧详情栏第 5 页（`vmConfigHost`）；6 条 libvirt 信号接线内聚到 VmListPage，`configureRequested` 页内消化，**不再新建顶层窗口**。`ConfigTransaction::isDirty` 未保存修改在切换虚拟机/收起/返回时"提示后放弃"（VmDetailPage 新增 `hasUnsavedChanges()`/`discardChanges()`）。进入配置临时加宽详情栏至约 620px（保存/恢复分栏比例），解决表单挤压——**截图实证**：首次内嵌表单挤成一团、文字重叠，加宽后 6 标签与 CPU/内存字段完整可读。ui-matrix 行为冒烟（切页/parent 关系/返回）+ 源码断言全过，`vmdetailpage` 测试通过（configtransaction 无回归）。**至此 5 项降级里 2 项已收敛**（其余见 1.3.4 / 1.3.5）。
+>
+> **1.3.5（2026-12-13，换 ISO 页内选择 / 降级收敛 4）**：磁盘页「插入 ISO…」不再直接弹系统文件对话框，改为展开**页内 ISO 选择面板**（`isoInsertPanel`：ISO 库标签 + 搜索框 + 刷新/浏览…/插入 + 候选列表），候选来自 `isolibrary::scanDirectories(defaultScanDirs + AppConfig 扫描目录)` 与 `m_pools` 卷，双击或「插入」即 `changeMedia`；面板 `Show` 事件自动填充（避免展开后空白）。**「浏览…」仅作 ISO 不在库时的兜底**——系统原生文件对话框在 OS 层就是独立顶层窗口，无法内嵌，这是平台硬约束而非遗漏。列表「更换 ISO」快捷入口改为 `showConfigInline()` + `showDiskSection()`，落到内嵌配置页磁盘分节，同样不弹窗。顺带修磁盘页视觉缺陷：8 个操作按钮排一行在 620px 下截断（「插入 ISO…」显示成「入 ISC」），改为 **4×2 网格**。ui-matrix 新增源码断言（vmlistpage 路由到 showDiskSection、vmdetailpage 含 isoInsertPanel/refreshIsoCandidates/browseIso）+ 行为断言（内嵌配置页内含 isoInsertList/isoInsertSearch）；截图 `evidence/P1/ui/P1_vmlist_iso_picker_scale1.png` 复核：按钮文字完整、搜索框正常、空库提示正确。
+>
+> **1.3.4（2026-12-13，ISO 库主从 / 降级收敛 3）**：ISO 页的「来源」下拉升级为**左侧来源/池主列表**（`isoSourceList`：全部 ISO / 收藏 / 最近使用 / 池内·\<池\> / 扫描目录，均带条数），右侧保留搜索、排序、收藏与卷表格，`QSplitter` 分栏与存储页主从结构对齐。分组按 `entry.poolName` 与收藏/最近记录聚合，**功能零损失**（原下拉的池内/收藏两种筛选全部保留并更细分）；「最近使用」以 QSettings 记录为准，不再误用扫描项的文件修改时间。收藏计数随左列表同步刷新。ui-matrix 新增 `testIsoLibraryPage`（左列表/分栏/表格存在 + 固定分组齐全 + 收藏分组收窄表格），离屏截图 `evidence/P1/ui/P1_iso_master_scale1.png` 复核：左列表分组完整、排序下拉补齐宽度后不再截断。`storage-iso-view` 源码断言同步（`isoSource` → `isoSourceList` 并加主从断言）。
 >
 > **1.3.1 deb 打包（2026-12-13）**：`evidence/deb/kvm-assistant_1.3.1-1_amd64.deb`（1,243,908 字节，SHA-256 `1add5022…98f`），隔离副本 `/tmp/kvmdeb-1.3.1` + 同两条 override 构建，源工程 rules 未改。产物 lintian **0E/0I/1W**（同一条 `debug-suffix-not-dbg`）、man/changelog 已压缩、依赖与关键文件齐全，`.changes` SHA-256 交叉核对一致。相对 1.3.0 仅两项源码改动（删死代码 + 闪电图标），无新增依赖。**未在 V1 做 1.3.1 安装端到端**（如需逐版本复验须重跑 T-20 + 快照回滚）。详见 `evidence/deb/构建记录_1.3.1.md`。
 >
@@ -257,4 +261,4 @@ dpkg-buildpackage -b -us -uc -d
 
 ## 8. 新会话开场提示（可直接粘贴）
 
-> 项目在 `/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手`，先读 `KVM助手-项目进度与交接说明.md`、`KVM助手-验收追溯矩阵.md`（v1.66）、`KVM助手-一期缺口收尾计划.md`、`design/KVM助手-UI改版设计提案.html`（v1.6）。当前应用版本 `1.3.3-1`（1.2.1 修复四体验问题、1.2.2 标签页默认开启、1.2.3 B0 令牌底座、1.2.4 B1 启动黑闪、1.2.5 B2 环境管家、1.2.6 B5 存储与 ISO 库、1.2.7 B3 行内操作、1.2.8 B4 详情与菜单收敛、1.2.9 B6 常用分组、1.3.0 B7 样式收敛、1.3.1 B3 遗留清理、1.3.2 重命名内联、1.3.3 配置页内嵌，八批 UI 改版收官 + 降级收敛两项，1.3.0 已打包并在 V1 通过 T-20，1.3.1 已打包，1.3.2/1.3.3 未打包），一期验收 35/39 端到端通过，G5 发布物已归档 `evidence/G5/`。UI 改版 P0/P1/P2 的主体已按八批落地（1.2.3→1.3.0），逐项审计的遗留降级/受限项见规划 §5 达成度盘点（5 降级 + 3 细节 + 1 受限，其中 B3 的两项细节已于 1.3.1 清理）。测试虚拟机 `m4-test-v1`（BIOS，2C/6G，登录 `m4tes/123456`）。遵守：不碰 `linux2022` 与 `pool`/`系统镜像`，测试资产用 `m*-test-` 前缀并清理，子项证据不得记为端到端通过，每批结束跑全量 ctest 后单独提交。
+> 项目在 `/media/Another/Date/AI-Date/WorkBuddy-Date/KVM虚拟机助手`，先读 `KVM助手-项目进度与交接说明.md`、`KVM助手-验收追溯矩阵.md`（v1.66）、`KVM助手-一期缺口收尾计划.md`、`design/KVM助手-UI改版设计提案.html`（v1.6）。当前应用版本 `1.3.5-1`（1.2.1 修复四体验问题、1.2.2 标签页默认开启、1.2.3 B0 令牌底座、1.2.4 B1 启动黑闪、1.2.5 B2 环境管家、1.2.6 B5 存储与 ISO 库、1.2.7 B3 行内操作、1.2.8 B4 详情与菜单收敛、1.2.9 B6 常用分组、1.3.0 B7 样式收敛、1.3.1 B3 遗留清理、1.3.2 重命名内联、1.3.3 配置页内嵌、1.3.4 ISO 库主从、1.3.5 换 ISO 页内选择，八批 UI 改版收官 + 降级收敛四项，1.3.0 已打包并在 V1 通过 T-20，1.3.1 已打包，1.3.2/1.3.3/1.3.4/1.3.5 未打包），一期验收 35/39 端到端通过，G5 发布物已归档 `evidence/G5/`。UI 改版 P0/P1/P2 的主体已按八批落地（1.2.3→1.3.0），逐项审计的遗留降级/受限项见规划 §5 达成度盘点（原 5 项降级已收敛 4 项，B3 两项细节已于 1.3.1 清理，仅剩可选细节与受限验证）。测试虚拟机 `m4-test-v1`（BIOS，2C/6G，登录 `m4tes/123456`）。遵守：不碰 `linux2022` 与 `pool`/`系统镜像`，测试资产用 `m*-test-` 前缀并清理，子项证据不得记为端到端通过，每批结束跑全量 ctest 后单独提交。

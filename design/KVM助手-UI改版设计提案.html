@@ -363,7 +363,7 @@ table.tbl tbody tr:hover{background:var(--surface-2)}
 </svg>
 
 <header class="doc-header">
-  <div class="doc-title"><span class="dot"></span>KVM 助手 · UI 改版设计提案<span class="doc-sub">v1.6 · 2026-12-08 · 设计方案（2026-12-13 收官校正） · P0/P1/P2 已落地（v1.3.3，含降级收敛），剩 2 合理约束 + 2 细节 + 1 受限，详见文末状态说明</span></div>
+  <div class="doc-title"><span class="dot"></span>KVM 助手 · UI 改版设计提案<span class="doc-sub">v1.6 · 2026-12-08 · 设计方案（2026-12-13 收官校正） · P0/P1/P2 已落地（v1.3.5，5 项降级全收敛），仅剩 2 细节 + 1 受限，详见文末状态说明</span></div>
   <div class="doc-tools"><button class="theme-toggle" id="themeBtn"><svg class="ic"><use href="#i-sun"/></svg><span>亮色 / 暗色</span></button></div>
 </header>
 
@@ -1089,14 +1089,14 @@ table.tbl tbody tr:hover{background:var(--surface-2)}
 </section>
 
 <div class="footer-note" style="text-align:left;max-width:1080px;margin:0 auto;padding:16px 12px">
-  <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><b style="font-size:13px">落地状态说明（2026-12-13 收官校正）</b><span class="badge ok">v1.3.3 · 八批 + 降级收敛</span></div>
+  <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><b style="font-size:13px">落地状态说明（2026-12-13 收官校正）</b><span class="badge ok">v1.3.5 · 八批 + 降级全收敛</span></div>
   <div class="tiny dim" style="line-height:1.7">
-    本页是设计方案；文中 P0/P1/P2 目标已按 <b>design/KVM助手-UI未达成项重做规划.md</b> 分八批落地（1.2.3 → 1.3.0），并在 1.3.1~1.3.3 收敛遗留项（闪电图标、死代码、重命名内联、配置页内嵌）。1.3.0 deb 已在 V1 内通过 T-20 安装端到端。判定以源码为准：
+    本页是设计方案；文中 P0/P1/P2 目标已按 <b>design/KVM助手-UI未达成项重做规划.md</b> 分八批落地（1.2.3 → 1.3.0），并在 1.3.1~1.3.5 收敛全部遗留项（闪电图标、死代码、重命名内联、配置页内嵌、ISO 库主从、换 ISO 页内选择）。1.3.0 deb 已在 V1 内通过 T-20 安装端到端。判定以源码为准：
   </div>
   <div class="grid g2" style="margin-top:10px">
     <div class="card soft">
-      <div class="small" style="margin-bottom:6px"><span class="badge warn">合理约束 · 2（不建议改）</span></div>
-      <div class="tiny dim">换 ISO 用系统文件对话框必须顶层；ISO 未做严格左池+右卷主从——按池分组会丢目录扫描/下载来源，改用来源筛选（按来源筛选替代）。</div>
+      <div class="small" style="margin-bottom:6px"><span class="badge ok">降级收敛 · 5/5</span></div>
+      <div class="tiny dim">重命名内联（1.3.2）、配置页内嵌详情栏（1.3.3）、ISO 库严格主从（1.3.4）、换 ISO 页内选择（1.3.5）均已落地。<b>唯一保留</b>：ISO 不在库时的「浏览…」仍用系统文件对话框——它在 OS 层就是独立顶层窗口，无法内嵌，属平台约束。</div>
     </div>
     <div class="card soft">
       <div class="small" style="margin-bottom:6px"><span class="badge err">细节未做 · 2</span></div>
@@ -1108,7 +1108,7 @@ table.tbl tbody tr:hover{background:var(--surface-2)}
     </div>
     <div class="card soft">
       <div class="small" style="margin-bottom:6px"><span class="badge ok">完整达成 · 其余</span></div>
-      <div class="tiny dim">启动黑闪、九卡重做、行内操作与手柄、详情 pin/备注内联/日志子页、**重命名内联、配置页内嵌详情栏**、常用分组、搜索收藏排序、令牌与对比度实测均已落地。</div>
+      <div class="tiny dim">启动黑闪、九卡重做、行内操作与手柄、详情 pin/备注内联/日志子页、重命名内联、配置页内嵌详情栏、ISO 库主从、换 ISO 页内选择、常用分组、搜索收藏排序、令牌与对比度实测均已落地。</div>
     </div>
   </div>
   <div class="tiny dim" style="margin-top:10px">逐项判定见 <b>规划 §5 达成度盘点</b>；批次实施记录见规划 §2；T-20 验证见 <b>evidence/deb/T-20_1.3.0_V1验证记录.md</b>。</div>
