@@ -97,8 +97,16 @@ static void testLibvirtObject()
 static void testWin11()
 {
     check(EnvDetector::win11Ready(true, true).state == State::Green, "win11 ready green");
+    // 缺件用界面显示名（OVMF / vTPM），不是 dpkg 包名（ovmf / swtpm）。
     const auto noSwtpm = EnvDetector::win11Ready(true, false);
-    check(noSwtpm.state == State::Red && noSwtpm.detail.contains(QStringLiteral("swtpm")), "win11 missing swtpm named");
+    check(noSwtpm.state == State::Red && noSwtpm.detail.contains(QStringLiteral("vTPM")),
+          "win11 missing names vTPM");
+    const auto noOvmf = EnvDetector::win11Ready(false, true);
+    check(noOvmf.state == State::Red && noOvmf.detail.contains(QStringLiteral("OVMF")),
+          "win11 missing names OVMF");
+    check(EnvDetector::win11Ready(false, false).detail.contains(QStringLiteral("OVMF"))
+              && EnvDetector::win11Ready(false, false).detail.contains(QStringLiteral("vTPM")),
+          "win11 missing lists both");
 }
 
 static void testRealHost()

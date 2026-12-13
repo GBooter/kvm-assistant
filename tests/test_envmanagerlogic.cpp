@@ -54,6 +54,16 @@ int main(int argc, char *argv[])
     check(stateColor(env::State::Yellow) != stateColor(env::State::Red), "yellow != red color");
     check(stateColor(env::State::Red).startsWith(QLatin1Char('#')), "color is hex");
 
+    // ---- v3 块状状态卡片：通过项的一句复述（九项齐全、互不重复、非空）----
+    QStringList passDetails;
+    for (env::Card c : allCards) {
+        const QString detail = passDetail(c);
+        check(!detail.isEmpty(), "pass detail not empty");
+        check(!passDetails.contains(detail), "pass detail unique");
+        passDetails << detail;
+    }
+    check(passDetails.size() == 9, "nine pass details");
+
     // ---- F1：/dev/kvm 缺失不得引导加组 ----
     const QString passthrough = guidanceText(env::Guidance::PassthroughOrNested);
     const QString addGroups = guidanceText(env::Guidance::AddGroups);

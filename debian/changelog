@@ -1,3 +1,28 @@
+kvm-assistant (1.3.7-1) unstable; urgency=medium
+
+  * 环境管家改版为「块状状态卡片」：九项回到 3×3 定尺块（124px），
+    正常整块淡绿、待处理淡黄、异常淡红，底色取 SuccessBg / WarningBg /
+    DangerBg 令牌，块描边与图标底由语义色按透明度派生，亮暗两套自动成立。
+  * 块内改为四层：圆底状态图标（✓ / !）+ 白底徽章 + 名称 + 一句结论；
+    异常块底部追加一行处理指引。结论与指引走单行省略（新增 ElideLabel），
+    文案长短不再改变块高、不再顶动整页。
+  * 九项按「硬件与内核 / 服务与权限 / 资源与就绪」三段分组，右侧给
+    「通过数 / 3」计数，未整组通过时计数转危险色。
+  * 结论条（52px）承载「能不能用」+ 宿主资源 + 检测时间 + 重新检测，
+    取代原先标题与两行超长灰字；组件版本降为底部单行脚注，完整包名
+    与 epoch 进 tooltip。
+  * 卸载环境移到 1px 竖线之后，与高频操作物理隔离。
+  * 检测层九条会进界面的详情全部中文化（/dev/kvm、CPU 虚拟化标志、kvm 模块、
+    用户组、网络/存储池未定义或未激活、Win11 缺件），并统一包进 Qt 翻译
+    context `env.detector`，为后续中/英双语铺路；缺件提示改用界面名
+    OVMF / vTPM，不再显示 dpkg 包名。
+  * ui-matrix 增加亮色主题重抓：切 LightType 后断言页面样式表换成亮色令牌，
+    覆盖 applyPageStyle() 的 themeTypeChanged 分支（此前零覆盖）。
+  * 测试：ui-matrix 九卡断言改为九块（定高 / state 属性 / 分组标签 /
+    徽章 / 染色走令牌），并断言块底色确实来自 uitokens。
+
+ -- kvm-assistant maintainers <maintainers@kvmassistant.invalid>  Sun, 13 Dec 2026 16:40:00 +0800
+
 kvm-assistant (1.3.6-1) unstable; urgency=medium
 
   * 修复虚拟机列表「手柄拖拽重排」在真实环境完全失效（1.3.5 V1 手点复验

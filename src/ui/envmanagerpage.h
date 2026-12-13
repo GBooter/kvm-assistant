@@ -20,6 +20,7 @@ class QLabel;
 class QProgressBar;
 class QPushButton;
 class QFrame;
+class ElideLabel;
 class AppConfig;
 class LibvirtService;
 class SetupOrchestrator;
@@ -59,10 +60,11 @@ private:
 
     struct CardUi {
         QFrame *frame = nullptr;
+        QLabel *icon = nullptr;     // 26px 圆底状态图标（✓ / !）
         QLabel *title = nullptr;
-        QLabel *state = nullptr;
-        QLabel *detail = nullptr;
-        QLabel *guidance = nullptr;
+        QLabel *state = nullptr;    // 右上角状态徽章（正常 / 待处理 / 异常）
+        ElideLabel *detail = nullptr;   // 一句结论（单行省略）
+        ElideLabel *guidance = nullptr; // 仅异常项出现的处理指引（单行省略）
     };
 
     void applyResult(const DetectResult &result);
@@ -73,6 +75,8 @@ private:
     void updateResumeBanner();
     // 危险操作色随 DTK 主题切换（亮/暗各取已实测达标的令牌）。
     void applyDangerStyle();
+    // 页面级语义色（结论条 / 分组标签 / 九块整块染色）随主题重建。
+    void applyPageStyle();
 
     // ---- M1-⑨ 版本检测与升级 ----
     enum class UpgradePhase { Idle, Checking, Upgrading };
@@ -99,8 +103,11 @@ private:
     // 已请求续装（等待/执行中）：期间即使阶段信号到达也不再显示横幅。
     bool m_resumePending = false;
     QLabel *m_summary = nullptr;
-    QLabel *m_host = nullptr;
-    QLabel *m_versions = nullptr;
+    QLabel *m_tally = nullptr;        // 结论条里的「正常 N · 注意 N · 需处理 N」
+    QLabel *m_verdictIcon = nullptr;
+    QVector<QLabel *> m_groupCount;   // 每组「通过数 / 3」计数
+    ElideLabel *m_host = nullptr;
+    ElideLabel *m_versions = nullptr;
     QLabel *m_updated = nullptr;
     QLabel *m_stage = nullptr;
     QProgressBar *m_progress = nullptr;

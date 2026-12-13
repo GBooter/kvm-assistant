@@ -97,6 +97,7 @@ set(PROJECT_SOURCES
     ui/isolibrarypage.h
     ui/envmanagerpage.cpp
     ui/envmanagerpage.h
+    ui/elidelabel.h
     ui/settingsdialog.cpp
     ui/settingsdialog.h
     ui/wizard/createwizard.cpp

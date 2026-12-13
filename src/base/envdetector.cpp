@@ -1,5 +1,6 @@
 #include "envdetector.h"
 
+#include <QCoreApplication>
 #include <QFile>
 #include <QFileInfo>
 #include <QProcess>
@@ -15,6 +16,17 @@
 #include <algorithm>
 
 namespace env {
+
+// 多语言约定（检测层）：凡是会显示在界面上的 detail，一律用
+// `QCoreApplication::translate("env.detector", "源文案")` 包裹，统一放在
+// env.detector 这个 context 里。
+//
+// 源语言是中文：加载中文 .qm 时即使没有任何条目也会回落到源文案，所以现在
+// 不配翻译文件也不影响使用；将来做英文时只需新增一张只含 en 条目的 .ts，
+// 译文集中在这一个 context 内，不必再去全代码里翻英文短语。
+//
+// 不要用 QStringLiteral 直接写会进界面的句子（包名、设备路径这类技术标识除外），
+// 也不要把变量拼进可翻译句子——需要变量时用 translate("缺少 %1").arg(...)。
 
 namespace {
 
@@ -46,7 +58,8 @@ CardResult EnvDetector::cpuVirt(const QString &cpuinfo)
     if (has)
         return make(Card::CpuVirt, State::Green, Guidance::None);
     return make(Card::CpuVirt, State::Yellow, Guidance::BiosEnable,
-                QStringLiteral("no vmx/svm flag in /proc/cpuinfo"));
+                QCoreApplication::translate("env.detector",
+                                            "CPU 未提供 vmx/svm 虚拟化标志"));
 }
 
 CardResult EnvDetector::kvmModule(const QString &modules)
@@ -56,17 +69,20 @@ CardResult EnvDetector::kvmModule(const QString &modules)
     if (has)
         return make(Card::KvmModule, State::Green, Guidance::None);
     return make(Card::KvmModule, State::Red, Guidance::ReloadModule,
-                QStringLiteral("kvm_intel/kvm_amd not loaded"));
+                QCoreApplication::translate("env.detector",
+                                            "kvm_intel / kvm_amd 未加载"));
 }
 
 CardResult EnvDetector::devKvm(bool exists, bool readable, bool writable)
 {
     if (!exists)
         return make(Card::DevKvm, State::Red, Guidance::PassthroughOrNested,
-                    QStringLiteral("/dev/kvm missing"));
+                    QCoreApplication::translate("env.detector",
+                                                "设备文件不存在，无法硬件加速"));
     if (!readable || !writable)
         return make(Card::DevKvm, State::Red, Guidance::AddGroups,
-                    QStringLiteral("/dev/kvm present but not readable/writable"));
+                    QCoreApplication::translate("env.detector",
+                                                "存在但当前用户不可读写"));
     return make(Card::DevKvm, State::Green, Guidance::None);
 }
 
@@ -99,22 +115,29 @@ CardResult EnvDetector::groups(bool inEtcGroup, bool effective)
 {
     if (inEtcGroup && effective)
         return make(Card::Groups, State::Green, Guidance::None);
+    // detail 会直接渲染进「用户组权限」状态块的一行结论里，必须是中文短句；
+    // 具体怎么做交给 guidance（Relogin / AddGroups）去说，这里只陈述事实。
     if (inEtcGroup)
         return make(Card::Groups, State::Yellow, Guidance::Relogin,
-                    QStringLiteral("in /etc/group but not in session groups"));
+                    QCoreApplication::translate("env.detector",
+                                                "已加入组，当前会话未生效"));
     return make(Card::Groups, State::Red, Guidance::AddGroups,
-                QStringLiteral("not a member of libvirt/kvm in /etc/group"));
+                QCoreApplication::translate("env.detector",
+                                            "当前用户不在 libvirt/kvm 组"));
 }
 
 CardResult EnvDetector::libvirtObject(bool exists, bool active, bool autostart, Card card)
 {
     const Guidance guidance = card == Card::DefaultNet ? Guidance::DefineNet : Guidance::DefinePool;
     if (!exists)
-        return make(card, State::Red, guidance, QStringLiteral("not defined"));
+        return make(card, State::Red, guidance,
+                    QCoreApplication::translate("env.detector", "尚未定义"));
     if (!active)
-        return make(card, State::Yellow, guidance, QStringLiteral("defined but inactive"));
+        return make(card, State::Yellow, guidance,
+                    QCoreApplication::translate("env.detector", "已定义但未激活"));
     if (!autostart)
-        return make(card, State::Yellow, guidance, QStringLiteral("active but autostart off"));
+        return make(card, State::Yellow, guidance,
+                    QCoreApplication::translate("env.detector", "已激活，未设开机自启"));
     return make(card, State::Green, Guidance::None);
 }
 
@@ -122,12 +145,15 @@ CardResult EnvDetector::win11Ready(bool ovmfPresent, bool swtpmPresent)
 {
     if (ovmfPresent && swtpmPresent)
         return make(Card::Win11Ready, State::Green, Guidance::None);
+    // 缺件用界面显示名（OVMF / vTPM），不是 dpkg 包名，翻译时也只翻外层模板。
     QStringList missing;
     if (!ovmfPresent)
-        missing << QStringLiteral("ovmf");
+        missing << QStringLiteral("OVMF");
     if (!swtpmPresent)
-        missing << QStringLiteral("swtpm");
-    return make(Card::Win11Ready, State::Red, Guidance::InstallOvmfSwtpm, missing.join(QLatin1Char(' ')));
+        missing << QStringLiteral("vTPM");
+    return make(Card::Win11Ready, State::Red, Guidance::InstallOvmfSwtpm,
+                QCoreApplication::translate("env.detector", "缺少 %1")
+                    .arg(missing.join(QStringLiteral(" / "))));
 }
 
 EnvDetector::EnvDetector(QObject *parent)
@@ -206,7 +232,9 @@ QVector<CardResult> EnvDetector::detectLibvirt()
     virConnectPtr conn = virConnectOpen("qemu:///system");
     if (!conn) {
         const virErrorPtr err = virGetLastError();
-        const QString detail = err ? QString::fromUtf8(err->message) : QStringLiteral("connect failed");
+        const QString detail = err ? QString::fromUtf8(err->message)
+                                   : QCoreApplication::translate("env.detector",
+                                                                 "无法连接 libvirt");
         results << libvirtd(false, detail);
         results << make(Card::DefaultNet, State::Red, Guidance::StartService, detail);
         results << make(Card::DefaultPool, State::Red, Guidance::StartService, detail);

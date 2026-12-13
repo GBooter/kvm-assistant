@@ -1,5 +1,7 @@
 #include "envmanagerpage.h"
 
+#include "ui/elidelabel.h"
+
 #include "base/appconfig.h"
 #include "base/uitokens.h"
 #include "base/envmanagerlogic.h"
@@ -23,12 +25,15 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QCheckBox>
+#include <QColor>
 #include <QLabel>
 #include <QMessageBox>
 #include <QProcess>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QSizePolicy>
 #include <QStringList>
+#include <QStyle>
 #include <QTableWidget>
 #include <QVBoxLayout>
 #include <QtConcurrentRun>
@@ -55,11 +60,96 @@ constexpr env::Card kCardOrder[] = {
 
 constexpr int kStaleMs = 30 * 1000;   // 页面重新可见且距上次检测超过 30s 时自动重测
 
-// 检测卡片的紧凑外观：圆角 + 细边框，标题与状态同行、详情一行带过。
-// 不写死背景色，交由系统调色板自动适配亮/暗主题，避免暗色下出现白色块。
-const char *const kCardStyle =
-    "QFrame#envCard { border: 1px solid palette(mid); border-radius: 8px; "
-    "padding: 1px; }";
+// 九块按语义分三组（与 kCardOrder / EnvDetector::detectAll() 的九项顺序严格一致）。
+QString groupTitle(int group)
+{
+    switch (group) {
+    case 0:  return EnvManagerPage::tr("硬件与内核");
+    case 1:  return EnvManagerPage::tr("服务与权限");
+    default: return EnvManagerPage::tr("资源与就绪");
+    }
+}
+
+// 块高定尺：内容两层（名称 + 一句结论）在 960~1440 宽度下都不换行，
+// 因此块高固定，三行九块的几何在任意文案下不变——不会出现"某块变高把整页顶下去"。
+constexpr int kBlockHeight = 124;
+
+// 状态 → 动态属性值（QSS 用 [state="..."] 选择器上色）。
+QString stateKey(env::State state)
+{
+    switch (state) {
+    case env::State::Green:  return QStringLiteral("ok");
+    case env::State::Yellow: return QStringLiteral("warn");
+    case env::State::Red:    return QStringLiteral("bad");
+    }
+    return QStringLiteral("bad");
+}
+
+// 版本脚注里的版本号只留人能读的部分：去 epoch、去"+really"别名、去 Debian 修订号。
+// 例：1:8.2.0+ds-1deepin26 → 8.2.0；1:10.7.0+really9.10.0-1deepin21 → 9.10.0。
+// 完整包名与 epoch 仍在 tooltip（versioninfo::installedDetail）里可查。
+QString friendlyVersion(const QString &raw)
+{
+    QString version = raw.trimmed();
+    const int colon = version.indexOf(QLatin1Char(':'));
+    if (colon > 0 && colon <= 3)
+        version = version.mid(colon + 1);
+    if (version.contains(QStringLiteral("+really")))
+        version = version.section(QStringLiteral("+really"), 1, 1);
+    version = version.section(QLatin1Char('+'), 0, 0);
+    version = version.section(QLatin1Char('-'), 0, 0);
+    return version.isEmpty() ? raw.trimmed() : version;
+}
+
+// "QEMU 1:8.2.0+ds-1deepin26 · libvirt …（以 deepin 官方仓库为准）" → 可读版。
+QString compactVersionLine(const QString &line)
+{
+    const QString suffix = QStringLiteral("（以 deepin 官方仓库为准）");
+    const bool hasSuffix = line.endsWith(suffix);
+    QString body = hasSuffix ? line.left(line.size() - suffix.size()) : line;
+
+    QStringList parts;
+    const QStringList pieces = body.split(QStringLiteral(" · "), Qt::SkipEmptyParts);
+    for (const QString &piece : pieces) {
+        const QString item = piece.trimmed();
+        const int space = item.indexOf(QLatin1Char(' '));
+        if (space <= 0) {
+            parts << item;
+            continue;
+        }
+        parts << item.left(space) + QLatin1Char(' ') + friendlyVersion(item.mid(space + 1));
+    }
+    QString out = parts.join(QStringLiteral(" · "));
+    if (hasSuffix && !out.isEmpty())
+        out += suffix;
+    return out;
+}
+
+// 同一时刻只允许一个主按钮：用动态属性驱动 QSS，切换角色不必重设整张样式表。
+void setPrimaryRole(QPushButton *button, bool primary)
+{
+    if (!button || button->property("primary").toBool() == primary)
+        return;
+    button->setProperty("primary", primary);
+    if (button->style()) {
+        button->style()->unpolish(button);
+        button->style()->polish(button);
+    }
+}
+
+// "#rrggbb" → "rgba(r, g, b, a)"。块描边 / 图标底 / 徽章描边都由语义色按透明度派生，
+// 这样九块的三套状态不引入新的写死色值，亮暗两套自动成立。
+QString rgbaTint(const QString &hex, double alpha)
+{
+    const QColor color(hex);
+    if (!color.isValid())
+        return hex;
+    return QStringLiteral("rgba(%1, %2, %3, %4)")
+        .arg(color.red())
+        .arg(color.green())
+        .arg(color.blue())
+        .arg(alpha, 0, 'f', 2);
+}
 
 } // namespace
 
@@ -71,29 +161,65 @@ EnvManagerPage::EnvManagerPage(LibvirtService *libvirt, QWidget *parent)
 {
     updateLibvirtCards();
     auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(16, 12, 16, 16);
-    layout->setSpacing(8);
+    layout->setContentsMargins(16, 14, 16, 14);
+    layout->setSpacing(10);
 
-    // ---- 头部：标题 + 汇总 + 刷新 ----
-    auto *header = new QHBoxLayout;
-    auto *title = new QLabel(tr("环境检测"), this);
-    QFont titleFont = title->font();
-    titleFont.setBold(true);
-    titleFont.setPointSizeF(titleFont.pointSizeF() + 2);
-    title->setFont(titleFont);
-    m_summary = new QLabel(tr("正在检测…"), this);
-    m_summary->setWordWrap(true);
-    // 状态总览作为视觉锚点：加粗放大，让用户一眼看到"能不能用"。
+    // ---- 结论条：先给"能不能用"，右侧常驻重新检测 ----
+    auto *hero = new QFrame(this);
+    hero->setObjectName(QStringLiteral("envHero"));
+    hero->setFrameShape(QFrame::NoFrame);
+    hero->setAttribute(Qt::WA_StyledBackground, true);
+    hero->setFixedHeight(52);
+    auto *heroRow = new QHBoxLayout(hero);
+    heroRow->setContentsMargins(16, 0, 12, 0);
+    heroRow->setSpacing(12);
+
+    m_verdictIcon = new QLabel(hero);
+    m_verdictIcon->setObjectName(QStringLiteral("envVerdictIcon"));
+    m_verdictIcon->setFixedSize(26, 26);
+    m_verdictIcon->setAlignment(Qt::AlignCenter);
+    QFont glyphFont = font();
+    glyphFont.setBold(true);
+    glyphFont.setPointSizeF(glyphFont.pointSizeF() - 1.0);
+    m_verdictIcon->setFont(glyphFont);
+
+    m_summary = new QLabel(tr("正在检测…"), hero);
+    m_summary->setObjectName(QStringLiteral("envVerdict"));
     QFont summaryFont = m_summary->font();
     summaryFont.setBold(true);
-    summaryFont.setPointSizeF(summaryFont.pointSizeF() + 1);
+    summaryFont.setPointSizeF(summaryFont.pointSizeF() + 3);
     m_summary->setFont(summaryFont);
-    m_refresh = new QPushButton(tr("重新检测"), this);
-    header->addWidget(title);
-    header->addSpacing(8);
-    header->addWidget(m_summary, 1);
-    header->addWidget(m_refresh);
-    layout->addLayout(header);
+    m_summary->setWordWrap(false);
+
+    // 宿主资源降级为结论条里的次要信息（原来是一整行、宽一点就折行）。
+    QFont metaFont = summaryFont;
+    metaFont.setBold(false);
+    metaFont.setPointSizeF(summaryFont.pointSizeF() - 3.5);
+
+    m_tally = new QLabel(hero);
+    m_tally->setObjectName(QStringLiteral("envMeta"));
+    m_tally->setFont(metaFont);
+
+    m_host = new ElideLabel(hero);
+    m_host->setObjectName(QStringLiteral("envMeta"));
+    m_host->setFont(metaFont);
+    m_host->setFullText(tr("宿主资源读取中…"));
+
+    m_updated = new QLabel(hero);
+    m_updated->setObjectName(QStringLiteral("envMeta"));
+    m_updated->setFont(metaFont);
+
+    m_refresh = new QPushButton(tr("重新检测"), hero);
+    m_refresh->setObjectName(QStringLiteral("envGhost"));
+
+    heroRow->addWidget(m_verdictIcon);
+    heroRow->addWidget(m_summary);
+    heroRow->addSpacing(6);
+    heroRow->addWidget(m_tally);
+    heroRow->addWidget(m_host, 1);
+    heroRow->addWidget(m_updated);
+    heroRow->addWidget(m_refresh);
+    layout->addWidget(hero);
 
     // ---- 继续安装横幅（方案 §2.1.2；自动续装关闭时作为手动入口）----
     m_banner = new QFrame(this);
@@ -108,64 +234,141 @@ EnvManagerPage::EnvManagerPage(LibvirtService *libvirt, QWidget *parent)
     m_banner->hide();
     layout->addWidget(m_banner);
 
-    // ---- 宿主资源 ----
-    m_host = new QLabel(tr("宿主资源读取中…"), this);
-    m_host->setWordWrap(true);
-    layout->addWidget(m_host);
+    // ---- 九项检测：三组 × 三块，整块按状态染色 ----
+    // 分组标签把九项收成"硬件 / 服务 / 资源"三段；块高定尺，保证任意文案下几何不变。
+    QFont groupFont = font();
+    groupFont.setBold(true);
+    groupFont.setPointSizeF(groupFont.pointSizeF() - 1.5);
+    groupFont.setLetterSpacing(QFont::AbsoluteSpacing, 1.0);
 
-    // ---- M1-⑨ 组件版本（异步检测线程内读取 dpkg，不阻塞界面）----
-    m_versions = new QLabel(tr("组件版本读取中…"), this);
-    m_versions->setWordWrap(true);
-    QFont versionFont = m_versions->font();
-    versionFont.setPointSizeF(versionFont.pointSizeF() - 0.5);
-    m_versions->setFont(versionFont);
-    layout->addWidget(m_versions);
+    for (int group = 0; group < 3; ++group) {
+        auto *groupBox = new QWidget(this);
+        auto *groupLayout = new QVBoxLayout(groupBox);
+        groupLayout->setContentsMargins(0, 0, 0, 0);
+        groupLayout->setSpacing(8);
 
-    // ---- 九卡 3×3 ----
-    auto *grid = new QGridLayout;
-    grid->setHorizontalSpacing(8);
-    grid->setVerticalSpacing(8);
-    for (int i = 0; i < int(std::size(kCardOrder)); ++i) {
-        auto *frame = new QFrame(this);
-        frame->setObjectName(QStringLiteral("envCard"));
-        frame->setStyleSheet(QString::fromUtf8(kCardStyle));
-        // 紧凑卡：内容决定高度，不再固定 112px；给一个小下限保证可点读性。
-        frame->setMinimumHeight(64);
+        auto *labelRow = new QHBoxLayout;
+        labelRow->setContentsMargins(2, 0, 2, 0);
+        labelRow->setSpacing(9);
 
-        auto *cardLayout = new QVBoxLayout(frame);
-        cardLayout->setContentsMargins(10, 7, 10, 7);
-        cardLayout->setSpacing(2);
+        auto *groupLabel = new QLabel(groupTitle(group), groupBox);
+        groupLabel->setObjectName(QStringLiteral("envGroupLabel"));
+        groupLabel->setFont(groupFont);
 
-        // 第一行：标题 + 状态徽章同行，减少一个整行、形成清晰基线。
-        auto *headRow = new QHBoxLayout;
-        headRow->setSpacing(6);
-        CardUi ui;
-        ui.frame = frame;
-        ui.title = new QLabel(envmgr::cardTitle(kCardOrder[i]), frame);
-        QFont cardTitleFont = ui.title->font();
-        cardTitleFont.setBold(true);
-        ui.title->setFont(cardTitleFont);
-        ui.state = new QLabel(tr("检测中…"), frame);
-        headRow->addWidget(ui.title, 1);
-        headRow->addWidget(ui.state);
+        auto *line = new QFrame(groupBox);
+        line->setObjectName(QStringLiteral("envGroupLine"));
+        line->setFrameShape(QFrame::NoFrame);
+        line->setFixedHeight(1);
 
-        ui.detail = new QLabel(frame);
-        ui.detail->setWordWrap(true);
-        ui.guidance = new QLabel(frame);
-        ui.guidance->setWordWrap(true);
-        QFont smallFont = ui.guidance->font();
-        smallFont.setPointSizeF(smallFont.pointSizeF() - 0.5);
-        ui.detail->setFont(smallFont);
-        ui.guidance->setFont(smallFont);
+        auto *count = new QLabel(QStringLiteral("3 / 3"), groupBox);
+        count->setObjectName(QStringLiteral("envGroupCount"));
+        count->setFont(groupFont);
+        m_groupCount << count;
 
-        cardLayout->addLayout(headRow);
-        cardLayout->addWidget(ui.detail);
-        cardLayout->addWidget(ui.guidance);
+        labelRow->addWidget(groupLabel);
+        labelRow->addWidget(line, 1);
+        labelRow->addWidget(count);
+        groupLayout->addLayout(labelRow);
 
-        grid->addWidget(frame, i / 3, i % 3);
-        m_cards << ui;
+        auto *grid = new QGridLayout;
+        grid->setContentsMargins(0, 0, 0, 0);
+        grid->setHorizontalSpacing(12);
+        grid->setVerticalSpacing(12);
+        for (int col = 0; col < 3; ++col) {
+            const int index = group * 3 + col;
+
+            auto *block = new QFrame(groupBox);
+            block->setObjectName(QStringLiteral("envBlock"));
+            block->setFrameShape(QFrame::NoFrame);
+            block->setAttribute(Qt::WA_StyledBackground, true);
+            block->setProperty("state", QStringLiteral("ok"));
+            // 定尺：下限 124 保证读得下四层内容，上限 170 防止大窗口被拉成空盒子；
+            // 文案一律单行省略，所以块高只随窗口变化、不随检测结果跳动。
+            block->setMinimumHeight(kBlockHeight);
+            block->setMaximumHeight(kBlockHeight + 46);
+            block->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
+
+            auto *blockLayout = new QVBoxLayout(block);
+            blockLayout->setContentsMargins(15, 13, 15, 13);
+            blockLayout->setSpacing(0);
+
+            CardUi ui;
+            ui.frame = block;
+
+            // 第一行：圆底状态图标 + 右对齐徽章（形状 + 颜色 + 文字三通道）。
+            auto *topRow = new QHBoxLayout;
+            topRow->setSpacing(8);
+            ui.icon = new QLabel(block);
+            ui.icon->setObjectName(QStringLiteral("envBlockIcon"));
+            ui.icon->setProperty("state", QStringLiteral("ok"));
+            ui.icon->setFixedSize(26, 26);
+            ui.icon->setAlignment(Qt::AlignCenter);
+            ui.icon->setFont(glyphFont);
+            ui.icon->setText(QStringLiteral("✓"));
+
+            ui.state = new QLabel(tr("检测中…"), block);
+            ui.state->setObjectName(QStringLiteral("envBlockBadge"));
+            ui.state->setProperty("state", QStringLiteral("ok"));
+            QFont badgeFont = glyphFont;
+            badgeFont.setPointSizeF(glyphFont.pointSizeF() - 0.5);
+            ui.state->setFont(badgeFont);
+
+            topRow->addWidget(ui.icon);
+            topRow->addStretch(1);
+            topRow->addWidget(ui.state);
+            blockLayout->addLayout(topRow);
+
+            ui.title = new QLabel(envmgr::cardTitle(kCardOrder[index]), block);
+            ui.title->setObjectName(QStringLiteral("envBlockName"));
+            QFont nameFont = ui.title->font();
+            nameFont.setBold(true);
+            nameFont.setPointSizeF(nameFont.pointSizeF() + 0.5);
+            ui.title->setFont(nameFont);
+
+            // 一句结论与处理指引都用单行省略：块高才不会随文案长短跳动。
+            QFont detailFont = ui.title->font();
+            detailFont.setBold(false);
+            detailFont.setPointSizeF(nameFont.pointSizeF() - 1.5);
+
+            ui.detail = new ElideLabel(block);
+            ui.detail->setObjectName(QStringLiteral("envBlockDetail"));
+            ui.detail->setFont(detailFont);
+
+            ui.guidance = new ElideLabel(block);
+            ui.guidance->setObjectName(QStringLiteral("envBlockGuide"));
+            ui.guidance->setFont(detailFont);
+            ui.guidance->hide();
+
+            blockLayout->addSpacing(10);
+            blockLayout->addWidget(ui.title);
+            blockLayout->addSpacing(4);
+            blockLayout->addWidget(ui.detail);
+            blockLayout->addStretch(1);
+            blockLayout->addWidget(ui.guidance);
+
+            grid->addWidget(block, 0, col);
+            m_cards << ui;
+        }
+        groupLayout->addLayout(grid);
+        // 三组共享纵向富余空间：窗口高时块变高、不留大片空白，块高上限在块上收口。
+        layout->addWidget(groupBox, 1);
     }
-    layout->addLayout(grid, 1);
+
+    // ---- 组件版本脚注：单行，完整包名与 epoch 走 tooltip ----
+    auto *versionRow = new QWidget(this);
+    auto *versionLayout = new QHBoxLayout(versionRow);
+    versionLayout->setContentsMargins(2, 0, 2, 0);
+    versionLayout->setSpacing(8);
+    auto *versionTag = new QLabel(tr("组件版本"), versionRow);
+    versionTag->setObjectName(QStringLiteral("envVersionTag"));
+    versionTag->setFont(groupFont);
+    m_versions = new ElideLabel(versionRow);
+    m_versions->setObjectName(QStringLiteral("envVersions"));
+    m_versions->setFont(metaFont);
+    m_versions->setFullText(tr("组件版本读取中…"));
+    versionLayout->addWidget(versionTag);
+    versionLayout->addWidget(m_versions, 1);
+    layout->addWidget(versionRow);
 
     // ---- 安装进度 / 阶段提示 ----
     auto *progressRow = new QHBoxLayout;
@@ -206,9 +409,13 @@ EnvManagerPage::EnvManagerPage(LibvirtService *libvirt, QWidget *parent)
     m_repairPackages->setObjectName(QStringLiteral("actionSecondary"));
     m_uninstall->setObjectName(QStringLiteral("actionDanger"));
     applyDangerStyle();
+    applyPageStyle();
     if (auto *helper = DGuiApplicationHelper::instance()) {
         connect(helper, &DGuiApplicationHelper::themeTypeChanged,
                 this, &EnvManagerPage::applyDangerStyle);
+        // 页面级语义色（整块染色 / 徽章 / 结论条）同样随亮暗主题重建。
+        connect(helper, &DGuiApplicationHelper::themeTypeChanged,
+                this, &EnvManagerPage::applyPageStyle);
     }
 
     m_install->setToolTip(tr("安装 KVM 组件并完成后续配置（最多两次授权）。"));
@@ -219,11 +426,6 @@ EnvManagerPage::EnvManagerPage(LibvirtService *libvirt, QWidget *parent)
                                   "可选择仅升级这些组件；不做全系统升级、不自动升级。"));
     m_mirror->setToolTip(tr("探测四个软件源镜像的可用性与延迟，可一键切换（需要授权）。"));
 
-    m_updated = new QLabel(this);
-    QFont smallFont = m_updated->font();
-    smallFont.setPointSizeF(smallFont.pointSizeF() - 0.5);
-    m_updated->setFont(smallFont);
-
     // 主要组
     actions->addWidget(m_install);
     actions->addWidget(m_repair);
@@ -233,10 +435,14 @@ EnvManagerPage::EnvManagerPage(LibvirtService *libvirt, QWidget *parent)
     actions->addWidget(m_mirror);
     actions->addWidget(m_repairPackages);
     actions->addStretch(1);
-    // 危险组（最右，远离主要操作）
+    // 危险组（最右，1px 竖线 + 间距把不可逆操作与高频操作隔开）
+    auto *dangerDivider = new QFrame(this);
+    dangerDivider->setObjectName(QStringLiteral("envDivider"));
+    dangerDivider->setFrameShape(QFrame::NoFrame);
+    dangerDivider->setFixedSize(1, 20);
+    actions->addWidget(dangerDivider);
+    actions->addSpacing(16);
     actions->addWidget(m_uninstall);
-    actions->addSpacing(12);
-    actions->addWidget(m_updated);
     layout->addLayout(actions);
 
     connect(m_refresh, &QPushButton::clicked, this, &EnvManagerPage::refresh);
@@ -324,10 +530,12 @@ EnvManagerPage::EnvManagerPage(LibvirtService *libvirt, QWidget *parent)
         m_hostLocal = result.host;
         m_installed = result.installed;
         m_haveLocal = true;
-        m_versions->setText(result.installed.isEmpty()
-                                ? tr("未检测到已安装的 KVM 组件")
-                                : versioninfo::versionLine(result.installed));
-        m_versions->setToolTip(versioninfo::installedDetail(result.installed));
+        // 脚注只放一行；带 epoch 的完整包名进 tooltip，避免"1:8.2.0+ds-1deepin26"糊满一行。
+        m_versions->setFullText(result.installed.isEmpty()
+                                    ? tr("未检测到已安装的 KVM 组件")
+                                    : compactVersionLine(
+                                          versioninfo::versionLine(result.installed)),
+                                versioninfo::installedDetail(result.installed));
         applyMerged();
         setBusy(false);
         m_lastDetectMs = QDateTime::currentMSecsSinceEpoch();
@@ -981,6 +1189,105 @@ void EnvManagerPage::applyDangerStyle()
                                    .arg(danger));
 }
 
+void EnvManagerPage::applyPageStyle()
+{
+    // 九块整块染色：底色取语义浅底（SuccessBg/WarningBg/DangerBg），描边与图标底
+    // 由语义色按低透明度派生，不引入新的写死色值，亮暗两套自动成立。
+    const auto helper = DGuiApplicationHelper::instance();
+    const bool dark = helper && helper->themeType() == DGuiApplicationHelper::DarkType;
+    const uitokens::Theme theme = dark ? uitokens::Theme::Dark : uitokens::Theme::Light;
+    const auto role = [theme](uitokens::Role r) { return uitokens::roleColor(theme, r); };
+
+    const QString success = role(uitokens::Role::Success);
+    const QString warning = role(uitokens::Role::Warning);
+    const QString danger = role(uitokens::Role::Danger);
+
+    QString qss = QStringLiteral(
+        // ---- 结论条 ----
+        "QFrame#envHero { background:${SURFACE}; border: 1px solid palette(mid);"
+        " border-radius: 12px; }"
+        "QLabel#envVerdict { color:${TEXT1}; }"
+        "QLabel#envMeta { color:${TEXT3}; }"
+        "QPushButton#envGhost { border: none; background: transparent; color:${TEXT2};"
+        " padding: 4px 10px; border-radius: 6px; }"
+        "QPushButton#envGhost:hover { background:${SURFACE3}; color:${TEXT1}; }"
+        "QPushButton#envGhost:disabled { color:${TEXT4}; }"
+        // 主操作：整条底栏只有一个是填充主色，用动态属性 primary 驱动。
+        "QPushButton#actionPrimary[primary=\"true\"],"
+        " QPushButton#actionSecondary[primary=\"true\"] {"
+        " background:${BRAND}; border: 1px solid ${BRAND}; color:${PRIMARY_TEXT};"
+        " border-radius: 8px; padding: 4px 14px; }"
+        "QLabel#envVerdictIcon { border-radius: 13px; font-weight: 700; }"
+        "QLabel#envVerdictIcon[state=\"ok\"] { color:${SUCCESS}; background:${OK_IBG}; }"
+        "QLabel#envVerdictIcon[state=\"warn\"] { color:${WARNING}; background:${WARN_IBG}; }"
+        "QLabel#envVerdictIcon[state=\"bad\"] { color:${DANGER}; background:${BAD_IBG}; }"
+        // ---- 分组标签 ----
+        "QLabel#envGroupLabel { color:${TEXT3}; }"
+        "QFrame#envGroupLine { background: palette(mid); border: none; }"
+        "QLabel#envGroupCount { color:${TEXT3}; }"
+        "QLabel#envGroupCount[state=\"ok\"] { color:${SUCCESS}; }"
+        "QLabel#envGroupCount[state=\"bad\"] { color:${DANGER}; }"
+        // ---- 九块：整块染色 ----
+        "QFrame#envBlock[state=\"ok\"] { background:${SUCCESS_BG};"
+        " border: 1px solid ${OK_BD}; border-radius: 12px; }"
+        "QFrame#envBlock[state=\"warn\"] { background:${WARNING_BG};"
+        " border: 1px solid ${WARN_BD}; border-radius: 12px; }"
+        "QFrame#envBlock[state=\"bad\"] { background:${DANGER_BG};"
+        " border: 1px solid ${BAD_BD}; border-radius: 12px; }"
+        "QLabel#envBlockIcon { border-radius: 13px; font-weight: 700; }"
+        "QLabel#envBlockIcon[state=\"ok\"] { color:${SUCCESS}; background:${OK_IBG}; }"
+        "QLabel#envBlockIcon[state=\"warn\"] { color:${WARNING}; background:${WARN_IBG}; }"
+        "QLabel#envBlockIcon[state=\"bad\"] { color:${DANGER}; background:${BAD_IBG}; }"
+        "QLabel#envBlockBadge { border-radius: 5px; padding: 2px 7px;"
+        " background:${SURFACE}; }"
+        "QLabel#envBlockBadge[state=\"ok\"] { color:${SUCCESS};"
+        " border: 1px solid ${OK_BADGE_BD}; }"
+        "QLabel#envBlockBadge[state=\"warn\"] { color:${WARNING};"
+        " border: 1px solid ${WARN_BADGE_BD}; }"
+        "QLabel#envBlockBadge[state=\"bad\"] { color:${DANGER};"
+        " border: 1px solid ${BAD_BADGE_BD}; }"
+        "QLabel#envBlockName { color:${TEXT1}; }"
+        "QLabel#envBlockDetail { color:${TEXT2}; }"
+        "QLabel#envBlockGuide { color:${TEXT3}; }"
+        "QLabel#envBlockGuide[state=\"warn\"] { color:${WARNING}; }"
+        "QLabel#envBlockGuide[state=\"bad\"] { color:${DANGER}; }"
+        // ---- 版本脚注与分隔线 ----
+        "QLabel#envVersionTag { color:${TEXT3}; }"
+        "QLabel#envVersions { color:${TEXT3}; }"
+        "QFrame#envDivider { background: palette(mid); border: none; }");
+
+    const struct { const char *token; QString value; } replacements[] = {
+        {"${SURFACE}", role(uitokens::Role::Surface)},
+        {"${SURFACE3}", role(uitokens::Role::Surface3)},
+        {"${TEXT1}", role(uitokens::Role::TextPrimary)},
+        {"${TEXT2}", role(uitokens::Role::TextSecondary)},
+        {"${TEXT3}", role(uitokens::Role::TextTertiary)},
+        {"${TEXT4}", rgbaTint(role(uitokens::Role::TextTertiary), 0.72)},
+        {"${SUCCESS}", success},
+        {"${WARNING}", warning},
+        {"${DANGER}", danger},
+        {"${BRAND}", role(uitokens::Role::Brand)},
+        // 主按钮文字：亮色主题用表面白，暗色主题用页面底色（暗色 Brand 是浅薄荷绿）。
+        {"${PRIMARY_TEXT}", dark ? role(uitokens::Role::Bg) : role(uitokens::Role::Surface)},
+        {"${SUCCESS_BG}", role(uitokens::Role::SuccessBg)},
+        {"${WARNING_BG}", role(uitokens::Role::WarningBg)},
+        {"${DANGER_BG}", role(uitokens::Role::DangerBg)},
+        {"${OK_IBG}", rgbaTint(success, 0.11)},
+        {"${WARN_IBG}", rgbaTint(warning, 0.11)},
+        {"${BAD_IBG}", rgbaTint(danger, 0.10)},
+        {"${OK_BD}", rgbaTint(success, 0.26)},
+        {"${WARN_BD}", rgbaTint(warning, 0.28)},
+        {"${BAD_BD}", rgbaTint(danger, 0.26)},
+        {"${OK_BADGE_BD}", rgbaTint(success, 0.30)},
+        {"${WARN_BADGE_BD}", rgbaTint(warning, 0.32)},
+        {"${BAD_BADGE_BD}", rgbaTint(danger, 0.30)},
+    };
+    for (const auto &item : replacements)
+        qss.replace(QString::fromLatin1(item.token), item.value);
+
+    setStyleSheet(qss);
+}
+
 void EnvManagerPage::updateResumeBanner()
 {
     if (!m_banner)
@@ -1249,19 +1556,84 @@ void EnvManagerPage::applyMerged()
     });
 
     const QVector<envmgr::CardView> views = envmgr::buildViews(cards, false);
-    m_summary->setText(envmgr::summaryText(cards));
+
+    // 结论条只回答"要不要动手"：全绿说就绪，否则说几项要处理；明细计数退到 meta。
+    int greenCount = 0;
+    int yellowCount = 0;
+    int redCount = 0;
+    for (const env::CardResult &card : cards) {
+        switch (card.state) {
+        case env::State::Green:  ++greenCount;  break;
+        case env::State::Yellow: ++yellowCount; break;
+        case env::State::Red:    ++redCount;    break;
+        }
+    }
+    const int todoCount = yellowCount + redCount;
+    m_summary->setText(todoCount == 0 ? tr("环境已就绪")
+                                      : tr("%1 项需要处理").arg(todoCount));
+    m_tally->setText(QStringLiteral("正常 %1 · 注意 %2 · 需处理 %3")
+                         .arg(greenCount)
+                         .arg(yellowCount)
+                         .arg(redCount));
+
+    // 三组计数：每组"通过数 / 3"，用于确认该组是否已经整组就绪。
+    int passedPerGroup[3] = {0, 0, 0};
+    int totalPerGroup[3] = {0, 0, 0};
 
     const int count = qMin(views.size(), m_cards.size());
     for (int i = 0; i < count; ++i) {
         const envmgr::CardView &view = views.at(i);
         CardUi &ui = m_cards[i];
+
+        // 整块染色：块、圆底图标、徽章、指引四处共用同一个 state 属性，
+        // QSS 的 [state="ok|warn|bad"] 选择器统一切色，切态只需改属性 + polish。
+        const QString key = stateKey(view.state);
+        for (QWidget *target : {static_cast<QWidget *>(ui.frame),
+                                static_cast<QWidget *>(ui.icon),
+                                static_cast<QWidget *>(ui.state),
+                                static_cast<QWidget *>(ui.guidance)}) {
+            target->setProperty("state", key);
+            if (target->style()) {
+                target->style()->unpolish(target);
+                target->style()->polish(target);
+            }
+        }
+
+        // 图标形状与徽章文字同时承担语义，色弱/灰度下不丢信息。
+        ui.icon->setText(view.state == env::State::Green ? QStringLiteral("✓")
+                                                        : QStringLiteral("!"));
         ui.state->setText(view.stateText);
-        ui.state->setStyleSheet(QStringLiteral("color: %1; font-weight: bold;")
-                                    .arg(envmgr::stateColor(view.state)));
-        ui.detail->setText(view.detail);
-        ui.detail->setVisible(!view.detail.isEmpty());
-        ui.guidance->setText(view.guidance);
+
+        // 检测器通过时不给 detail，这里补一句中性复述，避免整块看起来"没加载完"。
+        const QString detail = (!view.detail.isEmpty() || view.state != env::State::Green)
+                                   ? view.detail
+                                   : envmgr::passDetail(view.card);
+        ui.detail->setFullText(detail);
+        ui.detail->setVisible(!detail.isEmpty());
+        ui.guidance->setFullText(view.guidance);
         ui.guidance->setVisible(!view.guidance.isEmpty());
+
+        const int group = qBound(0, i / 3, 2);
+        ++totalPerGroup[group];
+        if (view.state == env::State::Green)
+            ++passedPerGroup[group];
+    }
+
+    for (int group = 0; group < m_groupCount.size() && group < 3; ++group) {
+        if (totalPerGroup[group] == 0) {
+            m_groupCount[group]->setText(QStringLiteral("—"));
+            continue;
+        }
+        const int passed = passedPerGroup[group];
+        const int total = totalPerGroup[group];
+        const bool allPassed = passed == total;
+        m_groupCount[group]->setText(QStringLiteral("%1 / %2").arg(passed).arg(total));
+        m_groupCount[group]->setProperty("state", allPassed ? QStringLiteral("ok")
+                                                           : QStringLiteral("bad"));
+        if (m_groupCount[group]->style()) {
+            m_groupCount[group]->style()->unpolish(m_groupCount[group]);
+            m_groupCount[group]->style()->polish(m_groupCount[group]);
+        }
     }
 
     // 宿主资源：线程/内存在本地采集；池空间取 libvirt 快照中的活动池。
@@ -1282,7 +1654,25 @@ void EnvManagerPage::applyMerged()
         pools << envmgr::poolText(pool);
     if (!pools.isEmpty())
         hostText += QStringLiteral(" · ") + pools.join(QStringLiteral("；"));
-    m_host->setText(hostText);
+    m_host->setFullText(hostText);
+
+    // 结论条图标跟随最坏状态：有需处理项就是"!"，否则是"✓"。
+    const QString verdictKey = redCount > 0 ? QStringLiteral("bad")
+                                            : (yellowCount > 0 ? QStringLiteral("warn")
+                                                               : QStringLiteral("ok"));
+    m_verdictIcon->setText(verdictKey == QStringLiteral("ok") ? QStringLiteral("✓")
+                                                             : QStringLiteral("!"));
+    m_verdictIcon->setProperty("state", verdictKey);
+    if (m_verdictIcon->style()) {
+        m_verdictIcon->style()->unpolish(m_verdictIcon);
+        m_verdictIcon->style()->polish(m_verdictIcon);
+    }
+
+    // 同一时刻只有一个主按钮：有问题时是「一键修复」，全绿时是「检查升级」。
+    // 按钮未启用（未注入编排器）时保持 DTK 禁用外观，不给主操作抢注意力。
+    const bool needRepair = todoCount > 0;
+    setPrimaryRole(m_repair, needRepair && m_repair->isEnabled());
+    setPrimaryRole(m_upgradeCheck, !needRepair && m_upgradeCheck->isEnabled());
 
     // M1-⑩：仅当组件包卡为半配置（非绿且 guidance=RepairPackages）时展示专用入口。
     bool showRepairPackages = false;

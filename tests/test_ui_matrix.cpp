@@ -1067,14 +1067,50 @@ int main(int argc, char *argv[])
     }
     check(envPage.findChildren<QFrame *>().size() >= 9, "env page nine cards");
 
-    // B2 环境管家改版：卡片压缩 + 按钮三级分组 + 危险色。
+    // v3 块状状态卡片：九块定尺（124px）+ 状态动态属性 + 三条分组标签 + 整块染色走令牌。
     const auto envCards = envPage.findChildren<QFrame *>();
-    int compactCards = 0;
+    int envBlocks = 0;
+    int fixedBlocks = 0;
+    int tintedBlocks = 0;
     for (QFrame *card : envCards) {
-        if (card->objectName() == QStringLiteral("envCard") && card->minimumHeight() <= 64)
-            ++compactCards;
+        if (card->objectName() != QStringLiteral("envBlock"))
+            continue;
+        ++envBlocks;
+        if (card->height() >= 124 && card->height() <= 170)
+            ++fixedBlocks;
+        const QString stateKey = card->property("state").toString();
+        if (stateKey == QStringLiteral("ok") || stateKey == QStringLiteral("warn")
+            || stateKey == QStringLiteral("bad")) {
+            ++tintedBlocks;
+        }
     }
-    check(compactCards == 9, "env nine compact cards (min height <= 64)");
+    check(envBlocks == 9, "env nine state blocks");
+    check(fixedBlocks == 9, "env blocks share bounded height (124..170, text never drives layout)");
+    check(tintedBlocks == 9, "env blocks all carry ok/warn/bad state property");
+
+    int envGroupLabels = 0;
+    int envBadges = 0;
+    for (QLabel *label : envPage.findChildren<QLabel *>()) {
+        if (label->objectName() == QStringLiteral("envGroupLabel"))
+            ++envGroupLabels;
+        else if (label->objectName() == QStringLiteral("envBlockBadge"))
+            ++envBadges;
+    }
+    check(envGroupLabels == 3, "env three group labels");
+    check(envBadges == 9, "env nine status badges");
+
+    // 整块染色的底色必须来自 uitokens（亮/暗各一套），不允许写死。
+    const QString envQss = envPage.styleSheet();
+    check(envQss.contains(uitokens::roleColor(uitokens::Theme::Light,
+                                              uitokens::Role::SuccessBg))
+              || envQss.contains(uitokens::roleColor(uitokens::Theme::Dark,
+                                                     uitokens::Role::SuccessBg)),
+          "block tint uses design token (theme-aware)");
+    check(envQss.contains(uitokens::roleColor(uitokens::Theme::Light,
+                                              uitokens::Role::DangerBg))
+              || envQss.contains(uitokens::roleColor(uitokens::Theme::Dark,
+                                                     uitokens::Role::DangerBg)),
+          "abnormal tint uses design token (theme-aware)");
     const auto envButtons = envPage.findChildren<QPushButton *>();
     int primaryCount = 0, secondaryCount = 0, dangerCount = 0;
     QPushButton *dangerButton = nullptr;
@@ -1107,6 +1143,27 @@ int main(int argc, char *argv[])
         envShot.save(envDir + QStringLiteral("/M1_env_scale%1.png").arg(scale));
     } else {
         saveShot(envShot, QStringLiteral("M1_env_scale%1.png").arg(scale));
+    }
+
+    // v3 块状状态卡片：切到亮色主题再抓一张，验证 applyPageStyle() 的
+    // themeTypeChanged 分支真的重绘了整块底色（此前这条路径零覆盖）。
+    if (auto *themeHelper = DGuiApplicationHelper::instance()) {
+        themeHelper->setPaletteType(DGuiApplicationHelper::LightType);
+        app.processEvents();
+        check(themeHelper->themeType() == DGuiApplicationHelper::LightType,
+              "env page theme switch reaches light");
+        const QString lightSuccessBg = uitokens::roleColor(
+            uitokens::Theme::Light, uitokens::Role::SuccessBg);
+        check(envPage.styleSheet().contains(lightSuccessBg),
+              "env page repaints with light tokens after theme switch");
+        const QPixmap lightEnvShot = envPage.grab();
+        check(!lightEnvShot.isNull(), "env page light grab ok");
+        if (!envDir.isEmpty())
+            lightEnvShot.save(envDir + QStringLiteral("/M1_env_light_scale%1.png").arg(scale));
+        else
+            saveShot(lightEnvShot, QStringLiteral("M1_env_light_scale%1.png").arg(scale));
+        themeHelper->setPaletteType(DGuiApplicationHelper::DarkType);
+        app.processEvents();
     }
 
 

@@ -39,6 +39,22 @@ QString stateColor(env::State state)
     return QString();
 }
 
+QString passDetail(env::Card card)
+{
+    switch (card) {
+    case env::Card::CpuVirt:     return QStringLiteral("硬件虚拟化已启用");
+    case env::Card::KvmModule:   return QStringLiteral("kvm 模块已加载");
+    case env::Card::DevKvm:      return QStringLiteral("/dev/kvm 可读写");
+    case env::Card::Packages:    return QStringLiteral("所需组件均已安装");
+    case env::Card::Libvirtd:    return QStringLiteral("服务正在运行");
+    case env::Card::Groups:      return QStringLiteral("当前用户已在 libvirt 组");
+    case env::Card::DefaultNet:  return QStringLiteral("NAT 网络已激活");
+    case env::Card::DefaultPool: return QStringLiteral("存储池已激活");
+    case env::Card::Win11Ready:  return QStringLiteral("OVMF 与 vTPM 已就绪");
+    }
+    return QString();
+}
+
 QString guidanceText(env::Guidance guidance)
 {
     switch (guidance) {
