@@ -1,3 +1,16 @@
+kvm-assistant (1.3.3-1) unstable; urgency=medium
+
+  * 配置页内嵌（降级收敛 2/2）：VmDetailPage 从 main.cpp 独立 QDialog 收敛为
+    右侧详情栏第 5 页；6 条 libvirt 信号接线随之内聚到 VmListPage，
+    configureRequested 由页内消化，不再新建顶层窗口。
+  * 未保存修改（ConfigTransaction::isDirty）在切换虚拟机/收起/返回时
+    "提示后放弃"，VmDetailPage 新增 hasUnsavedChanges()/discardChanges()。
+  * 进入配置临时把详情栏加宽到约 620px（保存/恢复分栏比例），解决表单挤压。
+  * ui-matrix 行为冒烟：配置请求切到内嵌页、VmDetailPage 以 configHost 为父、
+    返回离开配置页；vmdetailpage 测试通过（configtransaction 流程无回归）。
+
+ -- KVM Assistant Dev <kvmassistant@users.noreply.github.com>  Sun, 13 Dec 2026 10:40:00 +0800
+
 kvm-assistant (1.3.2-1) unstable; urgency=medium
 
   * 重命名内联：详情栏名称行加 ✎ 按钮（品牌色），点击切换为内联编辑框，
