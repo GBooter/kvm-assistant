@@ -363,7 +363,7 @@ table.tbl tbody tr:hover{background:var(--surface-2)}
 </svg>
 
 <header class="doc-header">
-  <div class="doc-title"><span class="dot"></span>KVM 助手 · UI 改版设计提案<span class="doc-sub">v1.6 · 2026-12-08 · 实施完成版 · P0/P1/P2 已落地（v1.2.0）</span></div>
+  <div class="doc-title"><span class="dot"></span>KVM 助手 · UI 改版设计提案<span class="doc-sub">v1.6 · 2026-12-08 · 设计方案（2026-12-13 落地状态校正） · P0/P1/P2 主体已落地（v1.3.0），仍有降级与受限项，详见文末状态说明</span></div>
   <div class="doc-tools"><button class="theme-toggle" id="themeBtn"><svg class="ic"><use href="#i-sun"/></svg><span>亮色 / 暗色</span></button></div>
 </header>
 
@@ -425,13 +425,13 @@ table.tbl tbody tr:hover{background:var(--surface-2)}
       <div class="tiny dim">目标：不改信息架构，1～2 天内消除“看起来不对劲”和“行为反直觉”。</div>
     </div>
     <div class="card">
-      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><span class="badge ok">P1 已落地</span><b>信息架构重做</b></div>
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><span class="badge warn">P1 主体落地 · 含降级</span><b>信息架构重做</b></div>
       <div class="small muted">环境管家 · 虚拟机列表 · 详情抽屉 · 电源操作 · 文件夹分组与拖拽排序 · ISO 多池布局 · 单窗口标签页模式</div>
       <div class="divider" style="margin:12px 0"></div>
       <div class="tiny dim">目标：把“找到信息 → 执行操作”从 3～4 步压缩到 1～2 步。</div>
     </div>
     <div class="card">
-      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><span class="badge ok">P2 已落地</span><b>设计系统沉淀</b></div>
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><span class="badge ok">P2 已落地</span><b>设计系统沉淀</b><span class="tiny dim" style="margin-left:4px">全局 .qss 经权衡未做</span></div>
       <div class="small muted">配置面板左侧导航 · 状态色令牌试点 · 对比度与无障碍校验</div>
       <div class="divider" style="margin:12px 0"></div>
       <div class="tiny dim">目标：后续新页面直接复用组件，避免各页各自为政。</div>
@@ -1088,7 +1088,32 @@ table.tbl tbody tr:hover{background:var(--surface-2)}
   </div>
 </section>
 
-<div class="footer-note">KVM 助手 UI 改版设计提案 · 本页为交互原型，点击右上角可切换亮 / 暗主题 · 所有效果均为设计稿，未改动项目代码</div>
+<div class="footer-note" style="text-align:left;max-width:1080px;margin:0 auto;padding:16px 12px">
+  <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><b style="font-size:13px">落地状态说明（2026-12-13 校正）</b><span class="badge info">v1.3.0 · 八批 B0~B7 已实施</span></div>
+  <div class="tiny dim" style="line-height:1.7">
+    本页是设计方案；文中 P0/P1/P2 目标已按 <b>design/KVM助手-UI未达成项重做规划.md</b> 分八批落地（版本 1.2.3 → 1.3.0），1.3.0 deb 已在 V1 内通过 T-20 安装端到端。但「已落地」不等于逐字实现，仍有下列差距，判定以源码为准：
+  </div>
+  <div class="grid g2" style="margin-top:10px">
+    <div class="card soft">
+      <div class="small" style="margin-bottom:6px"><span class="badge warn">降级保留 · 5</span></div>
+      <div class="tiny dim">重命名 / 换 ISO / 配置仍顶层弹窗（数据一致性与系统对话框约束）；配置未嵌右侧详情栏；ISO 未做严格左池+右卷主从（按来源筛选替代）。</div>
+    </div>
+    <div class="card soft">
+      <div class="small" style="margin-bottom:6px"><span class="badge err">细节未做 · 3</span></div>
+      <div class="tiny dim">强制电源「闪电图标」、splash 淡入动画（可选润色）、<code>reorderedNames()</code> 死代码清理；全局 .qss 经权衡主动放弃（第 4 项，非遗漏）。</div>
+    </div>
+    <div class="card soft">
+      <div class="small" style="margin-bottom:6px"><span class="badge info">受限未验全 · 1</span></div>
+      <div class="tiny dim">真实 1.75 DPR 与 Wayland 主题组合受测试载体限制，仅模拟/签认通过，不计端到端（T-17/T-18）。</div>
+    </div>
+    <div class="card soft">
+      <div class="small" style="margin-bottom:6px"><span class="badge ok">完整达成 · 其余</span></div>
+      <div class="tiny dim">启动黑闪、九卡重做、行内操作与手柄、详情 pin/备注内联/日志子页、常用分组、搜索收藏排序、令牌与对比度实测均已落地。</div>
+    </div>
+  </div>
+  <div class="tiny dim" style="margin-top:10px">逐项判定见 <b>规划 §5 达成度盘点</b>；批次实施记录见规划 §2；T-20 验证见 <b>evidence/deb/T-20_1.3.0_V1验证记录.md</b>。</div>
+</div>
+<div class="footer-note">KVM 助手 UI 改版设计提案 · 本页为交互原型，点击右上角可切换亮 / 暗主题 · 设计稿本身不代表实施状态，以上方「落地状态说明」为准</div>
 </div>
 
 <script>
