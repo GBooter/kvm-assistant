@@ -597,6 +597,7 @@ add_executable(kvm-assistant-test-ui-matrix
     ${CMAKE_SOURCE_DIR}/src/ui/envmanagerpage.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/vmdetailpage.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/vmlistpage.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/vmconfigdialog.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/vmlistmodel.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/statebadgedelegate.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/vmrowdelegate.cpp
@@ -661,6 +662,7 @@ add_executable(kvm-assistant-theme-probe
     ${CMAKE_SOURCE_DIR}/src/ui/envmanagerpage.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/vmdetailpage.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/vmlistpage.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/vmconfigdialog.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/vmlistmodel.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/statebadgedelegate.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/vmrowdelegate.cpp

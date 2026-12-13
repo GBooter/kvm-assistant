@@ -7,6 +7,7 @@
 #include "ui/envmanagerpage.h"
 #include "ui/mainwindow.h"
 #include "ui/vmdetailpage.h"
+#include "ui/vmconfigdialog.h"
 #include "ui/viewertabbar.h"
 #include "ui/vmrowdelegate.h"
 #include "ui/vmlistmodel.h"
@@ -168,17 +169,13 @@ static void testVmListPage(DApplication &app, const QString &scale, LibvirtServi
 
     VmListPage page(&model, service);
     page.setConnectionState(true, QStringLiteral("已连接 libvirt"));
-    // 宽屏三栏：文件夹栏 + 列表 + 详情栏。
+    // 1.3.8：详情栏整体移除，只剩「文件夹栏 + 列表」两栏。
     page.resize(1360, 620);
     page.show();
     app.processEvents();
 
-    auto *detailPane = page.findChild<QWidget *>(QStringLiteral("vmDetailPane"));
     auto *folderPane = page.findChild<QWidget *>(QStringLiteral("vmFolderPane"));
     auto *folderCombo = page.findChild<QComboBox *>(QStringLiteral("vmFolderCombo"));
-    auto *detailStack = page.findChild<QStackedWidget *>(QStringLiteral("vmDetailStack"));
-    auto *overviewCount = page.findChild<QLabel *>(QStringLiteral("vmOverviewCount"));
-    auto *detailName = page.findChild<QLabel *>(QStringLiteral("vmDetailName"));
     auto *table = page.findChild<QTableView *>(QStringLiteral("vmTableView"));
 
     // B3 行内交互分区：整行拖拽禁用（仅手柄可拖）、State 列加宽、委托命中区。
@@ -197,51 +194,43 @@ static void testVmListPage(DApplication &app, const QString &scale, LibvirtServi
                   == VmRowDelegate::Zone::Name, "B3 name zone after handle");
         const QRect stateRect(0, 0, VmRowDelegate::kStateColumnWidth,
                               VmRowDelegate::kRowHeight);
+        // 胶囊整体即主操作区（状态与电源动作已合并成一个控件）。
         check(VmRowDelegate::hitTest(stateRect, VmListModel::State,
                                      QPoint(VmRowDelegate::kBadgePad + 20, 20))
-                  == VmRowDelegate::Zone::Badge, "B3 badge zone");
-        // D/E 按钮中心点命中测试（与 paint 共用矩形）。
-        const int primaryX = VmRowDelegate::kBadgePad + VmRowDelegate::kBadgeWidth
-                             + VmRowDelegate::kButtonGap + VmRowDelegate::kButtonSize / 2;
-        const int moreX = primaryX + VmRowDelegate::kButtonGap + VmRowDelegate::kButtonSize;
+                  == VmRowDelegate::Zone::Primary, "B3 chip is the primary zone");
+        const int chipCenterX = VmRowDelegate::kBadgePad + VmRowDelegate::kChipWidth / 2;
+        const int configCenterX = VmRowDelegate::kBadgePad + VmRowDelegate::kChipWidth + 7
+                                  + VmRowDelegate::kConfigWidth / 2;
+        const int moreCenterX = VmRowDelegate::kBadgePad + VmRowDelegate::kChipWidth + 7
+                                + VmRowDelegate::kConfigWidth + VmRowDelegate::kButtonGap + 1
+                                + VmRowDelegate::kButtonSize / 2;
         check(VmRowDelegate::hitTest(stateRect, VmListModel::State,
-                                     QPoint(primaryX, VmRowDelegate::kRowHeight / 2))
-                  == VmRowDelegate::Zone::Primary, "B3 primary button zone");
+                                     QPoint(chipCenterX, VmRowDelegate::kRowHeight / 2))
+                  == VmRowDelegate::Zone::Primary, "B3 chip hit test");
         check(VmRowDelegate::hitTest(stateRect, VmListModel::State,
-                                     QPoint(moreX, VmRowDelegate::kRowHeight / 2))
+                                     QPoint(configCenterX, VmRowDelegate::kRowHeight / 2))
+                  == VmRowDelegate::Zone::Config, "B3 config button zone");
+        check(VmRowDelegate::hitTest(stateRect, VmListModel::State,
+                                     QPoint(moreCenterX, VmRowDelegate::kRowHeight / 2))
                   == VmRowDelegate::Zone::More, "B3 more button zone");
     }
 
-    check(detailPane && detailPane->isVisible(), "wide layout shows detail pane");
     check(folderPane && folderPane->isVisible(), "wide layout shows folder pane");
     check(folderCombo && !folderCombo->isVisible(), "wide layout hides folder combo");
-    check(detailStack && detailStack->currentIndex() == 0, "no selection -> overview state");
-    check(overviewCount && overviewCount->text().contains(QStringLiteral("6")),
-          "overview counts every vm");
 
-    // B4：详情 pin、备注内联、日志子页、开机自启字段。
-    check(page.findChild<QToolButton *>(QStringLiteral("vmDetailPin")) != nullptr,
-          "B4 detail pin button exists");
-    check(page.findChild<QLineEdit *>(QStringLiteral("vmNoteEdit")) != nullptr,
-          "B4 inline note editor exists");
-    check(page.findChild<QPlainTextEdit *>(QStringLiteral("vmLogView")) != nullptr,
-          "B4 log pane in detail (no top-level dialog)");
-    check(page.findChild<QWidget *>(QStringLiteral("vmLogPane")) != nullptr,
-          "B4 log subpage exists");
-    check(page.findChild<QLabel *>(QStringLiteral("vmDetailAutostart")) != nullptr,
-          "B4 autostart field exists");
-    // 1.3.2：重命名内联——名称编辑框/切换容器/✎按钮存在。
-    check(page.findChild<QLineEdit *>(QStringLiteral("vmNameEdit")) != nullptr,
-          "1.3.2 inline name editor exists");
-    check(page.findChild<QStackedWidget *>(QStringLiteral("vmNameStack")) != nullptr,
-          "1.3.2 name read/edit stack exists");
-    check(page.findChild<QToolButton *>(QStringLiteral("vmInlineRenameButton")) != nullptr,
-          "1.3.2 inline rename button exists");
-    // 1.3.3：配置页内嵌宿主 + 返回按钮存在，详情栈有第 5 页。
-    check(page.findChild<QWidget *>(QStringLiteral("vmConfigHost")) != nullptr,
-          "1.3.3 config host in detail stack exists");
-    check(page.findChild<QToolButton *>(QStringLiteral("vmConfigBack")) != nullptr,
-          "1.3.3 config back button exists");
+    // 1.3.8：详情栏整体移除，列表恢复整宽；配置改为独立窗口。
+    check(page.findChild<QWidget *>(QStringLiteral("vmDetailPane")) == nullptr,
+          "1.3.8 detail pane removed");
+    check(page.findChild<QToolButton *>(QStringLiteral("vmDetailToggle")) == nullptr,
+          "1.3.8 toolbar detail toggle removed");
+    check(page.findChild<QLineEdit *>(QStringLiteral("vmNoteEdit")) == nullptr,
+          "1.3.8 inline note editor removed with pane");
+    // 文件夹栏与列表之间不该再有「谁也不是」的空白：splitter 首栏必须等于文件夹栏宽度。
+    if (auto *sp = page.findChild<QSplitter *>()) {
+        check(!sp->sizes().isEmpty() && sp->sizes().at(0) == folderPane->width(),
+              "1.3.8 folder pane width matches splitter slot (no dead gap)");
+        check(sp->count() == 2, "1.3.8 splitter has only folder + list");
+    }
 
     // 1.3.1：B3 遗留清理——reorderedNames 死代码已删、强制项闪电图标已补。
     {
@@ -262,20 +251,18 @@ static void testVmListPage(DApplication &app, const QString &scale, LibvirtServi
         check(listCpp.contains(QStringLiteral("makeBoltIcon"))
                   && listCpp.contains(QStringLiteral("QIcon(pm)")),
               "B3c force actions have drawn bolt icon");
-        // 1.3.2：重命名 action 不再弹 QInputDialog；统一走 beginInlineRename。
-        check(listCpp.contains(QStringLiteral("beginInlineRename")),
-              "1.3.2 inline rename entry exists");
-        check(listCpp.contains(QStringLiteral("connect(m_renameAction, &QAction::triggered, this, [this] { beginInlineRename(); });")),
-              "1.3.2 rename action routes to inline editor");
+        // 1.3.8：菜单里不再出现富文本 —— QMenu 不解析 HTML，会把 <span> 原文直接显示。
+        check(!listCpp.contains(QStringLiteral("<span style=")),
+              "1.3.8 context menu has no rich-text markup");
+        // 1.3.8：文件夹栏与 splitter 分配对齐（中间空白就是这里来的）。
+        check(listCpp.contains(QStringLiteral("kFolderPaneWidth")),
+              "1.3.8 folder pane width constant shared with splitter");
         // 1.3.3：配置页内嵌——vmlistpage 消化 configureRequested + 6 条信号，main.cpp 不再弹 QDialog。
         const QString mainCpp = read("/src/main.cpp");
-        check(listCpp.contains(QStringLiteral("showConfigInline"))
-                  && listCpp.contains(QStringLiteral("&LibvirtService::domainDetailReady"))
-                  && listCpp.contains(QStringLiteral("&LibvirtService::readFailed")),
-              "1.3.3 config inline with libvirt signals wired");
-        check(listCpp.contains(QStringLiteral("confirmDiscardConfigChanges"))
-                  && listCpp.contains(QStringLiteral("hasUnsavedChanges")),
-              "1.3.3 unsaved changes prompt wired");
+        check(listCpp.contains(QStringLiteral("VmConfigDialog::reuseOrCreate")),
+              "1.3.8 config opens an independent window");
+        check(!listCpp.contains(QStringLiteral("showConfigInline")),
+              "1.3.8 inline config page removed");
         check(!mainCpp.isEmpty()
                   && !mainCpp.contains(QStringLiteral("new VmDetailPage"))
                   && !mainCpp.contains(QStringLiteral("detailDialog")),
@@ -283,12 +270,27 @@ static void testVmListPage(DApplication &app, const QString &scale, LibvirtServi
         // 1.3.5：换 ISO 不再直弹文件对话框——列表快捷入口落配置页磁盘分节，
         // 磁盘页内联 ISO 选择面板（浏览文件仅兜底）。
         const QString detailCpp = read("/src/ui/vmdetailpage.cpp");
-        check(listCpp.contains(QStringLiteral("m_configPage->showDiskSection")),
-              "1.3.5 media action routes to inline disk section");
+        check(listCpp.contains(QStringLiteral("showDiskSection")),
+              "1.3.5 media action routes to disk section");
         check(detailCpp.contains(QStringLiteral("isoInsertPanel"))
                   && detailCpp.contains(QStringLiteral("refreshIsoCandidates"))
                   && detailCpp.contains(QStringLiteral("browseIso")),
               "1.3.5 disk page has inline ISO picker with browse fallback");
+        // 1.3.9：状态与电源动作合成一个胶囊（文字 + 图标），不再是只有一个隐晦图标。
+        const QString badgeCpp = read("/src/ui/statebadgedelegate.cpp");
+        check(badgeCpp.contains(QStringLiteral("tr(\"启动\")"))
+                  && badgeCpp.contains(QStringLiteral("tr(\"打开显示\")"))
+                  && badgeCpp.contains(QStringLiteral("drawPlayGlyph"))
+                  && badgeCpp.contains(QStringLiteral("drawDisplayGlyph")),
+              "1.3.9 chip merges state text with a worded power action");
+        // 1.3.9：行尾「配置」文字按钮 + 独立配置窗口。
+        const QString rowCpp = read("/src/ui/vmrowdelegate.cpp");
+        check(rowCpp.contains(QStringLiteral("drawText(configZone"))
+                  && rowCpp.contains(QStringLiteral("tr(\"配置\")")),
+              "1.3.9 row has a labelled config button");
+        check(listCpp.contains(QStringLiteral("onRowConfigRequested"))
+                  && listCpp.contains(QStringLiteral("configRequested")),
+              "1.3.9 config button is wired to the independent window");
     }
 
     auto *folders = page.findChild<QListWidget *>();
@@ -346,65 +348,32 @@ static void testVmListPage(DApplication &app, const QString &scale, LibvirtServi
     if (!shotDir.isEmpty())
         overview.save(shotDir + QStringLiteral("/P1_vmlist_folders_scale%1.png").arg(scale));
 
-    // 单选：详情栏切到单台详情，并显示选中的名字。
+    // 单选：1.3.8 起没有内嵌详情栏，列表进入选中态即可截图；配置走独立窗口。
     if (table) {
         table->selectRow(1);
         app.processEvents();
-        check(detailStack && detailStack->currentIndex() == 1, "single selection -> detail state");
-        check(detailName && !detailName->text().isEmpty()
-                  && detailName->text() == model.data(model.index(1, VmListModel::Name)).toString(),
-              "detail shows selected vm name");
-
-        // UUID：单行中部省略，完整值在 ToolTip（G6 修正，原来在连字符处折行）。
-        auto *detailUuid = page.findChild<QLabel *>(QStringLiteral("vmDetailUuid"));
-        check(detailUuid != nullptr, "detail uuid label is named");
-        if (detailUuid) {
-            check(!detailUuid->wordWrap(), "detail uuid does not wrap");
-            check(!detailUuid->text().contains(QLatin1Char('\n')), "detail uuid stays on one line");
-
-            // 行序由模型决定，所以从模型的 ToolTip（“名字\nUUID: xxx”）取真实 UUID 再比对。
-            const QString modelTip =
-                model.data(model.index(1, VmListModel::Name), Qt::ToolTipRole).toString();
-            const QString uuid = modelTip.section(QStringLiteral("UUID: "), 1).trimmed();
-
-            // 宽栏（300px）里整串 UUID 正好放得下，不放得下才该省略。
-            // 这里把标签压到 150px 复现窄栏，确认省略而不是折行。
-            detailUuid->setFixedWidth(150);
-            app.processEvents();
-            table->selectRow(2);
-            app.processEvents();
-            table->selectRow(1);
-            app.processEvents();
-            check(detailUuid->text().contains(QStringLiteral("…")), "long uuid elides in a narrow pane");
-            check(!detailUuid->text().contains(QLatin1Char('\n')), "elided uuid keeps one line");
-            // 值的左侧已有「UUID」行标签，值本身不再带前缀（否则一行里出现两次 UUID）。
-            check(!uuid.isEmpty() && detailUuid->toolTip() == uuid,
-                  "detail uuid tooltip keeps the full value");
-            detailUuid->setMinimumWidth(0);
-            detailUuid->setMaximumWidth(QWIDGETSIZE_MAX);
-            app.processEvents();
-        }
+        check(table->selectionModel() && table->selectionModel()->selectedRows().size() == 1,
+              "single selection keeps one row selected");
         const QPixmap selected = page.grab();
         check(!selected.isNull(), "vm list selected grab ok");
         if (!shotDir.isEmpty())
             selected.save(shotDir + QStringLiteral("/P1_vmlist_detail_scale%1.png").arg(scale));
 
-        // 多选：切到批量摘要。
+        // 多选：批量操作仍可用（详情栏的批量摘要页已随详情栏移除）。
         QItemSelectionModel *selection = table->selectionModel();
         if (selection) {
             selection->select(model.index(2, 0),
                               QItemSelectionModel::Select | QItemSelectionModel::Rows);
             app.processEvents();
-            check(detailStack && detailStack->currentIndex() == 2, "multi selection -> batch state");
+            check(selection->selectedRows().size() == 2, "multi selection keeps two rows");
             selection->clearSelection();
             app.processEvents();
         }
     }
 
-    // 中屏 960：详情栏自动收起，文件夹栏保留。
+    // 中屏 960：文件夹栏保留，备注列让位。
     page.resize(960, 600);
     app.processEvents();
-    check(detailPane && !detailPane->isVisible(), "medium width folds detail pane");
     check(folderPane && folderPane->isVisible(), "medium width keeps folder pane");
     if (table)
         check(table->isColumnHidden(VmListModel::Note), "medium width hides note column");
@@ -412,18 +381,6 @@ static void testVmListPage(DApplication &app, const QString &scale, LibvirtServi
     check(!medium.isNull(), "medium layout grab ok");
     if (!shotDir.isEmpty())
         medium.save(shotDir + QStringLiteral("/P1_vmlist_medium_scale%1.png").arg(scale));
-
-    // 收起后用户仍可从头部“详情”按钮手动展开。
-    auto *detailToggle = page.findChild<QToolButton *>(QStringLiteral("vmDetailToggle"));
-    check(detailToggle != nullptr, "detail toggle exists");
-    if (detailToggle) {
-        detailToggle->click();
-        app.processEvents();
-        check(detailPane && detailPane->isVisible(), "manual expand reopens detail pane");
-        detailToggle->click();
-        app.processEvents();
-        check(detailPane && !detailPane->isVisible(), "manual collapse hides detail pane");
-    }
 
     // 窄屏 820：文件夹栏退化为下拉。
     page.resize(820, 600);
@@ -434,16 +391,6 @@ static void testVmListPage(DApplication &app, const QString &scale, LibvirtServi
     check(!narrow.isNull(), "narrow layout grab ok");
     if (!shotDir.isEmpty())
         narrow.save(shotDir + QStringLiteral("/P1_vmlist_narrow_scale%1.png").arg(scale));
-
-    // B4a：窄屏下 pin 详情栏后应保持可见（忽略响应式收起）。
-    if (auto *pin = page.findChild<QToolButton *>(QStringLiteral("vmDetailPin"))) {
-        check(detailPane && !detailPane->isVisible(), "B4 narrow hides detail before pin");
-        pin->click();
-        app.processEvents();
-        check(detailPane && detailPane->isVisible(), "B4 pin keeps detail visible on narrow");
-        pin->click();  // 取消 pin，恢复后续测试状态
-        app.processEvents();
-    }
 
     // 回到宽屏继续做文件夹相关验证。
     page.resize(1360, 620);
@@ -515,52 +462,72 @@ static void testVmListPage(DApplication &app, const QString &scale, LibvirtServi
     check(emptyLabel && emptyLabel->text().contains(QStringLiteral("libvirtd")),
           "all-vms empty hint keeps libvirtd wording");
 
-    // 1.3.3 配置页内嵌行为冒烟（放最后，避免改变前面断言依赖的选择/文件夹状态）。
+    // 1.3.8 配置窗口冒烟：独立 DDialog + 内嵌 VmDetailPage（不再占用详情栏）。
     {
-        auto *configHost = page.findChild<QWidget *>(QStringLiteral("vmConfigHost"));
-        auto *configBack = page.findChild<QToolButton *>(QStringLiteral("vmConfigBack"));
-        emit page.configureRequested(QStringLiteral("archive-old-xp"));
+        VmConfigDialog dialog(QStringLiteral("archive-old-xp"), service, nullptr);
+        check(dialog.domainName() == QStringLiteral("archive-old-xp"),
+              "1.3.8 config dialog knows its vm");
+        check(dialog.windowTitle().contains(QStringLiteral("archive-old-xp")),
+              "1.3.8 config dialog title names the vm");
+        auto *detailPage = dialog.findChild<VmDetailPage *>();
+        check(detailPage != nullptr, "1.3.8 config dialog hosts VmDetailPage");
+        // 1.3.9：配置窗口改版——右侧内容收进一张卡片，左栏导航不再是白底方块，
+        // 「显示」分节的字段按两列栅格对齐，长说明默认折叠成一行。
+        check(dialog.findChild<QFrame *>(QStringLiteral("configContentCard")) != nullptr,
+              "1.3.9 config content sits in a card");
+        check(detailPage
+                  && detailPage->findChild<QLabel *>(QStringLiteral("configSubTitle")) != nullptr,
+              "1.3.9 config sections use sub titles");
+        check(detailPage
+                  && detailPage->findChild<QToolButton *>(QStringLiteral("configNoteToggle"))
+                         != nullptr,
+              "1.3.9 long notes are collapsible");
+        // 显示一次，触发布局与 splitter 槽位纠正（否则断言读到的是初始分配值）。
+        dialog.show();
         app.processEvents();
-        check(detailStack && detailStack->currentIndex() == 4,
-              "1.3.3 config request switches detail stack to inline page");
-        // 内嵌语义：VmDetailPage 以 configHost 为父（非顶层窗）。
-        // 说明：本文件另有独立 testVmDetailPage 用例创建无 parent 实例，会污染
-        // QApplication::topLevelWidgets() 基线，故不数顶层窗，改验 parent 关系。
-        bool embedded = false;
-        if (configHost) {
-            for (QObject *child : configHost->children()) {
-                if (child->metaObject()->className() == QStringLiteral("VmDetailPage")
-                    && qobject_cast<QWidget *>(child)->parentWidget() == configHost)
-                    embedded = true;
+        if (detailPage) {
+            if (auto *sections =
+                    detailPage->findChild<QListWidget *>(QStringLiteral("configSectionList"))) {
+                sections->setCurrentRow(5);   // 显示
+                check(sections->width() == 132, "1.3.9 config nav is narrower");
+                check(sections->count() == 6, "1.3.9 config nav keeps six sections");
+                // 导航与内容卡之间不得有死空白：splitter 首槽必须等于导航宽度。
+                // （QSplitter 按 sizeHint 分配，QListWidget 默认宽 256，
+                //   不纠正就会多出 124px 空白并把内容卡挤到裁切按钮。）
+                if (auto *splitter = detailPage->findChild<QSplitter *>()) {
+                    const QList<int> sizes = splitter->sizes();
+                    check(!sizes.isEmpty() && sizes.at(0) == sections->width(),
+                          "1.3.9 config nav has no dead gap before the content card");
+                }
             }
+            // 「显示」分节的字段标签列定宽，值列起点一致。
+            const auto labels = detailPage->findChildren<QLabel *>(
+                QStringLiteral("configFieldLabel"));
+            check(!labels.isEmpty(), "1.3.9 display tab has field labels");
+            for (QLabel *label : labels)
+                check(label->width() == 100, "1.3.9 field label column is fixed width");
         }
-        check(embedded, "1.3.3 VmDetailPage embedded with configHost as parent");
-        // 1.3.5：内嵌配置页的磁盘分节含页内 ISO 选择面板（默认隐藏，控件应已构造）。
-        if (configHost) {
-            check(configHost->findChild<QListWidget *>(QStringLiteral("isoInsertList")) != nullptr
-                      && configHost->findChild<QLineEdit *>(QStringLiteral("isoInsertSearch"))
+        // 1.3.5：配置页磁盘分节含页内 ISO 选择面板（默认隐藏，控件应已构造）。
+        if (detailPage) {
+            check(detailPage->findChild<QListWidget *>(QStringLiteral("isoInsertList")) != nullptr
+                      && detailPage->findChild<QLineEdit *>(QStringLiteral("isoInsertSearch"))
                              != nullptr,
                   "1.3.5 inline ISO picker present in disk section");
         }
         const QString shotDir = qEnvironmentVariable("P1_SCREENSHOT_DIR");
         if (!shotDir.isEmpty())
-            page.grab().save(shotDir + QStringLiteral("/P1_vmlist_config_inline_scale%1.png").arg(scale));
+            dialog.grab().save(shotDir + QStringLiteral("/P1_vmlist_config_dialog_scale%1.png").arg(scale));
         // 1.3.5：切到「磁盘与存储」并展开页内 ISO 选择面板，抓图留证。
-        if (configHost) {
+        if (detailPage) {
             if (auto *secList =
-                    configHost->findChild<QListWidget *>(QStringLiteral("configSectionList")))
+                    detailPage->findChild<QListWidget *>(QStringLiteral("configSectionList")))
                 secList->setCurrentRow(1);
             if (auto *panel =
-                    configHost->findChild<QWidget *>(QStringLiteral("isoInsertPanel")))
+                    detailPage->findChild<QWidget *>(QStringLiteral("isoInsertPanel")))
                 panel->show();
             app.processEvents();
             if (!shotDir.isEmpty())
-                page.grab().save(shotDir + QStringLiteral("/P1_vmlist_iso_picker_scale%1.png").arg(scale));
-        }
-        if (configBack) {
-            configBack->click();
-            app.processEvents();
-            check(detailStack->currentIndex() != 4, "1.3.3 back leaves config page");
+                dialog.grab().save(shotDir + QStringLiteral("/P1_vmlist_iso_picker_scale%1.png").arg(scale));
         }
     }
 
@@ -635,11 +602,12 @@ static void testVmListPage(DApplication &app, const QString &scale, LibvirtServi
             check(stateCell.width() > 0 && nameCell.width() > 0,
                   "inline click: first row laid out");
 
-            // D/E 按钮中心点（与 paint / hitTest 共用常量）。
+            // 胶囊 / 配置 / 更多的中心点（与 paint / hitTest 共用常量）。
             const int primaryX = stateCell.left() + VmRowDelegate::kBadgePad
-                                 + VmRowDelegate::kBadgeWidth + VmRowDelegate::kButtonGap
-                                 + VmRowDelegate::kButtonSize / 2;
-            const int moreX = primaryX + VmRowDelegate::kButtonGap + VmRowDelegate::kButtonSize;
+                                 + VmRowDelegate::kChipWidth / 2;
+            const int moreX = stateCell.left() + VmRowDelegate::kBadgePad
+                              + VmRowDelegate::kChipWidth + 7 + VmRowDelegate::kConfigWidth
+                              + VmRowDelegate::kButtonGap + 1 + VmRowDelegate::kButtonSize / 2;
             const int btnY = stateCell.center().y();
 
             // 视图派发：真实 QMouseEvent 送进 viewport。
@@ -722,98 +690,7 @@ static void testVmListPage(DApplication &app, const QString &scale, LibvirtServi
         }
     }
 
-    // ── 详情栏操作的真实点击派发（pin / 内联重命名 / 备注）────────────
-    // 这三处此前只有「控件存在」断言，pin 另有 `pin->click()` 程序化触发——
-    // 那是直接发 clicked，绕过了鼠标事件，无法证明按钮真的可点（可见/可用/命中）。
-    // 这里用真实 QMouseEvent 派发到控件本身，验证完整链路。
-    {
-        auto *pin = page.findChild<QToolButton *>(QStringLiteral("vmDetailPin"));
-        auto *renameBtn = page.findChild<QToolButton *>(QStringLiteral("vmInlineRenameButton"));
-        auto *noteBtn = page.findChild<QPushButton *>(QStringLiteral("vmEditNoteButton"));
-        auto *nameStack = page.findChild<QStackedWidget *>(QStringLiteral("vmNameStack"));
-        auto *nameEdit = page.findChild<QLineEdit *>(QStringLiteral("vmNameEdit"));
-        auto *noteStack = page.findChild<QStackedWidget *>(QStringLiteral("vmNoteStack"));
-        auto *noteEdit = page.findChild<QLineEdit *>(QStringLiteral("vmNoteEdit"));
 
-        check(pin && renameBtn && noteBtn && nameStack && nameEdit && noteStack && noteEdit,
-              "detail click: pin/rename/note widgets present");
-
-        // press+release 送进控件本身：QAbstractButton 在 release 时按 hitButton 判定后发 clicked。
-        auto clickWidget = [&](QWidget *w) {
-            if (!w)
-                return;
-            const QPoint local = w->rect().center();
-            const QPointF global(w->mapToGlobal(local));
-            QMouseEvent press(QEvent::MouseButtonPress, QPointF(local), global,
-                              Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
-            QApplication::sendEvent(w, &press);
-            QMouseEvent release(QEvent::MouseButtonRelease, QPointF(local), global,
-                                Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
-            QApplication::sendEvent(w, &release);
-            app.processEvents();
-        };
-
-        // 1) pin：真实点击进入 checked，并同步工具栏详情开关；再点一次释放。
-        auto *detailToggle = page.findChild<QToolButton *>(QStringLiteral("vmDetailToggle"));
-        if (pin) {
-            if (pin->isChecked())
-                clickWidget(pin);
-            check(!pin->isChecked(), "detail click: pin starts unchecked");
-            clickWidget(pin);
-            check(pin->isChecked(), "detail click: real click pins detail");
-            check(detailToggle && detailToggle->isChecked(),
-                  "detail click: pin keeps toolbar detail toggle on");
-            clickWidget(pin);
-            check(!pin->isChecked(), "detail click: real click releases pin");
-        }
-
-        // 内联重命名/备注按钮只在单选页可用，先选中一台关机 VM（重命名 action 才 enabled）。
-        int shutoffRow = -1;
-        for (int r = 0; r < model.rowCount(); ++r) {
-            if (model.data(model.index(r, VmListModel::Name)).toString()
-                == QStringLiteral("dev-build-02")) {
-                shutoffRow = r;
-                break;
-            }
-        }
-        check(shutoffRow >= 0, "detail click: shutoff vm row found");
-        if (table && shutoffRow >= 0) {
-            table->selectRow(shutoffRow);
-            app.processEvents();
-        }
-        check(detailStack && detailStack->currentIndex() == 1,
-              "detail click: single selection shows detail page");
-
-        // 2) 内联重命名：真实点击✎ -> 名称容器切到编辑态并载入当前名。
-        if (renameBtn && nameStack && nameEdit && shutoffRow >= 0) {
-            check(nameStack->currentIndex() == 0, "detail click: name starts in read mode");
-            check(renameBtn->isEnabled(), "detail click: rename enabled for shutoff vm");
-            clickWidget(renameBtn);
-            check(nameStack->currentIndex() == 1,
-                  "detail click: real click enters inline rename");
-            check(nameEdit->text() == QStringLiteral("dev-build-02"),
-                  "detail click: rename editor carries vm name");
-            // 退出编辑态：直接切回只读页，commitName 见 index!=1 会直接返回，不回写 service。
-            nameStack->setCurrentIndex(0);
-            app.processEvents();
-            check(nameStack->currentIndex() == 0, "detail click: rename exits without change");
-        }
-
-        // 3) 备注：真实点击「改备注」-> 备注容器切到编辑态并载入现有备注。
-        if (noteBtn && noteStack && noteEdit && shutoffRow >= 0) {
-            check(noteStack->currentIndex() == 0, "detail click: note starts in read mode");
-            clickWidget(noteBtn);
-            check(noteStack->currentIndex() == 1,
-                  "detail click: real click enters inline note edit");
-            check(noteEdit->text() == QStringLiteral("编译机"),
-                  "detail click: note editor carries existing note");
-            noteStack->setCurrentIndex(0);
-            app.processEvents();
-        }
-
-        table->clearSelection();
-        app.processEvents();
-    }
 }
 
 // 1.3.4：ISO 库主从布局——左侧来源/池列表 + 右侧搜索/排序/卷表格。

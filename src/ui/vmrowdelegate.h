@@ -32,8 +32,8 @@ public:
                      const QStyleOptionViewItem &option,
                      const QModelIndex &index) override;
 
-    // 行内命中区（A~F）。命中判定顺序：手柄>主操作>更多>其它。
-    enum class Zone { None, Handle, Name, Badge, Primary, More, Note };
+    // 行内命中区（A~F）。命中判定顺序：手柄>主操作>配置>更多>其它。
+    enum class Zone { None, Handle, Name, Badge, Primary, Config, More, Note };
 
     // 纯函数：给定单元格矩形、列号、鼠标局部坐标，返回命中区。
     // 列几何与 paint 共用同一套常量，保证绘制与命中不漂移。
@@ -42,26 +42,29 @@ public:
 
     // 行高：两行文字（22 + 18）+ 上下留白。
     static constexpr int kRowHeight = 56;
-    // 第一行占用的高度。状态徽章与备注列都对齐这一块，形成一条视觉基线。
+    // 第一行占用的高度。状态胶囊与备注列都对齐这一块，形成一条视觉基线。
     static constexpr int kFirstLineHeight = 38;
 
     // 几何常量（供 hitTest / paint / 测试共用）。
     static constexpr int kHandleWidth = 20;   // A 区：Name 列左侧
-    // C 区：State 列状态徽章。宽度按「8+色点6+间距6+三字39+8」=67 反推——原 68 看似够，
-    // 但 paint() 里再减 8 的余量后内框只剩 32px，三字被压成「已…」。这里给到 96 留足内边距。
-    static constexpr int kBadgeWidth = 96;
-    static constexpr int kButtonSize = 24;    // D/E 区：图标按钮边长
-    static constexpr int kButtonGap = 4;      // 徽章与按钮、按钮之间的间距
+    // C 区：状态胶囊。胶囊把「状态」和「电源动作」合在一起（已关机·启动 /
+    // 运行中·打开显示），宽度定尺，各行胶囊右缘对齐，动作区位置不动。
+    static constexpr int kChipWidth = 150;
+    static constexpr int kButtonSize = 24;    // 配置 / 更多按钮的边长
+    static constexpr int kButtonGap = 4;      // 胶囊与按钮、按钮之间的间距
     static constexpr int kBadgePad = 4;       // State 列左内边距
-    static constexpr int kStateColumnWidth = 164; // 96+4+24+4+24+4(右余量)+8(徽章内边距)=164
+    static constexpr int kConfigWidth = 44;   // 「配置」文字按钮宽度
+    static constexpr int kStateColumnWidth = 236; // 4+150+6+44+4+24+4(右余量)
 
 signals:
     void primaryActionRequested(const QModelIndex &index);
+    void configRequested(const QModelIndex &index);
     void moreRequested(const QModelIndex &index, const QPoint &globalPos);
 
 private:
-    // 状态列内 D/E 按钮的局部矩形（相对单元格）。
+    // 状态列内各分区的局部矩形（相对单元格）。
     static QRect primaryRect(const QRect &cellRect);
+    static QRect configRect(const QRect &cellRect);
     static QRect moreRect(const QRect &cellRect);
     // 手柄区矩形（相对单元格）。
     static QRect handleRect(const QRect &cellRect);

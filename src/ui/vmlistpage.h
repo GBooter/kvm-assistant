@@ -69,6 +69,7 @@ private slots:
     void updateActions();
     // B3 行内操作：委托命中区发来的信号，接现有业务槽。
     void onRowPrimaryAction(const QModelIndex &index);
+    void onRowConfigRequested(const QModelIndex &index);
     void onRowMoreRequested(const QModelIndex &index, const QPoint &globalPos);
     void importBackup();
     void onFolderSelected();
@@ -87,18 +88,19 @@ private:
     void setFavorites(const QStringList &names, bool favorite);
     // 详情栏：未选中显示总览、单选显示详情、多选显示批量摘要。
     void applyResponsiveLayout();
-    void updateDetailPanel();
+
     // 主题相关样式统一在这里现算现上（不在构造时把 palette() 的颜色固化成字符串）。
     // 构造末尾、以及每次 PaletteChange 各调一次——QSS 里的 palette() 只在 polish 时求值，
     // 亮暗切换后不会自己重算，这正是暗色下文件夹栏留白底的根因。
     void applyThemeChrome();
-    void setDetailVisible(bool visible);
+    // 状态标签上色：按「语义种类 + 当前主题」现算（0 中性 / 1 成功 / 2 危险）。
+    void applyStatusStyle();
+
     // 1.3.2：统一入口——确保详情栏可见并进入名称内联编辑。
-    void beginInlineRename();
+
     // 1.3.3：配置页内嵌——按需新建 VmDetailPage 放入详情栈，切换时提示后放弃未保存修改。
-    void showConfigInline(const QString &name);
-    bool confirmDiscardConfigChanges();
-    void restoreConfigLayout();   // 退出配置页恢复分栏比例与宽度
+    // 配置窗口（独立 DDialog，同一台只保留一个；见 VmConfigDialog::reuseOrCreate）
+    void showConfigWindow(const QString &name);
     void saveOrganization();
     QStringList selectedNames() const;
     QString singleSelectedName();
@@ -114,6 +116,7 @@ private:
     AppConfig *m_appConfig = nullptr;
     QString m_pendingLogName;
     QLabel *m_status = nullptr;
+    int m_statusKind = 0;   // 0 中性 / 1 成功 / 2 危险（决定状态标签的配色）
     QStackedWidget *m_stack = nullptr;
     QLabel *m_emptyLabel = nullptr;
     QTableView *m_view = nullptr;

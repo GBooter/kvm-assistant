@@ -27,7 +27,10 @@ class QProgressDialog;
 class QSaveFile;
 class QProgressDialog;
 class QPushButton;
+class QResizeEvent;
+class QShowEvent;
 class QSpinBox;
+class QSplitter;
 class QStackedWidget;
 class QStandardItemModel;
 class QTableWidget;
@@ -248,7 +251,13 @@ private:
     // P2：左侧分类导航（替代原横向 QTabBar），右侧仍是 QStackedWidget。
     QListWidget *m_sectionList = nullptr;
     void refreshSectionTheme();
+    void resizeEvent(QResizeEvent *event) override;
+    void showEvent(QShowEvent *event) override;
+    void alignSplitterSlots();
+    // 可折叠的说明段落：默认收起，需要时点开。
+    QWidget *makeNoteBlock(const QString &text, QWidget *parent);
     QStackedWidget *m_sectionPages = nullptr;
+    QSplitter *m_bodySplitter = nullptr;   // 左导航 + 右内容卡
 
     ConfigTransaction m_transaction;
     QLabel *m_previewLabel = nullptr;

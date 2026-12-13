@@ -83,6 +83,8 @@ set(PROJECT_SOURCES
     ui/vmlistmodel.h
     ui/vmlistpage.cpp
     ui/vmlistpage.h
+    ui/vmconfigdialog.cpp
+    ui/vmconfigdialog.h
     ui/viewertabbar.cpp
     ui/viewertabbar.h
     ui/statebadgedelegate.cpp

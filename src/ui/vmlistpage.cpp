@@ -18,7 +18,8 @@
 #include "statebadgedelegate.h"
 #include "vmrowdelegate.h"
 #include "vmlistmodel.h"
-#include "vmdetailpage.h"   // 1.3.3 配置页内嵌
+#include "vmconfigdialog.h"   // 1.3.8 配置改为独立窗口
+#include "vmdetailpage.h"
 
 #include <QAbstractButton>
 #include <QAbstractItemView>
@@ -65,6 +66,11 @@
 
 DGUI_USE_NAMESPACE
 
+namespace {
+// 文件夹栏固定宽度：QSplitter 的分配与它对齐，避免中间留出一条空白（见 applyResponsiveLayout）。
+constexpr int kFolderPaneWidth = 168;
+} // namespace
+
 VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient *helper,
                        QWidget *parent)
     : QWidget(parent)
@@ -77,6 +83,7 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     layout->setSpacing(8);
 
     auto *header = new QHBoxLayout;
+    header->setSpacing(8);
     auto *title = new QLabel(tr("虚拟机"), this);
     QFont titleFont = title->font();
     titleFont.setBold(true);
@@ -84,24 +91,20 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     title->setFont(titleFont);
 
     m_status = new QLabel(tr("正在连接 libvirt…"), this);
+    // 状态文字比标题弱一档：字号小一号、次要色，不与标题抢注意力。
+    QFont statusFont = m_status->font();
+    statusFont.setPointSizeF(statusFont.pointSizeF() - 0.5);
+    m_status->setFont(statusFont);
+    m_status->setObjectName(QStringLiteral("vmStatusLabel"));
     auto *refresh = new QToolButton(this);
     refresh->setText(tr("刷新"));
     refresh->setToolButtonStyle(Qt::ToolButtonTextOnly);
 
-    // 详情栏开关：宽屏默认展开；窄屏自动收起，用户仍可手动打开。
-    m_detailToggle = new QToolButton(this);
-    m_detailToggle->setObjectName(QStringLiteral("vmDetailToggle"));
-    m_detailToggle->setText(tr("详情"));
-    m_detailToggle->setCheckable(true);
-    m_detailToggle->setChecked(true);
-    m_detailToggle->setToolButtonStyle(Qt::ToolButtonTextOnly);
-    m_detailToggle->setToolTip(tr("显示或收起右侧详情栏"));
-
+    // 标题与状态原来只是以 this 为 parent 创建、从未加入布局，于是两个标签都浮在
+    // 页面 (0,0) 处叠成一块（「虚拟机」压在「已连接 qemu:///system」上）。
     header->addWidget(title);
-    header->addStretch();
     header->addWidget(m_status);
-    header->addSpacing(8);
-    header->addWidget(m_detailToggle);
+    header->addStretch(1);
     header->addWidget(refresh);
     layout->addLayout(header);
 
@@ -230,7 +233,7 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     // 拖放事件实际投递到 viewport，需要一并过滤，否则会被视图默认逻辑吃掉。
     m_folderList->viewport()->installEventFilter(this);
     folderLayout->addWidget(m_folderList, 1);
-    folderPane->setFixedWidth(168);
+    folderPane->setFixedWidth(kFolderPaneWidth);
     splitter->addWidget(folderPane);
     connect(newFolderButton, &QToolButton::clicked, this, &VmListPage::createFolder);
 
@@ -301,6 +304,8 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     // B3：行内主操作 / 更多菜单由委托发信号，回到页面接现有业务槽。
     connect(rowDelegate, &VmRowDelegate::primaryActionRequested,
             this, &VmListPage::onRowPrimaryAction);
+    connect(rowDelegate, &VmRowDelegate::configRequested,
+            this, &VmListPage::onRowConfigRequested);
     connect(rowDelegate, &VmRowDelegate::moreRequested,
             this, &VmListPage::onRowMoreRequested);
     m_stack->addWidget(m_view);
@@ -311,407 +316,17 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     m_emptyLabel->setWordWrap(true);
     m_stack->addWidget(m_emptyLabel);
 
-    // ---- 右侧详情栏：未选中=总览，单选=详情，多选=批量摘要 ----
-    m_detailPane = new QWidget(splitter);
-    // 只在分割处画一条淡线，避免三栏糊成一片；用 ID 选择器防止样式透给子控件。
-    m_detailPane->setObjectName(QStringLiteral("vmDetailPane"));
-    auto *detailLayout = new QVBoxLayout(m_detailPane);
-    // 右侧留 8：原来右内边距为 0，收起按钮的「›」会被窗口右缘切掉半个字形。
-    detailLayout->setContentsMargins(12, 2, 8, 0);
-    detailLayout->setSpacing(8);
-
-    auto *detailHeader = new QHBoxLayout;
-    m_detailTitle = new QLabel(tr("详情"), m_detailPane);
-    QFont detailTitleFont = m_detailTitle->font();
-    detailTitleFont.setBold(true);
-    m_detailTitle->setFont(detailTitleFont);
-    // B4a：pin 按钮——固定后详情栏在窄屏/切换选择时保持可见。
-    m_detailPin = new QToolButton(m_detailPane);
-    m_detailPin->setObjectName(QStringLiteral("vmDetailPin"));
-    m_detailPin->setCheckable(true);
-    m_detailPin->setAutoRaise(true);
-    // 原来用 📌 emoji：在部分字体回落下会被画成彩色小图标，与旁边矢量的界面元素
-    // 完全不是一个语言，还看不清。改成文字开关，语义直白、随主题变色。
-    m_detailPin->setText(tr("钉住"));
-    m_detailPin->setToolTip(tr("固定详情栏（切换虚拟机/窄屏不再自动收起）"));
-    // 两个工具按钮统一 24×24 命中区：原来只有字形大小，点起来偏难、基线也不齐。
-    m_detailPin->setFixedSize(24, 24);
-    // pin 选中态样式同样交给 applyThemeChrome()：品牌色在亮/暗主题下是两套值。
-    // 这里不再放「› 收起」：顶部工具栏已有「详情」开关做同一件事，
-    // 同一动作留两条入口只会让人犹豫点哪个（原来那个还贴着窗口右缘被切掉半个字形）。
-    detailHeader->addWidget(m_detailTitle);
-    detailHeader->addStretch();
-    detailHeader->addWidget(m_detailPin);
-    detailLayout->addLayout(detailHeader);
-
-    m_detailStack = new QStackedWidget(m_detailPane);
-    m_detailStack->setObjectName(QStringLiteral("vmDetailStack"));
-
-    // 页 0：未选中 → 总览
-    auto *overview = new QWidget(m_detailStack);
-    auto *overviewLayout = new QVBoxLayout(overview);
-    overviewLayout->setContentsMargins(0, 0, 0, 0);
-    overviewLayout->setSpacing(6);
-    m_overviewCount = new QLabel(overview);
-    m_overviewCount->setObjectName(QStringLiteral("vmOverviewCount"));
-    QFont countFont = m_overviewCount->font();
-    countFont.setPointSizeF(countFont.pointSizeF() + 5);
-    countFont.setBold(true);
-    m_overviewCount->setFont(countFont);
-    m_overviewBreakdown = new QLabel(overview);
-    m_overviewBreakdown->setWordWrap(true);
-    m_overviewHint = new QLabel(tr("选中一台虚拟机查看详情；把虚拟机拖到左侧文件夹即可归类。"),
-                                overview);
-    m_overviewHint->setWordWrap(true);
-    // 文字色交给 applyThemeChrome()：textColorStyle 吃的是当时调色板里的 Text 色，
-    // 构造时固化会在切换暗色后变成「深灰压深底」。
-    overviewLayout->addWidget(m_overviewCount);
-    overviewLayout->addWidget(m_overviewBreakdown);
-    overviewLayout->addSpacing(8);
-    overviewLayout->addWidget(m_overviewHint);
-    overviewLayout->addStretch();
-    m_detailStack->addWidget(overview);
-
-    // 页 1：单选 → 详情
-    auto *single = new QWidget(m_detailStack);
-    auto *singleLayout = new QVBoxLayout(single);
-    singleLayout->setContentsMargins(0, 0, 0, 0);
-    singleLayout->setSpacing(6);
-    m_detailName = new QLabel(single);
-    m_detailName->setObjectName(QStringLiteral("vmDetailName"));
-    QFont nameFont = m_detailName->font();
-    nameFont.setPointSizeF(nameFont.pointSizeF() + 1);
-    nameFont.setBold(true);
-    m_detailName->setFont(nameFont);
-    m_detailName->setWordWrap(true);
-    m_detailName->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    // 1.3.2：名称行支持内联重命名（只读标签 / 编辑框切换，不弹 QInputDialog）。
-    m_nameEdit = new QLineEdit(single);
-    m_nameEdit->setObjectName(QStringLiteral("vmNameEdit"));
-    m_nameEdit->setFont(nameFont);
-    m_nameEdit->setPlaceholderText(tr("虚拟机名称（回车保存）"));
-    m_nameEdit->hide();
-    m_nameStack = new QStackedWidget(single);
-    m_nameStack->setObjectName(QStringLiteral("vmNameStack"));
-    // 名称行只占自己需要的高度，不参与纵向拉伸。
-    // 原来它会被详情栈的高度（约 550px）撑成 148px，文字又在框内垂直居中，
-    // 「详情」标题和虚拟机名之间就空出一大块——量出来的 nameH=148 就是这个。
-    m_nameStack->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
-    m_detailName->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
-    m_nameStack->addWidget(m_detailName);
-    m_nameStack->addWidget(m_nameEdit);
-    auto *renameButton = new QToolButton(single);
-    renameButton->setObjectName(QStringLiteral("vmInlineRenameButton"));
-    renameButton->setText(QStringLiteral("✎"));
-    renameButton->setAutoRaise(true);
-    renameButton->setToolTip(tr("在详情栏内重命名（不弹窗）"));
-    // 原来只有「✎」字形大小（约 10px），既难点也看不出是按钮；给足命中区与字号。
-    QFont renameFont = renameButton->font();
-    renameFont.setPointSizeF(renameFont.pointSizeF() + 1.5);
-    renameButton->setFont(renameFont);
-    renameButton->setFixedSize(22, 22);
-    m_renameButton = renameButton;
-
-    // 名称行：名字 + 紧随其后的重命名入口。
-    // 之前 ✎ 被推到 stateRow 最右（离名字最远），看起来像贴在边缘的杂点；
-    // 放到名字右侧 8px，并做成「平时半隐、悬停该行才实显」，既安静又找得到。
-    m_nameRow = new QWidget(single);
-    m_nameRow->setObjectName(QStringLiteral("vmNameRow"));
-    auto *nameRow = new QHBoxLayout(m_nameRow);
-    nameRow->setContentsMargins(0, 0, 0, 0);
-    nameRow->setSpacing(8);
-    nameRow->addWidget(m_nameStack, 1);
-    nameRow->addWidget(renameButton, 0, Qt::AlignVCenter);
-    m_nameRow->installEventFilter(this);
-    renameButton->installEventFilter(this);
-    auto *renameFade = new QGraphicsOpacityEffect(renameButton);
-    renameFade->setOpacity(0.0);
-    renameButton->setGraphicsEffect(renameFade);
-    m_renameFade = renameFade;
-
-    m_detailState = new QLabel(single);
-    m_detailState->setObjectName(QStringLiteral("vmDetailState"));
-    auto *stateRow = new QHBoxLayout;
-    stateRow->addWidget(m_detailState);
-    stateRow->addStretch();
-    m_detailCpu = new QLabel(single);
-    m_detailMemory = new QLabel(single);
-    m_detailIp = new QLabel(single);
-    m_detailAutostart = new QLabel(single);
-    m_detailAutostart->setObjectName(QStringLiteral("vmDetailAutostart"));
-    m_detailNote = new QLabel(single);
-    m_detailNote->setWordWrap(true);
-    m_noteEdit = new QLineEdit(single);
-    m_noteEdit->setObjectName(QStringLiteral("vmNoteEdit"));
-    m_noteEdit->setPlaceholderText(tr("备注（留空清除，回车保存）"));
-    m_noteEdit->hide();
-    m_detailUuid = new QLabel(single);
-    m_detailUuid->setObjectName(QStringLiteral("vmDetailUuid"));
-    m_detailUuid->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    // 单行 + 中部省略，避免在连字符处折行（完整值放 ToolTip）。
-    m_detailUuid->setWordWrap(false);
-    // B4b：备注行用 QStackedWidget 在「只读标签 / 内联编辑框」间切换，不弹顶层窗。
-    auto *noteStack = new QStackedWidget(single);
-    noteStack->setObjectName(QStringLiteral("vmNoteStack"));
-    // 备注行同样不参与纵向拉伸：QStackedWidget 默认会把卡片剩余高度吃掉，
-    // 结果「位置与标识」卡里备注那一行被撑高、文字浮在中间，卡片跟着变高。
-    noteStack->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
-    m_detailNote->setAlignment(Qt::AlignLeft | Qt::AlignTop);
-    noteStack->addWidget(m_detailNote);
-    noteStack->addWidget(m_noteEdit);
-    // 两张卡：规格（用来判断够不够用）/ 位置与标识（用来找它、复制它）。
-    // 原来四行规格 + 备注 + UUID 平铺成一条表单，扫读时没有停顿点。
-    const auto makeCard = [single](const QString &caption, QLayout *body) {
-        auto *card = new QFrame(single);
-        card->setObjectName(QStringLiteral("vmDetailCard"));
-        auto *cardLayout = new QVBoxLayout(card);
-        cardLayout->setContentsMargins(10, 8, 10, 10);
-        cardLayout->setSpacing(6);
-        auto *captionLabel = new QLabel(caption, card);
-        captionLabel->setObjectName(QStringLiteral("vmDetailCardCaption"));
-        QFont captionFont = captionLabel->font();
-        captionFont.setPointSizeF(captionFont.pointSizeF() - 1);
-        captionLabel->setFont(captionFont);
-        cardLayout->addWidget(captionLabel);
-        cardLayout->addLayout(body);
-        return card;
-    };
-
-    auto *specForm = new QFormLayout;
-    specForm->setContentsMargins(0, 0, 0, 0);
-    specForm->setHorizontalSpacing(12);
-    specForm->setVerticalSpacing(5);
-    specForm->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-    specForm->addRow(tr("CPU"), m_detailCpu);
-    specForm->addRow(tr("内存"), m_detailMemory);
-    specForm->addRow(tr("IP"), m_detailIp);
-    specForm->addRow(tr("开机自启"), m_detailAutostart);
-    for (const auto &row : {std::pair{QStringLiteral("CPU"), static_cast<QWidget *>(m_detailCpu)},
-                            std::pair{QStringLiteral("内存"), static_cast<QWidget *>(m_detailMemory)},
-                            std::pair{QStringLiteral("IP"), static_cast<QWidget *>(m_detailIp)},
-                            std::pair{QStringLiteral("开机自启"), static_cast<QWidget *>(m_detailAutostart)}}) {
-        if (auto *label = qobject_cast<QLabel *>(specForm->labelForField(row.second)))
-            m_formLabels << label;
-    }
-
-    auto *placeForm = new QFormLayout;
-    placeForm->setContentsMargins(0, 0, 0, 0);
-    placeForm->setHorizontalSpacing(12);
-    placeForm->setVerticalSpacing(5);
-    placeForm->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-    placeForm->addRow(tr("备注"), noteStack);
-    placeForm->addRow(tr("UUID"), m_detailUuid);
-    m_detailUuidLabel = qobject_cast<QLabel *>(placeForm->labelForField(m_detailUuid));
-    if (auto *label = qobject_cast<QLabel *>(placeForm->labelForField(noteStack)))
-        m_formLabels << label;
-
-    singleLayout->addWidget(m_nameRow);
-    singleLayout->addLayout(stateRow);
-    singleLayout->addWidget(makeCard(tr("运行规格"), specForm));
-    singleLayout->addWidget(makeCard(tr("位置与标识"), placeForm));
-    singleLayout->addSpacing(8);
-    // 详情栏是“主要操作一次可达”的位置，这里用真按钮而不是扁平工具按钮。
-    auto *singleActions = new QHBoxLayout;
-    auto *openButton = new QPushButton(tr("打开显示"), single);
-    openButton->setObjectName(QStringLiteral("vmOpenButton"));
-    openButton->setDefault(true);
-    m_openButton = openButton;
-    openButton->setEnabled(m_viewAction->isEnabled());
-    connect(m_viewAction, &QAction::changed, openButton, [this, openButton] {
-        openButton->setEnabled(m_viewAction->isEnabled());
-    });
-    connect(openButton, &QPushButton::clicked, this, &VmListPage::openDisplayForSelection);
-    auto *configureButton = new QPushButton(tr("配置…"), single);
-    configureButton->setEnabled(m_configureAction->isEnabled());
-    connect(m_configureAction, &QAction::changed, configureButton, [this, configureButton] {
-        configureButton->setEnabled(m_configureAction->isEnabled());
-    });
-    connect(configureButton, &QPushButton::clicked, this, [this] {
-        const QString name = singleSelectedName();
-        if (!name.isEmpty())
-            emit configureRequested(name);
-    });
-    auto *editNoteButton = new QPushButton(tr("改备注"), single);
-    editNoteButton->setObjectName(QStringLiteral("vmEditNoteButton"));
-    editNoteButton->setToolTip(tr("在详情栏内编辑备注（不弹窗）"));
-    singleActions->addWidget(openButton);
-    singleActions->addWidget(configureButton);
-    singleActions->addWidget(editNoteButton);
-    singleActions->addStretch();
-    singleLayout->addLayout(singleActions);
-    singleLayout->addStretch();
-    m_detailStack->addWidget(single);
-
-    // 页 2：多选 → 批量摘要
-    auto *multi = new QWidget(m_detailStack);
-    auto *multiLayout = new QVBoxLayout(multi);
-    multiLayout->setContentsMargins(0, 0, 0, 0);
-    multiLayout->setSpacing(6);
-    m_multiSummary = new QLabel(multi);
-    QFont multiFont = m_multiSummary->font();
-    multiFont.setBold(true);
-    m_multiSummary->setFont(multiFont);
-    m_multiSummary->setWordWrap(true);
-    auto *multiHint = new QLabel(tr("批量操作可用：启动、关机；其余操作请单选一台。"), multi);
-    multiHint->setWordWrap(true);
-    m_multiHint = multiHint;
-    multiLayout->addWidget(m_multiSummary);
-    multiLayout->addWidget(multiHint);
-    multiLayout->addSpacing(8);
-    auto *multiActions = new QHBoxLayout;
-    multiActions->addWidget(makeButton(m_startAction));
-    multiActions->addWidget(makeButton(m_shutdownAction));
-    multiActions->addStretch();
-    multiLayout->addLayout(multiActions);
-    multiLayout->addStretch();
-    m_detailStack->addWidget(multi);
-
-    // 页 3（B4b）：日志子页——替代原 QDialog，日志在详情栏内展开。
-    auto *logPage = new QWidget(m_detailStack);
-    logPage->setObjectName(QStringLiteral("vmLogPane"));
-    auto *logLayout = new QVBoxLayout(logPage);
-    logLayout->setContentsMargins(0, 0, 0, 0);
-    logLayout->setSpacing(6);
-    auto *logHeader = new QHBoxLayout;
-    m_logName = QString();
-    auto *logTitle = new QLabel(tr("日志"), logPage);
-    logTitle->setObjectName(QStringLiteral("vmLogTitle"));
-    QFont logTitleFont = logTitle->font();
-    logTitleFont.setBold(true);
-    logTitle->setFont(logTitleFont);
-    auto *logBack = new QToolButton(logPage);
-    logBack->setText(QStringLiteral("‹"));
-    logBack->setAutoRaise(true);
-    logBack->setToolTip(tr("返回详情"));
-    logHeader->addWidget(logTitle);
-    logHeader->addStretch();
-    logHeader->addWidget(logBack);
-    logLayout->addLayout(logHeader);
-    m_logView = new QPlainTextEdit(logPage);
-    m_logView->setObjectName(QStringLiteral("vmLogView"));
-    m_logView->setReadOnly(true);
-    m_logView->setLineWrapMode(QPlainTextEdit::NoWrap);
-    m_logView->setMinimumWidth(240);
-    logLayout->addWidget(m_logView, 1);
-    m_detailStack->addWidget(logPage);
-    connect(logBack, &QToolButton::clicked, this, [this] {
-        m_logName.clear();
-        m_detailStack->setCurrentIndex(selectedNames().size() >= 2 ? 2
-                                       : (selectedNames().isEmpty() ? 0 : 1));
-    });
-
-    // 页 4（1.3.3）：配置内嵌宿主——按需放入 VmDetailPage（900px 表单，进入时加宽详情栏）。
-    m_configHost = new QWidget(m_detailStack);
-    m_configHost->setObjectName(QStringLiteral("vmConfigHost"));
-    auto *configLayout = new QVBoxLayout(m_configHost);
-    configLayout->setContentsMargins(0, 0, 0, 0);
-    configLayout->setSpacing(4);
-    auto *configHeader = new QHBoxLayout;
-    auto *configTitle = new QLabel(tr("配置"), m_configHost);
-    QFont configTitleFont = configTitle->font();
-    configTitleFont.setBold(true);
-    configTitle->setFont(configTitleFont);
-    auto *configBack = new QToolButton(m_configHost);
-    configBack->setObjectName(QStringLiteral("vmConfigBack"));
-    configBack->setText(QStringLiteral("‹"));
-    configBack->setAutoRaise(true);
-    configBack->setToolTip(tr("返回详情"));
-    configHeader->addWidget(configTitle);
-    configHeader->addStretch();
-    configHeader->addWidget(configBack);
-    configLayout->addLayout(configHeader);
-    connect(configBack, &QToolButton::clicked, this, [this] {
-        if (!confirmDiscardConfigChanges())
-            return;
-        m_detailStack->setCurrentIndex(selectedNames().size() >= 2 ? 2
-                                       : (selectedNames().isEmpty() ? 0 : 1));
-        restoreConfigLayout();
-    });
-    m_detailStack->addWidget(m_configHost);
-
-    detailLayout->addWidget(m_detailStack, 1);
-    m_detailPane->setMinimumWidth(216);
-    m_detailPane->setMaximumWidth(300);
-    splitter->addWidget(m_detailPane);
+    // 详情栏已移除：配置改为独立窗口（VmConfigDialog），列表恢复整宽。
 
     splitter->setStretchFactor(0, 0);
     splitter->setStretchFactor(1, 1);
-    splitter->setStretchFactor(2, 0);
     splitter->setChildrenCollapsible(false);
 
     layout->addWidget(splitter, 1);
 
-    // 1.3.3：配置请求在页内消化（不再由 main.cpp 弹顶层 QDialog）。
+    // 配置请求：一律开独立窗口（同一台只保留一个窗口）。
     connect(this, &VmListPage::configureRequested,
-            this, &VmListPage::showConfigInline);
-    connect(m_detailToggle, &QToolButton::toggled, this, [this](bool on) {
-        m_detailPreferred = on;
-        m_detailPane->setVisible(on);
-        if (!on && m_detailPinned && m_detailPin) {
-            // 用户主动从工具栏关掉详情，视为取消 pin。
-            m_detailPinned = false;
-            m_detailPin->setChecked(false);
-        }
-    });
-    // B4a：pin 切换。固定后窄屏不再自动收起（见 applyResponsiveLayout）。
-    connect(m_detailPin, &QToolButton::toggled, this, [this](bool on) {
-        m_detailPinned = on;
-        if (on) {
-            m_detailPreferred = true;
-            m_detailPane->setVisible(true);
-            {
-                const QSignalBlocker blocker(m_detailToggle);
-                m_detailToggle->setChecked(true);
-            }
-        }
-    });
-    // B4b：备注内联编辑——进入编辑、回车/失焦保存，全程不弹顶层窗。
-    connect(editNoteButton, &QPushButton::clicked, this, [this, noteStack] {
-        const QString name = singleSelectedName();
-        if (name.isEmpty())
-            return;
-        const auto *info = selectedInfo();
-        m_noteEdit->setText(info ? info->note : QString());
-        noteStack->setCurrentIndex(1);
-        m_noteEdit->setFocus();
-        m_noteEdit->selectAll();
-    });
-    const auto commitNote = [this, noteStack] {
-        if (noteStack->currentIndex() != 1)
-            return;
-        noteStack->setCurrentIndex(0);
-        const QString name = singleSelectedName();
-        if (name.isEmpty())
-            return;
-        const auto *info = selectedInfo();
-        const QString oldNote = info ? info->note : QString();
-        const QString newNote = m_noteEdit->text().trimmed();
-        if (newNote != oldNote)
-            m_service->setNote(name, newNote);
-    };
-    connect(m_noteEdit, &QLineEdit::returnPressed, this, commitNote);
-    connect(m_noteEdit, &QLineEdit::editingFinished, this, commitNote);
-
-    // 1.3.2：重命名内联——复用 m_renameAction 的 enabled 校验（UEFI 域禁用），
-    // 点击编辑→回车/失焦保存，走同一 service 路径（NVRAM 校验仍在底层）。
-    renameButton->setEnabled(m_renameAction->isEnabled());
-    connect(m_renameAction, &QAction::changed, renameButton, [this, renameButton] {
-        renameButton->setEnabled(m_renameAction->isEnabled());
-    });
-    connect(renameButton, &QToolButton::clicked, this, [this] {
-        beginInlineRename();
-    });
-    const auto commitName = [this] {
-        if (m_nameStack->currentIndex() != 1)
-            return;
-        m_nameStack->setCurrentIndex(0);
-        const QString name = singleSelectedName();
-        const QString newName = m_nameEdit->text().trimmed();
-        if (!name.isEmpty() && !newName.isEmpty() && newName != name)
-            m_service->renameDomain(name, newName);
-    };
-    connect(m_nameEdit, &QLineEdit::returnPressed, this, commitName);
-    connect(m_nameEdit, &QLineEdit::editingFinished, this, commitName);
+            this, &VmListPage::showConfigWindow);
 
     // ---- 文件夹与拖拽 ----
     m_org = m_orgStore.load();
@@ -728,28 +343,7 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     connect(m_view, &QTableView::customContextMenuRequested,
             this, &VmListPage::onViewContextMenu);
     connect(m_view->selectionModel(), &QItemSelectionModel::selectionChanged, this,
-            [this] {
-                // 1.3.3：在配置页切换虚拟机 → 提示后放弃未保存修改（拦截在此处，
-                // updateDetailPanel 随后把栈切回单选页）。
-                if (m_detailStack && m_detailStack->currentIndex() == 4
-                    && !confirmDiscardConfigChanges()) {
-                    // 用户拒绝放弃：把选择恢复到配置页那台，保持状态一致。
-                    const QSignalBlocker blocker(m_view->selectionModel());
-                    for (int r = 0; r < m_model->rowCount(); ++r) {
-                        if (m_model->data(m_model->index(r, VmListModel::Name)).toString()
-                            == (m_configPage ? m_configPage->domainName() : QString())) {
-                            m_view->selectionModel()->select(
-                                m_model->index(r, 0),
-                                QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
-                            break;
-                        }
-                    }
-                    return;
-                }
-                if (m_detailStack && m_detailStack->currentIndex() == 4)
-                    restoreConfigLayout();
-                updateDetailPanel();
-            });
+            [this] { updateActions(); });
     connect(m_model, &VmListModel::orderChanged, this, &VmListPage::onOrderChanged);
     // 重命名后归属与顺序都以域名为键，必须跟着改名，否则会掉进“未分类”。
     if (m_service) {
@@ -776,7 +370,6 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
         // 刷新后域名集合可能变化，文件夹计数需要跟着更新。
         rebuildFolderList();
         updateActions();
-        updateDetailPanel();
         openPendingViewers();
     });
     connect(refresh, &QToolButton::clicked, this, &VmListPage::refreshRequested);
@@ -857,8 +450,18 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
         if (!name.isEmpty())
             m_service->discardSavedState(name);
     });
-    // 1.3.2：重命名统一走详情栏内联编辑（工具栏/右键/详情✎ 同一入口，不弹 QInputDialog）。
-    connect(m_renameAction, &QAction::triggered, this, [this] { beginInlineRename(); });
+    // 详情栏内联编辑已移除，重命名回到 QInputDialog（与备注一致）。
+    connect(m_renameAction, &QAction::triggered, this, [this] {
+        const QString name = singleSelectedName();
+        if (name.isEmpty())
+            return;
+        bool ok = false;
+        const QString newName = QInputDialog::getText(this, tr("重命名"),
+                                                      tr("虚拟机名称"), QLineEdit::Normal,
+                                                      name, &ok);
+        if (ok && !newName.trimmed().isEmpty() && newName.trimmed() != name)
+            m_service->renameDomain(name, newName.trimmed());
+    });
     connect(m_noteAction, &QAction::triggered, this, [this] {
         const QString name = singleSelectedName();
         if (name.isEmpty())
@@ -875,11 +478,11 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
         const QString name = singleSelectedName();
         if (name.isEmpty())
             return;
-        // 1.3.5：换 ISO 不再弹系统文件对话框，落到内嵌配置页「磁盘与存储」分节，
-        // 由页内 ISO 库选择面板完成（磁盘页仍留「浏览文件…」兜底）。
-        showConfigInline(name);
-        if (m_configPage)
-            m_configPage->showDiskSection();
+        // 1.3.5：换 ISO 落到配置窗口的「磁盘与存储」分节，由页内 ISO 库选择面板完成。
+        showConfigWindow(name);
+        if (auto *dialog = qobject_cast<VmConfigDialog *>(
+                VmConfigDialog::reuseOrCreate(name, m_service, m_appConfig, this)))
+            dialog->showDiskSection();
     });
     connect(m_sendKeyAction, &QAction::triggered, this, [this] {
         const QString name = singleSelectedName();
@@ -977,6 +580,24 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     applyThemeChrome();
 }
 
+// 状态标签的配色按「语义种类 + 当前主题」现算，不写死色值：
+// 写死的浅色语义色在暗色主题下几乎看不见（与详情栏 UUID 那次同类问题）。
+void VmListPage::applyStatusStyle()
+{
+    if (!m_status)
+        return;
+    const auto helper = DGuiApplicationHelper::instance();
+    const bool dark = helper && helper->themeType() == DGuiApplicationHelper::DarkType;
+    const uitokens::Theme theme = dark ? uitokens::Theme::Dark : uitokens::Theme::Light;
+    uitokens::Role role = uitokens::Role::TextSecondary;
+    if (m_statusKind == 1)
+        role = uitokens::Role::Success;
+    else if (m_statusKind == 2)
+        role = uitokens::Role::Danger;
+    m_status->setStyleSheet(
+        QStringLiteral("color: %1;").arg(uitokens::roleColor(theme, role)));
+}
+
 void VmListPage::applyThemeChrome()
 {
     const auto helper = DGuiApplicationHelper::instance();
@@ -1071,6 +692,8 @@ void VmListPage::applyThemeChrome()
     if (m_detailUuid)
         m_detailUuid->setStyleSheet(
             QStringLiteral("color: %1;").arg(role(uitokens::Role::TextTertiary)));
+    // 状态标签跟着主题重新上色（语义色在亮暗两套里取值不同）。
+    applyStatusStyle();
 }
 
 void VmListPage::setConnectionState(bool connected, const QString &message)
@@ -1078,11 +701,12 @@ void VmListPage::setConnectionState(bool connected, const QString &message)
     m_connected = connected;
     if (connected) {
         m_status->setText(tr("已连接 qemu:///system"));
-        m_status->setStyleSheet(QString());
+        m_statusKind = 1;
     } else {
         m_status->setText(message.isEmpty() ? tr("libvirt 未连接") : message);
-        m_status->setStyleSheet(uitokens::errorTextStyle());
+        m_statusKind = 2;
     }
+    applyStatusStyle();
     updateActions();
 }
 
@@ -1105,8 +729,8 @@ void VmListPage::showOperationResult(bool ok, const QString &message)
                                  ? tr("原文：%1").arg(translated.detail)
                                  : QString());
     }
-    m_status->setStyleSheet(ok ? uitokens::successTextStyle()
-                               : uitokens::errorTextStyle());
+    m_statusKind = ok ? 1 : 2;
+    applyStatusStyle();
 }
 
 void VmListPage::setPools(const QVector<libvirtdata::PoolDetail> &pools)
@@ -1245,7 +869,8 @@ QString VmListPage::singleSelectedName()
     if (names.size() == 1)
         return names.first();
     m_status->setText(tr("请先选择一台虚拟机"));
-    m_status->setStyleSheet(uitokens::errorTextStyle());
+    m_statusKind = 2;
+    applyStatusStyle();
     return QString();
 }
 
@@ -1307,7 +932,6 @@ void VmListPage::updateActions()
     m_viewAction->setEnabled(enabled && one);
     m_logAction->setEnabled(enabled && one);
     m_moreButton->setEnabled(enabled && one);
-    updateDetailPanel();
 }
 
 void VmListPage::openDisplay(const QString &name)
@@ -1389,126 +1013,12 @@ void VmListPage::openPendingViewers()
 
 // ---------------- 详情栏与分档适配 ----------------
 
-void VmListPage::setDetailVisible(bool visible)
+void VmListPage::showConfigWindow(const QString &name)
 {
-    // 1.3.3：收起详情栏时若在配置页且有未保存修改 → 提示后放弃。
-    if (!visible && m_detailStack && m_detailStack->currentIndex() == 4) {
-        if (!confirmDiscardConfigChanges())
-            return;
-        restoreConfigLayout();
-    }
-    m_detailPreferred = visible;
-    // 用户主动收起（collapse 按钮）视为取消 pin。
-    if (!visible && m_detailPinned && m_detailPin) {
-        m_detailPinned = false;
-        m_detailPin->setChecked(false);
-    }
-    {
-        const QSignalBlocker blocker(m_detailToggle);
-        m_detailToggle->setChecked(visible);
-    }
-    m_detailPane->setVisible(visible);
-}
-
-void VmListPage::beginInlineRename()
-{
-    const QString name = singleSelectedName();
-    if (name.isEmpty() || !m_renameAction->isEnabled())
+    if (name.isEmpty() || !m_service)
         return;
-    // 详情栏收起时先展开，确保在窄屏/总览态下操作项也一步可达。
-    if (!m_detailPane->isVisible())
-        setDetailVisible(true);
-    updateDetailPanel();          // 确保单选页数据已填充（可能刚从总览/多选切回）。
-    if (m_detailStack->currentIndex() != 1)
-        m_detailStack->setCurrentIndex(1);
-    m_nameEdit->setText(name);
-    m_nameStack->setCurrentIndex(1);
-    m_nameEdit->setFocus();
-    m_nameEdit->selectAll();
-}
-
-void VmListPage::restoreConfigLayout()
-{
-    m_detailPane->setMaximumWidth(300);
-    if (m_splitter && !m_splitSizesBeforeConfig.isEmpty()) {
-        m_splitter->setSizes(m_splitSizesBeforeConfig);
-        m_splitSizesBeforeConfig.clear();
-    }
-}
-
-bool VmListPage::confirmDiscardConfigChanges()
-{
-    if (!m_configPage || !m_configPage->hasUnsavedChanges())
-        return true;
-    const int ret = QMessageBox::question(
-        this, tr("未保存的修改"),
-        tr("配置有未保存的修改，切换或返回将放弃这些修改。是否继续？"),
-        QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
-    if (ret == QMessageBox::Yes) {
-        m_configPage->discardChanges();
-        return true;
-    }
-    return false;
-}
-
-void VmListPage::showConfigInline(const QString &name)
-{
-    if (name.isEmpty())
-        return;
-    // 已打开同一台 → 直接切回配置页（不重复请求数据）。
-    if (m_configPage && m_configPage->domainName() == name) {
-        m_detailStack->setCurrentIndex(4);
-        return;
-    }
-    // 换机或首次：先确认放弃未保存修改，再销毁旧实例。
-    if (!confirmDiscardConfigChanges())
-        return;
-    if (m_configPage) {
-        m_configHost->layout()->removeWidget(m_configPage);
-        m_configPage->deleteLater();
-        m_configPage = nullptr;
-    }
-    m_configPage = new VmDetailPage(name, m_service, m_configHost);
-    m_configPage->setAppConfig(m_appConfig);
-    m_configHost->layout()->addWidget(m_configPage);
-
-    // 1.3.3：6 条 libvirt 信号从 main.cpp 搬来（与 QDialog 时完全相同的接线）。
-    connect(m_service, &LibvirtService::domainDetailReady,
-            m_configPage, &VmDetailPage::setDetail);
-    connect(m_service, &LibvirtService::snapshotsReady,
-            m_configPage, &VmDetailPage::setSnapshots);
-    connect(m_service, &LibvirtService::poolsReady,
-            m_configPage, &VmDetailPage::setPools);
-    connect(m_service, &LibvirtService::importProgress,
-            m_configPage, &VmDetailPage::showCopyProgress);
-    connect(m_service, &LibvirtService::isoImported,
-            m_configPage, &VmDetailPage::handleIsoImported);
-    connect(m_service, &LibvirtService::operationFinished,
-            m_configPage, &VmDetailPage::showResult);
-    connect(m_service, &LibvirtService::readFailed, m_configPage,
-            [this, name](const QString &target, const QString &message) {
-                if (target == name && m_configPage)
-                    m_configPage->showReadError(tr("虚拟机"), message);
-            });
-    connect(m_configPage, &VmDetailPage::refreshRequested, this, [this, name] {
-        m_service->requestDomainDetail(name);
-        m_service->requestSnapshots(name);
-    });
-
-    // 表单需要更宽：保存当前分栏比例，强制详情栏约 620px（列表让出空间）。
-    if (m_splitSizesBeforeConfig.isEmpty() && m_splitter)
-        m_splitSizesBeforeConfig = m_splitter->sizes();
-    if (m_splitter) {
-        const int total = m_splitter->width();
-        const int detailW = qMin(620, qMax(480, int(total * 0.52)));
-        const int folderW = m_splitSizesBeforeConfig.isEmpty() ? 180 : m_splitSizesBeforeConfig.value(0, 180);
-        m_splitter->setSizes({folderW, qMax(260, total - folderW - detailW), detailW});
-    }
-    m_detailPane->setMaximumWidth(660);
-    m_detailStack->setCurrentIndex(4);
-    m_service->requestDomainDetail(name);
-    m_service->requestSnapshots(name);
-    m_service->requestPools();
+    // 同一台只保留一个窗口；已开则直接激活，不重复订阅信号。
+    VmConfigDialog::reuseOrCreate(name, m_service, m_appConfig, this)->show();
 }
 
 void VmListPage::resizeEvent(QResizeEvent *event)
@@ -1520,12 +1030,10 @@ void VmListPage::resizeEvent(QResizeEvent *event)
 void VmListPage::changeEvent(QEvent *event)
 {
     QWidget::changeEvent(event);
-    // 只对调色板变化做响应：StyleChange 是 updateDetailPanel / applyThemeChrome 自己
-    // 写样式引起的，响应它会形成 changeEvent → setStyleSheet → changeEvent 的递归。
-    if (event->type() == QEvent::PaletteChange) {
+    // 只对调色板变化做响应：StyleChange 是 applyThemeChrome 自己写样式引起的，
+    // 响应它会形成 changeEvent → setStyleSheet → changeEvent 的递归。
+    if (event->type() == QEvent::PaletteChange)
         applyThemeChrome();  // 重新下发主题相关样式（QSS 里的 palette() 不会自己重算）
-        updateDetailPanel(); // 徽章底色依赖主题亮度
-    }
 }
 
 void VmListPage::applyResponsiveLayout()
@@ -1534,9 +1042,26 @@ void VmListPage::applyResponsiveLayout()
     // 备注列是“有富余才给”的信息：列表窄时把宽度让给名称，备注仍可在详情栏看。
     if (m_view)
         m_view->setColumnHidden(VmListModel::Note, w < 1220);
+
     // 三档：宽屏三栏；中屏收起详情栏但保留文件夹；窄屏文件夹栏退化为下拉。
     const bool foldFolder = w < 940;
     const bool roomForDetail = w >= 1140;
+
+    // 文件夹栏本身是固定 168px 的，但 QSplitter 会按 sizeHint 分配槽位：QListWidget
+    // 的默认 sizeHint 宽 256，于是文件夹栏实际只占 168，多出的 88px 就成了文件夹与
+    // 列表之间那条谁也不是的空白（用户截图标红的那一条）。每次重排都把富余还回列表。
+    //
+    // 这里不能用 m_folderPane->isVisible() 做条件：页面尚未显示时子控件一律
+    // isVisible()==false，纠正逻辑会被整段跳过（离屏测试里就踩到了这个坑）。
+    if (m_splitter && !foldFolder) {
+        QList<int> sizes = m_splitter->sizes();
+        if (sizes.size() >= 2 && sizes.at(0) != kFolderPaneWidth) {
+            const int delta = sizes.at(0) - kFolderPaneWidth;
+            sizes[0] = kFolderPaneWidth;
+            sizes[1] = qMax(160, sizes.at(1) + delta);
+            m_splitter->setSizes(sizes);
+        }
+    }
 
     // 档位没变就不干预，用户手动开的详情栏不会被一次微小 resize 关掉。
     if (foldFolder == m_folderFolded && roomForDetail == m_roomy)
@@ -1557,111 +1082,6 @@ void VmListPage::applyResponsiveLayout()
         const QSignalBlocker blocker(m_detailToggle);
         m_detailToggle->setChecked(detailVisible);
     }
-}
-
-void VmListPage::updateDetailPanel()
-{
-    if (!m_detailStack || m_updatingDetail)
-        return;
-    m_updatingDetail = true;
-    struct Guard {
-        bool *flag;
-        ~Guard() { *flag = false; }
-    } guard{&m_updatingDetail};
-
-    const QStringList names = selectedNames();
-    const bool dark = palette().color(QPalette::Window).lightness() < 128;
-
-    // 总览数据始终要更新，切回来才不是旧数字。
-    int running = 0;
-    int paused = 0;
-    int shutoff = 0;
-    int other = 0;
-    for (int row = 0; row < m_model->rowCount(); ++row) {
-        const auto *info = m_model->domainAt(row);
-        if (!info)
-            continue;
-        switch (info->state) {
-        case vmstate::PowerState::Running: ++running; break;
-        case vmstate::PowerState::Paused:
-        case vmstate::PowerState::Pmsuspended: ++paused; break;
-        case vmstate::PowerState::Shutoff: ++shutoff; break;
-        default: ++other; break;
-        }
-    }
-    m_overviewCount->setText(tr("%1 台虚拟机").arg(m_model->rowCount()));
-    QStringList parts;
-    parts << tr("运行中 %1").arg(running);
-    if (paused > 0)
-        parts << tr("暂停/休眠 %1").arg(paused);
-    parts << tr("已关机 %1").arg(shutoff);
-    if (other > 0)
-        parts << tr("异常 %1").arg(other);
-    m_overviewBreakdown->setText(parts.join(QStringLiteral(" · ")));
-
-    if (names.size() >= 2) {
-        m_multiSummary->setText(tr("已选择 %1 台").arg(names.size()));
-        m_detailStack->setCurrentIndex(2);
-        m_detailTitle->setText(tr("批量操作"));
-        return;
-    }
-
-    const libvirtdata::DomainInfo *info = selectedInfo();
-    if (!info) {
-        m_detailStack->setCurrentIndex(0);
-        m_detailTitle->setText(tr("总览"));
-        return;
-    }
-
-    m_detailStack->setCurrentIndex(1);
-    m_detailTitle->setText(tr("详情"));
-    // 切换虚拟机时退出备注编辑态，避免把上一台的草稿写到新机。
-    if (auto *noteStack = findChild<QStackedWidget *>(QStringLiteral("vmNoteStack")))
-        if (noteStack->currentIndex() != 0)
-            noteStack->setCurrentIndex(0);
-    // 1.3.2：切换虚拟机时退出名称编辑态（beginInlineRename 会在之后重新进入）。
-    if (m_nameStack && m_nameStack->currentIndex() != 0)
-        m_nameStack->setCurrentIndex(0);
-    // 长名字要能完整读，同时不把详情栏撑破。
-    m_detailName->setText(info->name);
-    // 只有真的放不下才给 tooltip：名称完整可见时再弹一个同名提示，纯属噪音。
-    const int nameAvail = qMax(60, m_detailPane->width() - 60);
-    m_detailName->setToolTip(
-        QFontMetrics(m_detailName->font()).horizontalAdvance(info->name) > nameAvail
-            ? info->name
-            : QString());
-    // 名称容器宽度收紧到文字宽度：否则它会吃满整行，把重命名入口推到行末，
-    // 又变回「贴着边缘的杂点」。长名字在这里被夹到可用宽度，仍走换行。
-    const int nameTextWidth = QFontMetrics(m_detailName->font()).horizontalAdvance(info->name);
-    m_nameStack->setMaximumWidth(qMin(nameAvail, nameTextWidth + 8));
-    m_detailState->setText(vmstate::text(info->state));
-    const QString badgeStyle = StateBadgeDelegate::badgeStyleSheet(info->state, dark);
-    if (m_detailState->styleSheet() != badgeStyle)
-        m_detailState->setStyleSheet(badgeStyle);
-    m_detailCpu->setText(vmstate::vcpuText(info->vcpu));
-    m_detailMemory->setText(vmstate::memoryText(info->memoryMiB));
-    m_detailIp->setText(info->ip.isEmpty() ? tr("未获取到地址") : info->ip);
-    m_detailAutostart->setText(info->autostart ? tr("是") : tr("否"));
-    m_detailNote->setText(info->note.isEmpty() ? tr("—") : info->note);
-    // UUID 比详情栏宽，原来 wordWrap 会在连字符处折成两行且断点难看（G6 验收发现）。
-    // 改为单行中部省略，完整值放 ToolTip，需要时仍可看到/抄全。
-    // 行标签已写「UUID」，值里不再重复前缀；取不到 UUID 时整行（标签 + 值）一起隐藏，
-    // 免得留一个空的「UUID」标签挂在那儿像少画了一半。
-    const bool hasUuid = !info->uuid.isEmpty();
-    if (hasUuid) {
-        const int avail = m_detailUuid->width() > 60 ? m_detailUuid->width() : 190;
-        m_detailUuid->setText(QFontMetrics(m_detailUuid->font())
-                                  .elidedText(info->uuid, Qt::ElideMiddle, avail));
-        m_detailUuid->setToolTip(info->uuid);
-    } else {
-        m_detailUuid->setText(QString());
-        m_detailUuid->setToolTip(QString());
-    }
-    m_detailUuid->setVisible(hasUuid);
-    if (m_detailUuidLabel)
-        m_detailUuidLabel->setVisible(hasUuid);
-    m_detailUuid->setWordWrap(false);
-    m_detailUuid->setTextInteractionFlags(Qt::TextSelectableByMouse);
 }
 
 void VmListPage::updateEmptyState()
@@ -1796,7 +1216,6 @@ void VmListPage::onFolderSelected()
     m_model->setCurrentFolder(folder);
     updateEmptyState();
     updateActions();
-    updateDetailPanel();
 }
 
 void VmListPage::saveOrganization()
@@ -1828,7 +1247,6 @@ void VmListPage::assignNamesToFolder(const QStringList &names, const QString &fo
     m_selectionBeforeReset = names;
     updateEmptyState();
     updateActions();
-    updateDetailPanel();
 }
 
 void VmListPage::setFavorites(const QStringList &names, bool favorite)
@@ -1856,7 +1274,6 @@ void VmListPage::setFavorites(const QStringList &names, bool favorite)
     m_selectionBeforeReset = names;
     updateEmptyState();
     updateActions();
-    updateDetailPanel();
 }
 
 void VmListPage::createFolder()
@@ -2038,6 +1455,19 @@ void VmListPage::onRowPrimaryAction(const QModelIndex &index)
     }
 }
 
+void VmListPage::onRowConfigRequested(const QModelIndex &index)
+{
+    if (!index.isValid())
+        return;
+    // 行内「配置」按钮：与工具栏/右键里的「配置…」是同一条路径（独立窗口）。
+    const auto *info = m_model->domainAt(index.row());
+    if (!info || info->name.isEmpty())
+        return;
+    m_view->selectionModel()->select(index, QItemSelectionModel::ClearAndSelect
+                                     | QItemSelectionModel::Rows);
+    emit configureRequested(info->name);
+}
+
 void VmListPage::onRowMoreRequested(const QModelIndex &index, const QPoint &globalPos)
 {
     if (!index.isValid())
@@ -2061,17 +1491,15 @@ void VmListPage::onRowMoreRequested(const QModelIndex &index, const QPoint &glob
     add(&menu, m_resumeAction);
     menu.addSeparator();
 
-    // 3 电源·强制：危险色文字 + 组标题，二次确认由原有 action 内部保留。
-    // 用独立的临时 action 上色（富文本），trigger 转发给共享 action，避免
-    // 改动共享 action 文案影响顶部工具栏。
+    // 3 电源·强制：用 QMenu 的分节标题 + 闪电图标表达「危险」。
+    // 原来想用富文本给文字上危险色，但 QMenu 不解析富文本，菜单里会把标签原文
+    // 直接显示出来（用户截图里那三行就是这个）。颜色这条路走不通：QAction 没有
+    // 前景色角色，只能用分节 + 图标 + 二次确认来区分危险。
     const auto helper = DGuiApplicationHelper::instance();
     const bool dark = helper && helper->themeType() == DGuiApplicationHelper::DarkType;
     const QString dangerHex = uitokens::roleColor(
         dark ? uitokens::Theme::Dark : uitokens::Theme::Light,
         uitokens::Role::Danger);
-    const auto dangerText = [&dangerHex](const QString &text) {
-        return QStringLiteral("<span style=\"color:%1;\">%2</span>").arg(dangerHex, text);
-    };
     // 闪电图标：随危险色绘制，避免依赖字体是否含 ⚡ glyph（部分字体缺失会显示豆腐块）。
     const auto makeBoltIcon = [&dangerHex]() {
         const int s = 20;
@@ -2091,15 +1519,11 @@ void VmListPage::onRowMoreRequested(const QModelIndex &index, const QPoint &glob
         return QIcon(pm);
     };
     const QIcon boltIcon = makeBoltIcon();
-    auto *forceTitle = menu.addAction(boltIcon, dangerText(tr("电源·强制（危险）")));
-    forceTitle->setEnabled(false);
-    QFont f = forceTitle->font();
-    f.setBold(true);
-    forceTitle->setFont(f);
+    menu.addSection(tr("电源 · 强制（危险）"));
     const auto addForce = [&](QAction *source, const QString &label) {
         if (!source)
             return;
-        auto *proxy = menu.addAction(boltIcon, dangerText(label));
+        auto *proxy = menu.addAction(boltIcon, label);
         proxy->setEnabled(source->isEnabled());
         connect(proxy, &QAction::triggered, this, [source] { source->trigger(); });
     };

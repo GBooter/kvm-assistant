@@ -28,44 +28,7 @@ QColor withAlpha(QColor color, int alpha)
     return color;
 }
 
-// 行内两个动作按钮的图标一律手绘。
-// 原因：QStyle::standardIcon(SP_ComputerIcon) 是位图资源，在 1.75 缩放下被缩小成
-// 一块蓝色显示器「方块」，与左侧矢量的 ▶ 风格不一，也不随主题换色；「···」走文字
-// 绘制时还会被字体度量吃掉后两个点，只剩一个点。手绘后两者都是矢量、都吃传入色。
-void drawPlayGlyph(QPainter *painter, const QRect &area, const QColor &color)
-{
-    const qreal h = area.height() * 0.62;
-    const qreal w = h * 0.88;
-    const QPointF center = area.center() + QPointF(0.6, 0.0); // 视觉重心略右偏
-    QPolygonF triangle;
-    triangle << QPointF(center.x() - w / 2.0, center.y() - h / 2.0)
-             << QPointF(center.x() - w / 2.0, center.y() + h / 2.0)
-             << QPointF(center.x() + w / 2.0, center.y());
-    painter->setPen(Qt::NoPen);
-    painter->setBrush(color);
-    painter->drawPolygon(triangle);
-}
-
-void drawDisplayGlyph(QPainter *painter, const QRect &area, const QColor &color)
-{
-    const qreal w = area.width() * 0.78;
-    const qreal h = w * 0.66;
-    const QRectF screen(area.center().x() - w / 2.0,
-                        area.center().y() - h / 2.0 - 1.0, w, h);
-    QPen pen(color);
-    pen.setWidthF(1.5);
-    pen.setJoinStyle(Qt::RoundJoin);
-    painter->setPen(pen);
-    painter->setBrush(Qt::NoBrush);
-    painter->drawRoundedRect(screen, 2.0, 2.0);
-    // 底座：一根立柱 + 一条横线，让「显示器」在小尺寸下仍可辨识。
-    const qreal stemTop = screen.bottom();
-    painter->drawLine(QPointF(screen.center().x(), stemTop),
-                      QPointF(screen.center().x(), stemTop + 2.5));
-    painter->drawLine(QPointF(screen.center().x() - w * 0.26, stemTop + 2.5),
-                      QPointF(screen.center().x() + w * 0.26, stemTop + 2.5));
-}
-
+// 「更多」三点手绘：用文字画 "···" 会被字体度量裁成一个点。
 void drawMoreDots(QPainter *painter, const QRect &area, const QColor &color)
 {
     painter->setPen(Qt::NoPen);
@@ -103,18 +66,22 @@ QRect VmRowDelegate::handleRect(const QRect &cellRect)
 
 QRect VmRowDelegate::primaryRect(const QRect &cellRect)
 {
-    const int x = cellRect.left() + kBadgePad + kBadgeWidth + kButtonGap;
-    // 与徽章、名称、备注同处第一行基线：三者中心都落在 kFirstLineHeight/2 上。
-    // 原先按整行 56px 居中，徽章却按 38px 居中，两者差 9px，行内元素看着是斜的。
+    const int x = cellRect.left() + kBadgePad;
+    // 与名称、备注同处第一行基线：三者中心都落在 kFirstLineHeight/2 上。
     const int y = cellRect.top() + (kFirstLineHeight - kButtonSize) / 2;
-    return QRect(x, y, kButtonSize, kButtonSize);
+    return QRect(x, y, kChipWidth, kButtonSize);
+}
+
+QRect VmRowDelegate::configRect(const QRect &cellRect)
+{
+    const QRect chip = primaryRect(cellRect);
+    return QRect(chip.right() + 1 + 6, chip.top(), kConfigWidth, kButtonSize);
 }
 
 QRect VmRowDelegate::moreRect(const QRect &cellRect)
 {
-    const int x = primaryRect(cellRect).right() + 1 + kButtonGap;
-    const int y = primaryRect(cellRect).top();
-    return QRect(x, y, kButtonSize, kButtonSize);
+    const QRect config = configRect(cellRect);
+    return QRect(config.right() + 1 + kButtonGap, config.top(), kButtonSize, kButtonSize);
 }
 
 VmRowDelegate::Zone VmRowDelegate::hitTest(const QRect &cellRect, int column,
@@ -129,11 +96,14 @@ VmRowDelegate::Zone VmRowDelegate::hitTest(const QRect &cellRect, int column,
         return Zone::Name;
     }
     if (column == VmListModel::State) {
+        // 胶囊整体（含状态与动作）都是主操作区：点哪都执行「启动 / 打开显示」。
         if (primaryRect(cellRect).contains(pos))
             return Zone::Primary;
+        if (configRect(cellRect).contains(pos))
+            return Zone::Config;
         if (moreRect(cellRect).contains(pos))
             return Zone::More;
-        return Zone::Badge;
+        return Zone::None;
     }
     if (column == VmListModel::Note)
         return Zone::Note;
@@ -179,20 +149,11 @@ void VmRowDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option,
     const QRect secondLine(content.left(), rect.top() + 31, content.width(), 18);
 
     if (index.column() == VmListModel::State) {
-        // 状态徽章限制在左 kBadgeWidth 内，右侧留给主操作与更多按钮。
-        QStyleOptionViewItem badgeOpt = option;
-        QRect badgeRect = rect;
-        badgeRect.setLeft(rect.left() + kBadgePad);
-        badgeRect.setWidth(kBadgeWidth);
-        badgeRect.setHeight(kFirstLineHeight);
-        badgeOpt.rect = badgeRect;
-        m_badge.paint(painter, badgeOpt, index);
-
-        // 主操作与更多按钮：关机态=启动三角，运行/暂停态=显示器图标（打开显示）。
-        const auto stateValue = index.data(VmListModel::StateRole);
-        const int state = stateValue.isValid() ? stateValue.toInt() : -1;
-        const bool canStart = (state == static_cast<int>(vmstate::PowerState::Shutoff)
-                               || state == static_cast<int>(vmstate::PowerState::Unknown));
+        // 胶囊（状态 + 电源动作）由 StateBadgeDelegate 画，宽度定尺，各行右缘对齐。
+        QStyleOptionViewItem chipOpt = option;
+        chipOpt.rect = primaryRect(rect);
+        chipOpt.rect.setHeight(kFirstLineHeight);   // 让胶囊在首行基线内垂直居中
+        m_badge.paint(painter, chipOpt, index);
 
         const QColor highlight = option.palette.color(QPalette::Highlight);
         const auto paintHover = [&](const QRect &zoneRect, Zone zone) {
@@ -203,16 +164,18 @@ void VmRowDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option,
             painter->drawRoundedRect(zoneRect.adjusted(0, 0, -1, -1), 5, 5);
         };
 
-        const QRect primaryZone = primaryRect(rect);
-        paintHover(primaryZone, Zone::Primary);
-        const QRect primaryIcon = primaryZone.adjusted(3, 3, -3, -3);
-        if (canStart)
-            drawPlayGlyph(painter, primaryIcon, primary);
-        else
-            drawDisplayGlyph(painter, primaryIcon, primary);
+        // 「配置」文字按钮：图标太隐晦，这里直接用文字，配 tooltip。
+        const QRect configZone = configRect(rect);
+        paintHover(configZone, Zone::Config);
+        painter->setPen(secondary);
+        QFont configFont = option.font;
+        configFont.setPointSizeF(configFont.pointSizeF() - 0.5);
+        painter->setFont(configFont);
+        painter->drawText(configZone, Qt::AlignCenter, tr("配置"));
 
         const QRect moreZone = moreRect(rect);
         paintHover(moreZone, Zone::More);
+        painter->setFont(option.font);
         drawMoreDots(painter, moreZone.adjusted(4, 4, -4, -4), primary);
     } else if (index.column() == VmListModel::Name) {
         // A 区拖拽手柄：6 点 grip，常态淡、悬停加深。
@@ -333,7 +296,8 @@ bool VmRowDelegate::editorEvent(QEvent *event, QAbstractItemModel *model,
         m_pressPos = pos;
         m_pressedIndex = index;
         // 手柄/按钮区消费 press，避免视图据此开始整行选择或整行拖拽。
-        return zone == Zone::Handle || zone == Zone::Primary || zone == Zone::More;
+        return zone == Zone::Handle || zone == Zone::Primary || zone == Zone::Config
+            || zone == Zone::More;
     case QEvent::MouseButtonRelease: {
         if (mouse->button() != Qt::LeftButton)
             return false;
@@ -344,6 +308,10 @@ bool VmRowDelegate::editorEvent(QEvent *event, QAbstractItemModel *model,
             return false;
         if (pressed == Zone::Primary) {
             Q_EMIT primaryActionRequested(index);
+            return true;
+        }
+        if (pressed == Zone::Config) {
+            Q_EMIT configRequested(index);
             return true;
         }
         if (pressed == Zone::More) {

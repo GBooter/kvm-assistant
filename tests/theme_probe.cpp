@@ -18,6 +18,7 @@
 #include <QImage>
 #include <QPixmap>
 #include <QStackedWidget>
+#include <QListWidget>
 #include <QTableView>
 
 #include <cstdio>
@@ -134,6 +135,15 @@ int main(int argc, char *argv[])
 
     VmDetailPage detailPage(QStringLiteral("m4-test-ui"), &service);
     detailPage.resize(900, 620);
+    // 另抓一张「显示」分节：这一节的用户反馈最集中（字段错位、说明占满屏）。
+    // 按真实对话框的内容区尺寸渲染（窗口 780×740，减去标题栏/页头/事务栏），
+    // 用来发现「内容比可视区高 → 按钮被裁」这类问题。
+    VmDetailPage displayPage(QStringLiteral("m4-test-ui"), &service);
+    displayPage.resize(780, 580);
+    if (auto *sections =
+            displayPage.findChild<QListWidget *>(QStringLiteral("configSectionList"))) {
+        sections->setCurrentRow(5);
+    }
 
     auto *helper = DGuiApplicationHelper::instance();
     int failures = 0;
@@ -147,6 +157,7 @@ int main(int argc, char *argv[])
     const Shot shots[] = {
         {&listPage, "vmlist", 1280, 700},
         {&detailPage, "vmdetail", 900, 620},
+        {&displayPage, "vmdisplay", 780, 580},
     };
 
     const QPair<DGuiApplicationHelper::ColorType, const char *> themes[] = {
@@ -155,8 +166,10 @@ int main(int argc, char *argv[])
     };
 
     double lightAvg = 0, darkAvg = 0;
-    // 三块面板各自的亮度：文件夹栏 / 列表 / 详情栏。任一不跟随主题即判失败。
-    const char *const paneNames[] = {"vmFolderList", "vmTableView", "vmDetailPane"};
+    // 三块面板各自的亮度：文件夹栏 / 列表 / 列表容器卡。任一不跟随主题即判失败。
+    // 1.3.8 起详情栏已移除，第三块换成列表容器卡（vmListCard）——
+    // 容器卡与页面底色必须也有层次，否则「卡片化」在暗色下看不见。
+    const char *const paneNames[] = {"vmFolderList", "vmTableView", "vmListCard"};
     constexpr int paneCount = int(std::size(paneNames));
     double paneLight[paneCount] = {0, 0, 0};
     double paneDark[paneCount] = {0, 0, 0};
