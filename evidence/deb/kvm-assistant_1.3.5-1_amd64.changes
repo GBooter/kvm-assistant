@@ -1,0 +1,30 @@
+Format: 1.8
+Date: Sun, 13 Dec 2026 11:30:00 +0800
+Source: kvm-assistant
+Binary: kvm-assistant
+Architecture: amd64
+Version: 1.3.5-1
+Distribution: unstable
+Urgency: medium
+Maintainer: KVM Assistant Dev <kvmassistant@users.noreply.github.com>
+Changed-By: KVM Assistant Maintainers <maintainer@kvmassistant.local>
+Description:
+ kvm-assistant - KVM virtual machine assistant for deepin
+Changes:
+ kvm-assistant (1.3.5-1) unstable; urgency=medium
+ .
+   * 换 ISO 页内选择（降级收敛 4/5）：磁盘页「插入 ISO…」不再直接弹系统
+     文件对话框，改为展开页内 ISO 选择面板（扫描目录 + 池内卷，含搜索/刷新/
+     双击插入）；「浏览…」仅作不在库时的兜底。列表「更换 ISO」快捷入口改为
+     落到内嵌配置页「磁盘与存储」分节。
+   * 磁盘页 8 个操作按钮改为 4×2 网格，避免 620px 宽度下文字截断
+     （「插入 ISO…」曾显示成「入 ISC」）。
+Checksums-Sha1:
+ 39fb5649f4b6f8b7d8a53c61f6b12aed78c39c9b 16066 kvm-assistant_1.3.5-1_amd64.buildinfo
+ d27cfcb8add1a75a5c2ca34425664220397daa0d 1251004 kvm-assistant_1.3.5-1_amd64.deb
+Checksums-Sha256:
+ e20858eea0ad94b48cc65cf951bc9b05fb5c8d34f34106358f63da1b67e26bb4 16066 kvm-assistant_1.3.5-1_amd64.buildinfo
+ 0b0c468b0823468460e5e3333233c1ca2ac529f563bd873490d3b35d2352159f 1251004 kvm-assistant_1.3.5-1_amd64.deb
+Files:
+ 28880a3cdc0bd8951fdc02e8d13eee13 16066 utils optional kvm-assistant_1.3.5-1_amd64.buildinfo
+ fc12b80b492a88ae5e83ccb570aff537 1251004 utils optional kvm-assistant_1.3.5-1_amd64.deb
