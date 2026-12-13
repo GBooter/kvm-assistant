@@ -10,7 +10,6 @@
 #include "ui/envmanagerpage.h"
 #include "ui/isolibrarypage.h"
 #include "ui/storagepage.h"
-#include "ui/vmdetailpage.h"
 #include "ui/vmlistmodel.h"
 #include "ui/vmlistpage.h"
 #include "ui/wizard/createwizard.h"
@@ -20,20 +19,17 @@
 
 #include <QColor>
 #include <QCommandLineParser>
-#include <QDialog>
 #include <QDir>
 #include <QFont>
 #include <QIcon>
 #include <QLibraryInfo>
 #include <QLocale>
 #include <QPainter>
-#include <QPointer>
 #include <QSplashScreen>
 #include <QStandardPaths>
 #include <QTabWidget>
 #include <QTimer>
 #include <QTranslator>
-#include <QVBoxLayout>
 
 #include <memory>
 
@@ -203,53 +199,10 @@ int main(int argc, char *argv[])
     QObject::connect(isoPage, &IsoLibraryPage::refreshRequested,
                      &libvirt, &LibvirtService::requestPools);
 
-    // ---- 详情页（按需打开，同一时间只保留一个） ----
-    static QPointer<QDialog> detailDialog;
-    QObject::connect(vmPage, &VmListPage::configureRequested,
-                     [&libvirt, &appConfig](const QString &name) {
-                         if (detailDialog)
-                             detailDialog->close();
-
-                         auto *dialog = new QDialog;
-                         dialog->setAttribute(Qt::WA_DeleteOnClose);
-                         dialog->setWindowTitle(QObject::tr("配置 - %1").arg(name));
-                         dialog->resize(900, 620);
-
-                         auto *layout = new QVBoxLayout(dialog);
-                         auto *page = new VmDetailPage(name, &libvirt, dialog);
-                         page->setAppConfig(&appConfig);
-                         layout->addWidget(page);
-                         detailDialog = dialog;
-
-                         QObject::connect(&libvirt, &LibvirtService::domainDetailReady,
-                                          page, &VmDetailPage::setDetail);
-                         QObject::connect(&libvirt, &LibvirtService::snapshotsReady,
-                                          page, &VmDetailPage::setSnapshots);
-                         QObject::connect(&libvirt, &LibvirtService::poolsReady,
-                                          page, &VmDetailPage::setPools);
-                         QObject::connect(&libvirt, &LibvirtService::importProgress,
-                                          page, &VmDetailPage::showCopyProgress);
-                         QObject::connect(&libvirt, &LibvirtService::isoImported,
-                                          page, &VmDetailPage::handleIsoImported);
-                         QObject::connect(&libvirt, &LibvirtService::operationFinished,
-                                          page, &VmDetailPage::showResult);
-                         QObject::connect(&libvirt, &LibvirtService::readFailed,
-                                          page, [page, name](const QString &target,
-                                                             const QString &message) {
-                                              if (target == name)
-                                                  page->showReadError(QObject::tr("虚拟机"), message);
-                                          });
-                         QObject::connect(page, &VmDetailPage::refreshRequested,
-                                          [&libvirt, name] {
-                                              libvirt.requestDomainDetail(name);
-                                              libvirt.requestSnapshots(name);
-                                          });
-
-                         dialog->show();
-                         libvirt.requestDomainDetail(name);
-                         libvirt.requestSnapshots(name);
-                         libvirt.requestPools();
-                     });
+    // ---- 详情页：1.3.3 起 VmListPage 内部消化 configureRequested ----
+    // 配置页已从独立 QDialog 收敛为右侧详情栏内嵌页（含 6 条 libvirt 信号接线
+    // 与 ConfigTransaction 未保存修改的"提示后放弃"），main.cpp 不再弹顶层窗。
+    // vmPage 已持有 libvirt/appConfig，接线与请求逻辑随之内聚到 VmListPage。
 
     auto *storageTabs = new QTabWidget;
     storageTabs->addTab(storagePage, QObject::tr("存储池"));

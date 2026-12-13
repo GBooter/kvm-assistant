@@ -14,6 +14,7 @@
 #include <DApplication>
 #include <DGuiApplicationHelper>
 
+#include <QApplication>
 #include <QDateTime>
 #include <QDir>
 #include <QDragEnterEvent>
@@ -231,6 +232,11 @@ static void testVmListPage(DApplication &app, const QString &scale, LibvirtServi
           "1.3.2 name read/edit stack exists");
     check(page.findChild<QToolButton *>(QStringLiteral("vmInlineRenameButton")) != nullptr,
           "1.3.2 inline rename button exists");
+    // 1.3.3：配置页内嵌宿主 + 返回按钮存在，详情栈有第 5 页。
+    check(page.findChild<QWidget *>(QStringLiteral("vmConfigHost")) != nullptr,
+          "1.3.3 config host in detail stack exists");
+    check(page.findChild<QToolButton *>(QStringLiteral("vmConfigBack")) != nullptr,
+          "1.3.3 config back button exists");
 
     // 1.3.1：B3 遗留清理——reorderedNames 死代码已删、强制项闪电图标已补。
     {
@@ -256,6 +262,19 @@ static void testVmListPage(DApplication &app, const QString &scale, LibvirtServi
               "1.3.2 inline rename entry exists");
         check(listCpp.contains(QStringLiteral("connect(m_renameAction, &QAction::triggered, this, [this] { beginInlineRename(); });")),
               "1.3.2 rename action routes to inline editor");
+        // 1.3.3：配置页内嵌——vmlistpage 消化 configureRequested + 6 条信号，main.cpp 不再弹 QDialog。
+        const QString mainCpp = read("/src/main.cpp");
+        check(listCpp.contains(QStringLiteral("showConfigInline"))
+                  && listCpp.contains(QStringLiteral("&LibvirtService::domainDetailReady"))
+                  && listCpp.contains(QStringLiteral("&LibvirtService::readFailed")),
+              "1.3.3 config inline with libvirt signals wired");
+        check(listCpp.contains(QStringLiteral("confirmDiscardConfigChanges"))
+                  && listCpp.contains(QStringLiteral("hasUnsavedChanges")),
+              "1.3.3 unsaved changes prompt wired");
+        check(!mainCpp.isEmpty()
+                  && !mainCpp.contains(QStringLiteral("new VmDetailPage"))
+                  && !mainCpp.contains(QStringLiteral("detailDialog")),
+              "1.3.3 main.cpp no longer pops config QDialog");
     }
 
     auto *folders = page.findChild<QListWidget *>();
@@ -480,6 +499,36 @@ static void testVmListPage(DApplication &app, const QString &scale, LibvirtServi
     app.processEvents();
     check(emptyLabel && emptyLabel->text().contains(QStringLiteral("libvirtd")),
           "all-vms empty hint keeps libvirtd wording");
+
+    // 1.3.3 配置页内嵌行为冒烟（放最后，避免改变前面断言依赖的选择/文件夹状态）。
+    {
+        auto *configHost = page.findChild<QWidget *>(QStringLiteral("vmConfigHost"));
+        auto *configBack = page.findChild<QToolButton *>(QStringLiteral("vmConfigBack"));
+        emit page.configureRequested(QStringLiteral("archive-old-xp"));
+        app.processEvents();
+        check(detailStack && detailStack->currentIndex() == 4,
+              "1.3.3 config request switches detail stack to inline page");
+        // 内嵌语义：VmDetailPage 以 configHost 为父（非顶层窗）。
+        // 说明：本文件另有独立 testVmDetailPage 用例创建无 parent 实例，会污染
+        // QApplication::topLevelWidgets() 基线，故不数顶层窗，改验 parent 关系。
+        bool embedded = false;
+        if (configHost) {
+            for (QObject *child : configHost->children()) {
+                if (child->metaObject()->className() == QStringLiteral("VmDetailPage")
+                    && qobject_cast<QWidget *>(child)->parentWidget() == configHost)
+                    embedded = true;
+            }
+        }
+        check(embedded, "1.3.3 VmDetailPage embedded with configHost as parent");
+        const QString shotDir = qEnvironmentVariable("P1_SCREENSHOT_DIR");
+        if (!shotDir.isEmpty())
+            page.grab().save(shotDir + QStringLiteral("/P1_vmlist_config_inline_scale%1.png").arg(scale));
+        if (configBack) {
+            configBack->click();
+            app.processEvents();
+            check(detailStack->currentIndex() != 4, "1.3.3 back leaves config page");
+        }
+    }
 }
 
 int main(int argc, char *argv[])

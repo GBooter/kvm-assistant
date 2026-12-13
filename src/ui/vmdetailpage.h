@@ -43,6 +43,10 @@ public:
 
     QString domainName() const;
 
+    // 1.3.3：内嵌宿主在切换/收起前查询与放弃未保存修改。
+    bool hasUnsavedChanges() const { return m_transaction.isDirty(); }
+    void discardChanges() { revertPending(); }
+
     // 仅用于读取默认存储池（M3a-⑨ 拖拽导入）。
     void setAppConfig(AppConfig *config) { m_appConfig = config; }
 

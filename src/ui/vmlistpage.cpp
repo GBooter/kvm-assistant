@@ -18,6 +18,7 @@
 #include "statebadgedelegate.h"
 #include "vmrowdelegate.h"
 #include "vmlistmodel.h"
+#include "vmdetailpage.h"   // 1.3.3 配置页内嵌
 
 #include <QAbstractButton>
 #include <QAbstractItemView>
@@ -184,7 +185,8 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     layout->addLayout(actions);
 
     // ---- 文件夹 + 列表（主从布局） ----
-    auto *splitter = new QSplitter(Qt::Horizontal, this);
+    m_splitter = new QSplitter(Qt::Horizontal, this);
+    auto *splitter = m_splitter;
 
     m_folderPane = new QWidget(splitter);
     m_folderPane->setObjectName(QStringLiteral("vmFolderPane"));
@@ -532,6 +534,35 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
                                        : (selectedNames().isEmpty() ? 0 : 1));
     });
 
+    // 页 4（1.3.3）：配置内嵌宿主——按需放入 VmDetailPage（900px 表单，进入时加宽详情栏）。
+    m_configHost = new QWidget(m_detailStack);
+    m_configHost->setObjectName(QStringLiteral("vmConfigHost"));
+    auto *configLayout = new QVBoxLayout(m_configHost);
+    configLayout->setContentsMargins(0, 0, 0, 0);
+    configLayout->setSpacing(4);
+    auto *configHeader = new QHBoxLayout;
+    auto *configTitle = new QLabel(tr("配置"), m_configHost);
+    QFont configTitleFont = configTitle->font();
+    configTitleFont.setBold(true);
+    configTitle->setFont(configTitleFont);
+    auto *configBack = new QToolButton(m_configHost);
+    configBack->setObjectName(QStringLiteral("vmConfigBack"));
+    configBack->setText(QStringLiteral("‹"));
+    configBack->setAutoRaise(true);
+    configBack->setToolTip(tr("返回详情"));
+    configHeader->addWidget(configTitle);
+    configHeader->addStretch();
+    configHeader->addWidget(configBack);
+    configLayout->addLayout(configHeader);
+    connect(configBack, &QToolButton::clicked, this, [this] {
+        if (!confirmDiscardConfigChanges())
+            return;
+        m_detailStack->setCurrentIndex(selectedNames().size() >= 2 ? 2
+                                       : (selectedNames().isEmpty() ? 0 : 1));
+        restoreConfigLayout();
+    });
+    m_detailStack->addWidget(m_configHost);
+
     detailLayout->addWidget(m_detailStack, 1);
     m_detailPane->setMinimumWidth(216);
     m_detailPane->setMaximumWidth(300);
@@ -544,6 +575,9 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
 
     layout->addWidget(splitter, 1);
 
+    // 1.3.3：配置请求在页内消化（不再由 main.cpp 弹顶层 QDialog）。
+    connect(this, &VmListPage::configureRequested,
+            this, &VmListPage::showConfigInline);
     connect(collapse, &QToolButton::clicked, this, [this] { setDetailVisible(false); });
     connect(m_detailToggle, &QToolButton::toggled, this, [this](bool on) {
         m_detailPreferred = on;
@@ -629,7 +663,28 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     connect(m_view, &QTableView::customContextMenuRequested,
             this, &VmListPage::onViewContextMenu);
     connect(m_view->selectionModel(), &QItemSelectionModel::selectionChanged, this,
-            [this] { updateDetailPanel(); });
+            [this] {
+                // 1.3.3：在配置页切换虚拟机 → 提示后放弃未保存修改（拦截在此处，
+                // updateDetailPanel 随后把栈切回单选页）。
+                if (m_detailStack && m_detailStack->currentIndex() == 4
+                    && !confirmDiscardConfigChanges()) {
+                    // 用户拒绝放弃：把选择恢复到配置页那台，保持状态一致。
+                    const QSignalBlocker blocker(m_view->selectionModel());
+                    for (int r = 0; r < m_model->rowCount(); ++r) {
+                        if (m_model->data(m_model->index(r, VmListModel::Name)).toString()
+                            == (m_configPage ? m_configPage->domainName() : QString())) {
+                            m_view->selectionModel()->select(
+                                m_model->index(r, 0),
+                                QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+                            break;
+                        }
+                    }
+                    return;
+                }
+                if (m_detailStack && m_detailStack->currentIndex() == 4)
+                    restoreConfigLayout();
+                updateDetailPanel();
+            });
     connect(m_model, &VmListModel::orderChanged, this, &VmListPage::onOrderChanged);
     // 重命名后归属与顺序都以域名为键，必须跟着改名，否则会掉进“未分类”。
     if (m_service) {
@@ -1174,6 +1229,12 @@ void VmListPage::openPendingViewers()
 
 void VmListPage::setDetailVisible(bool visible)
 {
+    // 1.3.3：收起详情栏时若在配置页且有未保存修改 → 提示后放弃。
+    if (!visible && m_detailStack && m_detailStack->currentIndex() == 4) {
+        if (!confirmDiscardConfigChanges())
+            return;
+        restoreConfigLayout();
+    }
     m_detailPreferred = visible;
     // 用户主动收起（collapse 按钮）视为取消 pin。
     if (!visible && m_detailPinned && m_detailPin) {
@@ -1202,6 +1263,90 @@ void VmListPage::beginInlineRename()
     m_nameStack->setCurrentIndex(1);
     m_nameEdit->setFocus();
     m_nameEdit->selectAll();
+}
+
+void VmListPage::restoreConfigLayout()
+{
+    m_detailPane->setMaximumWidth(300);
+    if (m_splitter && !m_splitSizesBeforeConfig.isEmpty()) {
+        m_splitter->setSizes(m_splitSizesBeforeConfig);
+        m_splitSizesBeforeConfig.clear();
+    }
+}
+
+bool VmListPage::confirmDiscardConfigChanges()
+{
+    if (!m_configPage || !m_configPage->hasUnsavedChanges())
+        return true;
+    const int ret = QMessageBox::question(
+        this, tr("未保存的修改"),
+        tr("配置有未保存的修改，切换或返回将放弃这些修改。是否继续？"),
+        QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+    if (ret == QMessageBox::Yes) {
+        m_configPage->discardChanges();
+        return true;
+    }
+    return false;
+}
+
+void VmListPage::showConfigInline(const QString &name)
+{
+    if (name.isEmpty())
+        return;
+    // 已打开同一台 → 直接切回配置页（不重复请求数据）。
+    if (m_configPage && m_configPage->domainName() == name) {
+        m_detailStack->setCurrentIndex(4);
+        return;
+    }
+    // 换机或首次：先确认放弃未保存修改，再销毁旧实例。
+    if (!confirmDiscardConfigChanges())
+        return;
+    if (m_configPage) {
+        m_configHost->layout()->removeWidget(m_configPage);
+        m_configPage->deleteLater();
+        m_configPage = nullptr;
+    }
+    m_configPage = new VmDetailPage(name, m_service, m_configHost);
+    m_configPage->setAppConfig(m_appConfig);
+    m_configHost->layout()->addWidget(m_configPage);
+
+    // 1.3.3：6 条 libvirt 信号从 main.cpp 搬来（与 QDialog 时完全相同的接线）。
+    connect(m_service, &LibvirtService::domainDetailReady,
+            m_configPage, &VmDetailPage::setDetail);
+    connect(m_service, &LibvirtService::snapshotsReady,
+            m_configPage, &VmDetailPage::setSnapshots);
+    connect(m_service, &LibvirtService::poolsReady,
+            m_configPage, &VmDetailPage::setPools);
+    connect(m_service, &LibvirtService::importProgress,
+            m_configPage, &VmDetailPage::showCopyProgress);
+    connect(m_service, &LibvirtService::isoImported,
+            m_configPage, &VmDetailPage::handleIsoImported);
+    connect(m_service, &LibvirtService::operationFinished,
+            m_configPage, &VmDetailPage::showResult);
+    connect(m_service, &LibvirtService::readFailed, m_configPage,
+            [this, name](const QString &target, const QString &message) {
+                if (target == name && m_configPage)
+                    m_configPage->showReadError(tr("虚拟机"), message);
+            });
+    connect(m_configPage, &VmDetailPage::refreshRequested, this, [this, name] {
+        m_service->requestDomainDetail(name);
+        m_service->requestSnapshots(name);
+    });
+
+    // 表单需要更宽：保存当前分栏比例，强制详情栏约 620px（列表让出空间）。
+    if (m_splitSizesBeforeConfig.isEmpty() && m_splitter)
+        m_splitSizesBeforeConfig = m_splitter->sizes();
+    if (m_splitter) {
+        const int total = m_splitter->width();
+        const int detailW = qMin(620, qMax(480, int(total * 0.52)));
+        const int folderW = m_splitSizesBeforeConfig.isEmpty() ? 180 : m_splitSizesBeforeConfig.value(0, 180);
+        m_splitter->setSizes({folderW, qMax(260, total - folderW - detailW), detailW});
+    }
+    m_detailPane->setMaximumWidth(660);
+    m_detailStack->setCurrentIndex(4);
+    m_service->requestDomainDetail(name);
+    m_service->requestSnapshots(name);
+    m_service->requestPools();
 }
 
 void VmListPage::resizeEvent(QResizeEvent *event)

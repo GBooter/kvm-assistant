@@ -6,6 +6,7 @@
 #include "base/libvirttypes.h"
 #include "base/vmorganization.h"
 
+#include <QList>
 #include <QModelIndex>
 #include <QPoint>
 #include <QWidget>
@@ -14,6 +15,7 @@ class AppConfig;
 class LibvirtService;
 class HelperClient;
 class VmListModel;
+class VmDetailPage;    // 1.3.3 配置页内嵌
 class QAction;
 class QComboBox;
 class QLabel;
@@ -21,6 +23,7 @@ class QLineEdit;
 class QListWidget;
 class QPlainTextEdit;
 class QProgressDialog;
+class QSplitter;
 class AppConfig;
 namespace viewer { class ViewerSessionManager; }
 class QStackedWidget;
@@ -86,6 +89,10 @@ private:
     void setDetailVisible(bool visible);
     // 1.3.2：统一入口——确保详情栏可见并进入名称内联编辑。
     void beginInlineRename();
+    // 1.3.3：配置页内嵌——按需新建 VmDetailPage 放入详情栈，切换时提示后放弃未保存修改。
+    void showConfigInline(const QString &name);
+    bool confirmDiscardConfigChanges();
+    void restoreConfigLayout();   // 退出配置页恢复分栏比例与宽度
     void saveOrganization();
     QStringList selectedNames() const;
     QString singleSelectedName();
@@ -114,6 +121,10 @@ private:
     QLabel *m_detailName = nullptr;
     QLineEdit *m_nameEdit = nullptr;       // 1.3.2 重命名内联
     QStackedWidget *m_nameStack = nullptr;
+    VmDetailPage *m_configPage = nullptr;  // 1.3.3 内嵌配置页（按需新建）
+    QWidget *m_configHost = nullptr;       // 详情栈第 5 页的容器
+    QSplitter *m_splitter = nullptr;       // 配置页进入/退出时调整详情栏占比
+    QList<int> m_splitSizesBeforeConfig;   // 进入配置前的分栏比例（退出恢复）
     QLabel *m_detailState = nullptr;
     QLabel *m_detailCpu = nullptr;
     QLabel *m_detailMemory = nullptr;
