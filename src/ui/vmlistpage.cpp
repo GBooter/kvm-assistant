@@ -28,6 +28,7 @@
 #include <QDialogButtonBox>
 #include <QDragEnterEvent>
 #include <QDragMoveEvent>
+#include <QGraphicsOpacityEffect>
 #include <QDropEvent>
 #include <QEvent>
 #include <QFileDialog>
@@ -223,16 +224,7 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     m_folderList->setObjectName(QStringLiteral("vmFolderList"));
     m_folderList->setUniformItemSizes(true);
     m_folderList->setFrameShape(QFrame::NoFrame);
-    // 仅调间距，颜色/选中态交给 DTK 主题，避免亮暗切换时割裂。
-    // selection-color 是 item view 的专用属性，比 ::item:selected 里的 color 更可靠；
-    // 只写后者时，某些主题下选中项仍是深色文字压在蓝底上，读不清。
-    m_folderList->setStyleSheet(QStringLiteral(
-        "#vmFolderList { background-color: palette(base);"
-        " selection-background-color: palette(highlight);"
-        " selection-color: palette(highlighted-text); }"
-        "QListWidget::item { padding: 5px 6px; border-radius: 6px; }"
-        "QListWidget::item:selected { background: palette(highlight);"
-        " color: palette(highlighted-text); }"));
+    // 颜色在 applyThemeChrome() 里按当前主题现取（构造末尾与每次 PaletteChange 都会调）。
     m_folderList->setToolTip(tr("把虚拟机拖到文件夹上即可归类"));
     m_folderList->installEventFilter(this);
     // 拖放事件实际投递到 viewport，需要一并过滤，否则会被视图默认逻辑吃掉。
@@ -242,8 +234,20 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     splitter->addWidget(folderPane);
     connect(newFolderButton, &QToolButton::clicked, this, &VmListPage::createFolder);
 
-    m_stack = new QStackedWidget(splitter);
+    // ---- 列表容器 ----
+    // 列表本身不画边框，改由外层卡片承载：只有两台虚拟机时，整片白底一直铺到
+    // 详情栏，看着像「没加载完」。加一层 surface 卡片 + 6px 内边距后，留白变成
+    // 「容器里的留白」，与左栏、右栏形成三块可辨识的区域。
+    auto *listCard = new QFrame(splitter);
+    listCard->setObjectName(QStringLiteral("vmListCard"));
+    auto *listCardLayout = new QVBoxLayout(listCard);
+    listCardLayout->setContentsMargins(6, 6, 6, 6);
+    listCardLayout->setSpacing(0);
+
+    m_stack = new QStackedWidget(listCard);
     m_stack->setObjectName(QStringLiteral("vmListStack"));
+    listCardLayout->addWidget(m_stack);
+    splitter->addWidget(listCard);
     m_view = new QTableView(m_stack);
     m_view->setObjectName(QStringLiteral("vmTableView"));
     m_view->setModel(m_model);
@@ -309,12 +313,11 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
 
     // ---- 右侧详情栏：未选中=总览，单选=详情，多选=批量摘要 ----
     m_detailPane = new QWidget(splitter);
-    m_detailPane->setObjectName(QStringLiteral("vmDetailPane"));
     // 只在分割处画一条淡线，避免三栏糊成一片；用 ID 选择器防止样式透给子控件。
-    m_detailPane->setStyleSheet(
-        QStringLiteral("#vmDetailPane { border-left: 1px solid palette(mid); }"));
+    m_detailPane->setObjectName(QStringLiteral("vmDetailPane"));
     auto *detailLayout = new QVBoxLayout(m_detailPane);
-    detailLayout->setContentsMargins(12, 2, 0, 0);
+    // 右侧留 8：原来右内边距为 0，收起按钮的「›」会被窗口右缘切掉半个字形。
+    detailLayout->setContentsMargins(12, 2, 8, 0);
     detailLayout->setSpacing(8);
 
     auto *detailHeader = new QHBoxLayout;
@@ -327,20 +330,18 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     m_detailPin->setObjectName(QStringLiteral("vmDetailPin"));
     m_detailPin->setCheckable(true);
     m_detailPin->setAutoRaise(true);
-    m_detailPin->setText(QStringLiteral("📌"));
+    // 原来用 📌 emoji：在部分字体回落下会被画成彩色小图标，与旁边矢量的界面元素
+    // 完全不是一个语言，还看不清。改成文字开关，语义直白、随主题变色。
+    m_detailPin->setText(tr("钉住"));
     m_detailPin->setToolTip(tr("固定详情栏（切换虚拟机/窄屏不再自动收起）"));
-    // pin 选中态用淡品牌底，避免 emoji 太淡看不出已固定。
-    m_detailPin->setStyleSheet(QStringLiteral(
-        "QToolButton#vmDetailPin:checked { background: palette(highlight); "
-        "border-radius: 4px; }"));
-    auto *collapse = new QToolButton(m_detailPane);
-    collapse->setText(QStringLiteral("›"));
-    collapse->setAutoRaise(true);
-    collapse->setToolTip(tr("收起详情栏"));
+    // 两个工具按钮统一 24×24 命中区：原来只有字形大小，点起来偏难、基线也不齐。
+    m_detailPin->setFixedSize(24, 24);
+    // pin 选中态样式同样交给 applyThemeChrome()：品牌色在亮/暗主题下是两套值。
+    // 这里不再放「› 收起」：顶部工具栏已有「详情」开关做同一件事，
+    // 同一动作留两条入口只会让人犹豫点哪个（原来那个还贴着窗口右缘被切掉半个字形）。
     detailHeader->addWidget(m_detailTitle);
     detailHeader->addStretch();
     detailHeader->addWidget(m_detailPin);
-    detailHeader->addWidget(collapse);
     detailLayout->addLayout(detailHeader);
 
     m_detailStack = new QStackedWidget(m_detailPane);
@@ -362,9 +363,8 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     m_overviewHint = new QLabel(tr("选中一台虚拟机查看详情；把虚拟机拖到左侧文件夹即可归类。"),
                                 overview);
     m_overviewHint->setWordWrap(true);
-    // B7：次要文字色走令牌。
-    m_overviewHint->setStyleSheet(uitokens::textColorStyle(
-        palette().color(QPalette::Text).name(), uitokens::TextEmphasis::Secondary));
+    // 文字色交给 applyThemeChrome()：textColorStyle 吃的是当时调色板里的 Text 色，
+    // 构造时固化会在切换暗色后变成「深灰压深底」。
     overviewLayout->addWidget(m_overviewCount);
     overviewLayout->addWidget(m_overviewBreakdown);
     overviewLayout->addSpacing(8);
@@ -393,6 +393,11 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     m_nameEdit->hide();
     m_nameStack = new QStackedWidget(single);
     m_nameStack->setObjectName(QStringLiteral("vmNameStack"));
+    // 名称行只占自己需要的高度，不参与纵向拉伸。
+    // 原来它会被详情栈的高度（约 550px）撑成 148px，文字又在框内垂直居中，
+    // 「详情」标题和虚拟机名之间就空出一大块——量出来的 nameH=148 就是这个。
+    m_nameStack->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    m_detailName->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
     m_nameStack->addWidget(m_detailName);
     m_nameStack->addWidget(m_nameEdit);
     auto *renameButton = new QToolButton(single);
@@ -400,19 +405,35 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     renameButton->setText(QStringLiteral("✎"));
     renameButton->setAutoRaise(true);
     renameButton->setToolTip(tr("在详情栏内重命名（不弹窗）"));
-    renameButton->setStyleSheet(QStringLiteral("color: %1;").arg(
-        palette().color(QPalette::Highlight).name()));
+    // 原来只有「✎」字形大小（约 10px），既难点也看不出是按钮；给足命中区与字号。
+    QFont renameFont = renameButton->font();
+    renameFont.setPointSizeF(renameFont.pointSizeF() + 1.5);
+    renameButton->setFont(renameFont);
+    renameButton->setFixedSize(22, 22);
+    m_renameButton = renameButton;
+
+    // 名称行：名字 + 紧随其后的重命名入口。
+    // 之前 ✎ 被推到 stateRow 最右（离名字最远），看起来像贴在边缘的杂点；
+    // 放到名字右侧 8px，并做成「平时半隐、悬停该行才实显」，既安静又找得到。
+    m_nameRow = new QWidget(single);
+    m_nameRow->setObjectName(QStringLiteral("vmNameRow"));
+    auto *nameRow = new QHBoxLayout(m_nameRow);
+    nameRow->setContentsMargins(0, 0, 0, 0);
+    nameRow->setSpacing(8);
+    nameRow->addWidget(m_nameStack, 1);
+    nameRow->addWidget(renameButton, 0, Qt::AlignVCenter);
+    m_nameRow->installEventFilter(this);
+    renameButton->installEventFilter(this);
+    auto *renameFade = new QGraphicsOpacityEffect(renameButton);
+    renameFade->setOpacity(0.0);
+    renameButton->setGraphicsEffect(renameFade);
+    m_renameFade = renameFade;
+
     m_detailState = new QLabel(single);
     m_detailState->setObjectName(QStringLiteral("vmDetailState"));
     auto *stateRow = new QHBoxLayout;
     stateRow->addWidget(m_detailState);
     stateRow->addStretch();
-    stateRow->addWidget(renameButton);
-    auto *form = new QFormLayout;
-    form->setContentsMargins(0, 6, 0, 0);
-    form->setHorizontalSpacing(12);
-    form->setVerticalSpacing(6);
-    form->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     m_detailCpu = new QLabel(single);
     m_detailMemory = new QLabel(single);
     m_detailIp = new QLabel(single);
@@ -427,39 +448,74 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     m_detailUuid = new QLabel(single);
     m_detailUuid->setObjectName(QStringLiteral("vmDetailUuid"));
     m_detailUuid->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    m_detailUuid->setStyleSheet(QStringLiteral("color: palette(mid);"));
     // 单行 + 中部省略，避免在连字符处折行（完整值放 ToolTip）。
     m_detailUuid->setWordWrap(false);
-    form->addRow(tr("CPU"), m_detailCpu);
-    form->addRow(tr("内存"), m_detailMemory);
-    form->addRow(tr("IP"), m_detailIp);
-    form->addRow(tr("开机自启"), m_detailAutostart);
     // B4b：备注行用 QStackedWidget 在「只读标签 / 内联编辑框」间切换，不弹顶层窗。
     auto *noteStack = new QStackedWidget(single);
     noteStack->setObjectName(QStringLiteral("vmNoteStack"));
+    // 备注行同样不参与纵向拉伸：QStackedWidget 默认会把卡片剩余高度吃掉，
+    // 结果「位置与标识」卡里备注那一行被撑高、文字浮在中间，卡片跟着变高。
+    noteStack->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    m_detailNote->setAlignment(Qt::AlignLeft | Qt::AlignTop);
     noteStack->addWidget(m_detailNote);
     noteStack->addWidget(m_noteEdit);
-    form->addRow(tr("备注"), noteStack);
-    // B7：表单标签的次要文字色走令牌。
-    const QString labelStyle = uitokens::textColorStyle(
-        palette().color(QPalette::Text).name(), uitokens::TextEmphasis::Secondary);
-    for (QWidget *field : {static_cast<QWidget *>(m_detailCpu),
-                           static_cast<QWidget *>(m_detailMemory),
-                           static_cast<QWidget *>(m_detailIp),
-                           static_cast<QWidget *>(m_detailAutostart),
-                           static_cast<QWidget *>(noteStack)}) {
-        if (auto *label = qobject_cast<QLabel *>(form->labelForField(field)))
-            label->setStyleSheet(labelStyle);
+    // 两张卡：规格（用来判断够不够用）/ 位置与标识（用来找它、复制它）。
+    // 原来四行规格 + 备注 + UUID 平铺成一条表单，扫读时没有停顿点。
+    const auto makeCard = [single](const QString &caption, QLayout *body) {
+        auto *card = new QFrame(single);
+        card->setObjectName(QStringLiteral("vmDetailCard"));
+        auto *cardLayout = new QVBoxLayout(card);
+        cardLayout->setContentsMargins(10, 8, 10, 10);
+        cardLayout->setSpacing(6);
+        auto *captionLabel = new QLabel(caption, card);
+        captionLabel->setObjectName(QStringLiteral("vmDetailCardCaption"));
+        QFont captionFont = captionLabel->font();
+        captionFont.setPointSizeF(captionFont.pointSizeF() - 1);
+        captionLabel->setFont(captionFont);
+        cardLayout->addWidget(captionLabel);
+        cardLayout->addLayout(body);
+        return card;
+    };
+
+    auto *specForm = new QFormLayout;
+    specForm->setContentsMargins(0, 0, 0, 0);
+    specForm->setHorizontalSpacing(12);
+    specForm->setVerticalSpacing(5);
+    specForm->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    specForm->addRow(tr("CPU"), m_detailCpu);
+    specForm->addRow(tr("内存"), m_detailMemory);
+    specForm->addRow(tr("IP"), m_detailIp);
+    specForm->addRow(tr("开机自启"), m_detailAutostart);
+    for (const auto &row : {std::pair{QStringLiteral("CPU"), static_cast<QWidget *>(m_detailCpu)},
+                            std::pair{QStringLiteral("内存"), static_cast<QWidget *>(m_detailMemory)},
+                            std::pair{QStringLiteral("IP"), static_cast<QWidget *>(m_detailIp)},
+                            std::pair{QStringLiteral("开机自启"), static_cast<QWidget *>(m_detailAutostart)}}) {
+        if (auto *label = qobject_cast<QLabel *>(specForm->labelForField(row.second)))
+            m_formLabels << label;
     }
-    singleLayout->addWidget(m_nameStack);
+
+    auto *placeForm = new QFormLayout;
+    placeForm->setContentsMargins(0, 0, 0, 0);
+    placeForm->setHorizontalSpacing(12);
+    placeForm->setVerticalSpacing(5);
+    placeForm->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    placeForm->addRow(tr("备注"), noteStack);
+    placeForm->addRow(tr("UUID"), m_detailUuid);
+    m_detailUuidLabel = qobject_cast<QLabel *>(placeForm->labelForField(m_detailUuid));
+    if (auto *label = qobject_cast<QLabel *>(placeForm->labelForField(noteStack)))
+        m_formLabels << label;
+
+    singleLayout->addWidget(m_nameRow);
     singleLayout->addLayout(stateRow);
-    singleLayout->addLayout(form);
-    singleLayout->addWidget(m_detailUuid);
+    singleLayout->addWidget(makeCard(tr("运行规格"), specForm));
+    singleLayout->addWidget(makeCard(tr("位置与标识"), placeForm));
     singleLayout->addSpacing(8);
     // 详情栏是“主要操作一次可达”的位置，这里用真按钮而不是扁平工具按钮。
     auto *singleActions = new QHBoxLayout;
     auto *openButton = new QPushButton(tr("打开显示"), single);
+    openButton->setObjectName(QStringLiteral("vmOpenButton"));
     openButton->setDefault(true);
+    m_openButton = openButton;
     openButton->setEnabled(m_viewAction->isEnabled());
     connect(m_viewAction, &QAction::changed, openButton, [this, openButton] {
         openButton->setEnabled(m_viewAction->isEnabled());
@@ -498,7 +554,7 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     m_multiSummary->setWordWrap(true);
     auto *multiHint = new QLabel(tr("批量操作可用：启动、关机；其余操作请单选一台。"), multi);
     multiHint->setWordWrap(true);
-    multiHint->setStyleSheet(QStringLiteral("color: palette(mid);"));
+    m_multiHint = multiHint;
     multiLayout->addWidget(m_multiSummary);
     multiLayout->addWidget(multiHint);
     multiLayout->addSpacing(8);
@@ -588,7 +644,6 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
     // 1.3.3：配置请求在页内消化（不再由 main.cpp 弹顶层 QDialog）。
     connect(this, &VmListPage::configureRequested,
             this, &VmListPage::showConfigInline);
-    connect(collapse, &QToolButton::clicked, this, [this] { setDetailVisible(false); });
     connect(m_detailToggle, &QToolButton::toggled, this, [this](bool on) {
         m_detailPreferred = on;
         m_detailPane->setVisible(on);
@@ -919,6 +974,103 @@ VmListPage::VmListPage(VmListModel *model, LibvirtService *service, HelperClient
 
     updateEmptyState();
     updateActions();
+    applyThemeChrome();
+}
+
+void VmListPage::applyThemeChrome()
+{
+    const auto helper = DGuiApplicationHelper::instance();
+    const bool dark = helper && helper->themeType() == DGuiApplicationHelper::DarkType;
+    const uitokens::Theme theme = dark ? uitokens::Theme::Dark : uitokens::Theme::Light;
+    const auto role = [theme](uitokens::Role r) { return uitokens::roleColor(theme, r); };
+
+    // 选中项底色用品牌色：亮色下实心配白字；暗色下品牌是浅薄荷，
+    // 实心会变成一块刺眼的亮块，改用 22% 透明度的薄荷底 + 薄荷字。
+    QColor selectBgColor(role(uitokens::Role::Brand));
+    QString selectFg;
+    if (dark) {
+        selectBgColor.setAlpha(56);
+        selectFg = role(uitokens::Role::Brand);
+    } else {
+        selectFg = QStringLiteral("#ffffff");
+    }
+    const QString selectBg = QStringLiteral("rgba(%1,%2,%3,%4)")
+                                 .arg(selectBgColor.red())
+                                 .arg(selectBgColor.green())
+                                 .arg(selectBgColor.blue())
+                                 .arg(selectBgColor.alpha());
+
+    if (m_folderList) {
+        m_folderList->setStyleSheet(
+            QStringLiteral("#vmFolderList { background-color: %1; color: %2;"
+                           " selection-background-color: %3; selection-color: %4; }"
+                           "QListWidget::item { padding: 5px 6px; border-radius: 6px; }"
+                           "QListWidget::item:selected { background: %3; color: %4; }")
+                .arg(role(uitokens::Role::Surface2), role(uitokens::Role::TextPrimary),
+                     selectBg, selectFg));
+    }
+    if (m_detailPane) {
+        m_detailPane->setStyleSheet(
+            QStringLiteral("#vmDetailPane { border-left: 1px solid %1; }")
+                .arg(role(uitokens::Role::Surface3)));
+    }
+    // 列表容器与详情卡：亮色下「更白」，暗色下「更亮一档」，靠表面色差分块，
+    // 不额外画分隔线（三栏已经有一条竖线，再多就花了）。
+    if (auto *listCard = findChild<QWidget *>(QStringLiteral("vmListCard"))) {
+        // 卡片用第二级表面色：亮色下比白底暗一档、暗色下比页面亮一档，
+        // 若用纯表面白，在亮色里就与列表自身的白底重合成一片（第一版就是这样没显出来）。
+        // 列表本体背景设透明，让卡片的底色从行间与空白区透出来。
+        listCard->setStyleSheet(
+            QStringLiteral("#vmListCard { background-color: %1; border: 1px solid %2;"
+                           " border-radius: 12px; }"
+                           "#vmListCard QTableView { background: transparent; }")
+                .arg(role(uitokens::Role::Surface2), role(uitokens::Role::Surface3)));
+    }
+    for (QFrame *card : findChildren<QFrame *>(QStringLiteral("vmDetailCard"))) {
+        card->setStyleSheet(
+            QStringLiteral("#vmDetailCard { background-color: %1; border: 1px solid %2;"
+                           " border-radius: 10px; }")
+                .arg(role(uitokens::Role::Surface), role(uitokens::Role::Surface3)));
+    }
+    for (QLabel *caption : findChildren<QLabel *>(QStringLiteral("vmDetailCardCaption"))) {
+        // 卡标题是分组的锚点，用次要文字色而不是三级：三级在暗色下几乎糊掉。
+        caption->setStyleSheet(
+            QStringLiteral("color: %1;").arg(role(uitokens::Role::TextSecondary)));
+    }
+    // 详情栏主按钮：三个按钮原来同权重，用户不知道该点哪个。只留一个实心。
+    if (m_openButton) {
+        const QString onPrimary = dark ? QStringLiteral("#0d1512") : QStringLiteral("#ffffff");
+        m_openButton->setStyleSheet(
+            QStringLiteral("QPushButton#vmOpenButton { background-color: %1; color: %2;"
+                           " border: none; border-radius: 6px; padding: 5px 14px; }"
+                           "QPushButton#vmOpenButton:disabled { background-color: %3; color: %4; }")
+                .arg(role(uitokens::Role::Brand), onPrimary,
+                     role(uitokens::Role::Surface3), role(uitokens::Role::TextTertiary)));
+    }
+    if (m_detailPin) {
+        m_detailPin->setStyleSheet(
+            QStringLiteral("QToolButton#vmDetailPin:checked { background: %1;"
+                           " border-radius: 4px; color: %2; }")
+                .arg(selectBg, selectFg));
+    }
+    if (m_renameButton)
+        m_renameButton->setStyleSheet(QStringLiteral("color: %1;").arg(role(uitokens::Role::Brand)));
+
+    // 表单标签 / 说明文字：次要层级，亮暗各自一套，且不再依赖构造时的调色板快照。
+    const QString secondaryStyle =
+        QStringLiteral("color: %1;").arg(role(uitokens::Role::TextSecondary));
+    for (QLabel *label : m_formLabels) {
+        if (label)
+            label->setStyleSheet(secondaryStyle);
+    }
+    if (m_overviewHint)
+        m_overviewHint->setStyleSheet(secondaryStyle);
+    if (m_multiHint)
+        m_multiHint->setStyleSheet(secondaryStyle);
+    // UUID 用三级文字：亮色 #5f6b76（原 palette(mid) 在白底上只有 2.2:1，几乎看不见）。
+    if (m_detailUuid)
+        m_detailUuid->setStyleSheet(
+            QStringLiteral("color: %1;").arg(role(uitokens::Role::TextTertiary)));
 }
 
 void VmListPage::setConnectionState(bool connected, const QString &message)
@@ -1368,10 +1520,12 @@ void VmListPage::resizeEvent(QResizeEvent *event)
 void VmListPage::changeEvent(QEvent *event)
 {
     QWidget::changeEvent(event);
-    // 只对调色板变化做响应：StyleChange 是 updateDetailPanel 自己写样式引起的，
-    // 响应它会形成 changeEvent → setStyleSheet → changeEvent 的递归。
-    if (event->type() == QEvent::PaletteChange)
+    // 只对调色板变化做响应：StyleChange 是 updateDetailPanel / applyThemeChrome 自己
+    // 写样式引起的，响应它会形成 changeEvent → setStyleSheet → changeEvent 的递归。
+    if (event->type() == QEvent::PaletteChange) {
+        applyThemeChrome();  // 重新下发主题相关样式（QSS 里的 palette() 不会自己重算）
         updateDetailPanel(); // 徽章底色依赖主题亮度
+    }
 }
 
 void VmListPage::applyResponsiveLayout()
@@ -1470,7 +1624,16 @@ void VmListPage::updateDetailPanel()
         m_nameStack->setCurrentIndex(0);
     // 长名字要能完整读，同时不把详情栏撑破。
     m_detailName->setText(info->name);
-    m_detailName->setToolTip(info->name);
+    // 只有真的放不下才给 tooltip：名称完整可见时再弹一个同名提示，纯属噪音。
+    const int nameAvail = qMax(60, m_detailPane->width() - 60);
+    m_detailName->setToolTip(
+        QFontMetrics(m_detailName->font()).horizontalAdvance(info->name) > nameAvail
+            ? info->name
+            : QString());
+    // 名称容器宽度收紧到文字宽度：否则它会吃满整行，把重命名入口推到行末，
+    // 又变回「贴着边缘的杂点」。长名字在这里被夹到可用宽度，仍走换行。
+    const int nameTextWidth = QFontMetrics(m_detailName->font()).horizontalAdvance(info->name);
+    m_nameStack->setMaximumWidth(qMin(nameAvail, nameTextWidth + 8));
     m_detailState->setText(vmstate::text(info->state));
     const QString badgeStyle = StateBadgeDelegate::badgeStyleSheet(info->state, dark);
     if (m_detailState->styleSheet() != badgeStyle)
@@ -1482,16 +1645,21 @@ void VmListPage::updateDetailPanel()
     m_detailNote->setText(info->note.isEmpty() ? tr("—") : info->note);
     // UUID 比详情栏宽，原来 wordWrap 会在连字符处折成两行且断点难看（G6 验收发现）。
     // 改为单行中部省略，完整值放 ToolTip，需要时仍可看到/抄全。
-    if (info->uuid.isEmpty()) {
-        m_detailUuid->setText(QString());
-        m_detailUuid->setToolTip(QString());
-    } else {
-        const QString uuidText = tr("UUID %1").arg(info->uuid);
+    // 行标签已写「UUID」，值里不再重复前缀；取不到 UUID 时整行（标签 + 值）一起隐藏，
+    // 免得留一个空的「UUID」标签挂在那儿像少画了一半。
+    const bool hasUuid = !info->uuid.isEmpty();
+    if (hasUuid) {
         const int avail = m_detailUuid->width() > 60 ? m_detailUuid->width() : 190;
         m_detailUuid->setText(QFontMetrics(m_detailUuid->font())
-                                  .elidedText(uuidText, Qt::ElideMiddle, avail));
-        m_detailUuid->setToolTip(uuidText);
+                                  .elidedText(info->uuid, Qt::ElideMiddle, avail));
+        m_detailUuid->setToolTip(info->uuid);
+    } else {
+        m_detailUuid->setText(QString());
+        m_detailUuid->setToolTip(QString());
     }
+    m_detailUuid->setVisible(hasUuid);
+    if (m_detailUuidLabel)
+        m_detailUuidLabel->setVisible(hasUuid);
     m_detailUuid->setWordWrap(false);
     m_detailUuid->setTextInteractionFlags(Qt::TextSelectableByMouse);
 }
@@ -1954,6 +2122,32 @@ void VmListPage::onRowMoreRequested(const QModelIndex &index, const QPoint &glob
 
 bool VmListPage::eventFilter(QObject *watched, QEvent *event)
 {
+    // 重命名入口：平时完全隐去，鼠标进到「名字这一行」才淡入。
+    // 用透明度而不是 hide()：按钮仍留在布局里（不会让名字左右跳动），
+    // 也仍可 Tab 聚焦——键盘用户聚焦时同样显形。
+    const bool onNameRow = (m_nameRow && (watched == m_nameRow || watched == m_renameButton));
+    if (onNameRow && m_renameFade) {
+        switch (event->type()) {
+        case QEvent::Enter:
+        case QEvent::FocusIn:
+            m_renameFade->setOpacity(1.0);
+            return false;
+        case QEvent::Leave:
+            // 焦点还在按钮上时不隐去，否则键盘用户看不见自己聚焦了什么。
+            if (m_renameButton && m_renameButton->hasFocus())
+                return false;
+            m_renameFade->setOpacity(0.0);
+            return false;
+        case QEvent::FocusOut:
+            if (m_nameRow && m_nameRow->underMouse())
+                return false;
+            m_renameFade->setOpacity(0.0);
+            return false;
+        default:
+            break;
+        }
+    }
+
     const bool onFolderArea = watched == m_folderList
         || (m_folderList && watched == m_folderList->viewport());
     if (!onFolderArea)

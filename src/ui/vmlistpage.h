@@ -23,6 +23,8 @@ class QLineEdit;
 class QListWidget;
 class QPlainTextEdit;
 class QProgressDialog;
+class QGraphicsOpacityEffect;
+class QPushButton;
 class QSplitter;
 class AppConfig;
 namespace viewer { class ViewerSessionManager; }
@@ -86,6 +88,10 @@ private:
     // 详情栏：未选中显示总览、单选显示详情、多选显示批量摘要。
     void applyResponsiveLayout();
     void updateDetailPanel();
+    // 主题相关样式统一在这里现算现上（不在构造时把 palette() 的颜色固化成字符串）。
+    // 构造末尾、以及每次 PaletteChange 各调一次——QSS 里的 palette() 只在 polish 时求值，
+    // 亮暗切换后不会自己重算，这正是暗色下文件夹栏留白底的根因。
+    void applyThemeChrome();
     void setDetailVisible(bool visible);
     // 1.3.2：统一入口——确保详情栏可见并进入名称内联编辑。
     void beginInlineRename();
@@ -132,6 +138,7 @@ private:
     QLabel *m_detailAutostart = nullptr;   // B4a 信息增强：开机自启
     QLabel *m_detailNote = nullptr;
     QLabel *m_detailUuid = nullptr;
+    QLabel *m_detailUuidLabel = nullptr;   // UUID 行的字段标签，无 UUID 时与值一起隐藏
     // B4a pin：固定后详情栏不被响应式收起、切换虚拟机保持可见。
     QToolButton *m_detailPin = nullptr;
     bool m_detailPinned = false;
@@ -143,6 +150,12 @@ private:
     QLabel *m_overviewBreakdown = nullptr;
     QLabel *m_overviewHint = nullptr;
     QLabel *m_multiSummary = nullptr;
+    QLabel *m_multiHint = nullptr;
+    QToolButton *m_renameButton = nullptr;
+    QWidget *m_nameRow = nullptr;                    // 名字 + 重命名入口所在行（悬停显隐用）
+    QGraphicsOpacityEffect *m_renameFade = nullptr;  // 重命名入口的淡入淡出
+    QPushButton *m_openButton = nullptr;             // 详情栏主按钮（品牌实心）
+    QList<QLabel *> m_formLabels;   // QFormLayout 的字段标签，主题切换时统一重上色
     AppConfig *m_viewerConfig = nullptr;
     viewer::ViewerSessionManager *m_viewerSessions = nullptr;
     bool m_detailPreferred = true;

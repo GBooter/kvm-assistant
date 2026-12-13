@@ -377,7 +377,8 @@ static void testVmListPage(DApplication &app, const QString &scale, LibvirtServi
             app.processEvents();
             check(detailUuid->text().contains(QStringLiteral("…")), "long uuid elides in a narrow pane");
             check(!detailUuid->text().contains(QLatin1Char('\n')), "elided uuid keeps one line");
-            check(!uuid.isEmpty() && detailUuid->toolTip() == QStringLiteral("UUID %1").arg(uuid),
+            // 值的左侧已有「UUID」行标签，值本身不再带前缀（否则一行里出现两次 UUID）。
+            check(!uuid.isEmpty() && detailUuid->toolTip() == uuid,
                   "detail uuid tooltip keeps the full value");
             detailUuid->setMinimumWidth(0);
             detailUuid->setMaximumWidth(QWIDGETSIZE_MAX);

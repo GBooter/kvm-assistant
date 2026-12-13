@@ -75,6 +75,37 @@ void fillModel(VmListModel *model)
     model->setSnapshot(snapshot);
 }
 
+// 取某个面板自身背景的平均亮度。
+// 只看整页平均会被大面积内容带偏：文件夹栏在暗色主题下留白底（局部不跟随），
+// 整页平均仍然明显变暗，于是这类回归被掩盖了——这正是 1.3.7 前漏测的原因。
+double paneLightness(const QPixmap &pix, QWidget *page, const char *objectName)
+{
+    if (!page)
+        return -1.0;
+    auto *pane = page->findChild<QWidget *>(QString::fromLatin1(objectName));
+    if (!pane || !pane->isVisible() || pane->width() < 8 || pane->height() < 8)
+        return -1.0;
+    const QImage img = pix.toImage().convertToFormat(QImage::Format_RGB32);
+    const QPoint topLeft = pane->mapTo(page, QPoint(0, 0));
+    const double sx = double(pix.width()) / qMax(1, page->width());
+    const double sy = double(pix.height()) / qMax(1, page->height());
+    // 采样点放在面板下部 3/4：避开条目/行，落在纯背景上。
+    const int cx = qBound(0, int((topLeft.x() + pane->width() * 0.5) * sx), img.width() - 1);
+    const int cy = qBound(0, int((topLeft.y() + pane->height() * 0.78) * sy), img.height() - 1);
+    long sum = 0;
+    int count = 0;
+    const int radius = 6;
+    for (int dy = -radius; dy <= radius; ++dy) {
+        for (int dx = -radius; dx <= radius; ++dx) {
+            const QRgb c = img.pixel(qBound(0, cx + dx, img.width() - 1),
+                                     qBound(0, cy + dy, img.height() - 1));
+            sum += (qRed(c) + qGreen(c) + qBlue(c)) / 3;
+            ++count;
+        }
+    }
+    return count ? double(sum) / count : -1.0;
+}
+
 } // namespace
 
 int main(int argc, char *argv[])
@@ -93,6 +124,13 @@ int main(int argc, char *argv[])
     VmListPage listPage(&model, &service);
     listPage.setConnectionState(true, QStringLiteral("已连接 qemu:///system"));
     listPage.resize(1280, 700);
+
+    // 选中一台，让详情栏进入「单选」页——用户报的图标/标签/UUID 问题都只在这一页出现，
+    // 不选中的话抓到的永远是总览页，等于没验。
+    if (auto *table = listPage.findChild<QTableView *>(QStringLiteral("vmTableView"))) {
+        table->selectRow(0);
+        app.processEvents();
+    }
 
     VmDetailPage detailPage(QStringLiteral("m4-test-ui"), &service);
     detailPage.resize(900, 620);
@@ -117,6 +155,12 @@ int main(int argc, char *argv[])
     };
 
     double lightAvg = 0, darkAvg = 0;
+    // 三块面板各自的亮度：文件夹栏 / 列表 / 详情栏。任一不跟随主题即判失败。
+    const char *const paneNames[] = {"vmFolderList", "vmTableView", "vmDetailPane"};
+    constexpr int paneCount = int(std::size(paneNames));
+    double paneLight[paneCount] = {0, 0, 0};
+    double paneDark[paneCount] = {0, 0, 0};
+
     for (const auto &theme : themes) {
         helper->setPaletteType(theme.first);
         app.processEvents();
@@ -137,10 +181,16 @@ int main(int argc, char *argv[])
             const double avg = averageLightness(pix);
             std::printf("%s %s: avg lightness %.1f\n", theme.second, shot.name, avg);
             if (QString::fromUtf8(shot.name) == QLatin1String("vmlist")) {
-                if (theme.first == DGuiApplicationHelper::LightType)
+                const bool light = theme.first == DGuiApplicationHelper::LightType;
+                if (light)
                     lightAvg = avg;
                 else
                     darkAvg = avg;
+                for (int i = 0; i < paneCount; ++i) {
+                    const double value = paneLightness(pix, shot.widget, paneNames[i]);
+                    (light ? paneLight : paneDark)[i] = value;
+                    std::printf("  %s %s: %.1f\n", theme.second, paneNames[i], value);
+                }
             }
         }
     }
@@ -151,6 +201,21 @@ int main(int argc, char *argv[])
         ++failures;
     } else {
         std::printf("PASS palette repaint confirmed: light=%.1f dark=%.1f\n", lightAvg, darkAvg);
+    }
+
+    // 逐面板断言：亮色下每块都要亮（>=170），暗色下每块都要暗（<=110）。
+    // 门槛留得宽（不是 240/40），是因为面板用的是各自的 surface 色而非纯白/纯黑。
+    for (int i = 0; i < paneCount; ++i) {
+        const bool lightOk = paneLight[i] >= 170.0;
+        const bool darkOk = paneDark[i] >= 0.0 && paneDark[i] <= 110.0;
+        if (lightOk && darkOk) {
+            std::printf("PASS %s follows theme: light=%.1f dark=%.1f\n", paneNames[i],
+                        paneLight[i], paneDark[i]);
+        } else {
+            std::printf("FAIL %s does not follow theme: light=%.1f dark=%.1f\n", paneNames[i],
+                        paneLight[i], paneDark[i]);
+            ++failures;
+        }
     }
 
     helper->setPaletteType(DGuiApplicationHelper::LightType);

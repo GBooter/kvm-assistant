@@ -47,11 +47,13 @@ public:
 
     // 几何常量（供 hitTest / paint / 测试共用）。
     static constexpr int kHandleWidth = 20;   // A 区：Name 列左侧
-    static constexpr int kBadgeWidth = 68;    // C 区：State 列状态徽章（容得下「运行中」三字+色点）
+    // C 区：State 列状态徽章。宽度按「8+色点6+间距6+三字39+8」=67 反推——原 68 看似够，
+    // 但 paint() 里再减 8 的余量后内框只剩 32px，三字被压成「已…」。这里给到 96 留足内边距。
+    static constexpr int kBadgeWidth = 96;
     static constexpr int kButtonSize = 24;    // D/E 区：图标按钮边长
     static constexpr int kButtonGap = 4;      // 徽章与按钮、按钮之间的间距
     static constexpr int kBadgePad = 4;       // State 列左内边距
-    static constexpr int kStateColumnWidth = 136; // 68+4+24+4+24+4(右余量)+8(徽章内边距)=136
+    static constexpr int kStateColumnWidth = 164; // 96+4+24+4+24+4(右余量)+8(徽章内边距)=164
 
 signals:
     void primaryActionRequested(const QModelIndex &index);

@@ -12,6 +12,8 @@
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPen>
+#include <QPolygonF>
 #include <QStyle>
 #include <QWidget>
 
@@ -24,6 +26,55 @@ QColor withAlpha(QColor color, int alpha)
 {
     color.setAlpha(alpha);
     return color;
+}
+
+// 行内两个动作按钮的图标一律手绘。
+// 原因：QStyle::standardIcon(SP_ComputerIcon) 是位图资源，在 1.75 缩放下被缩小成
+// 一块蓝色显示器「方块」，与左侧矢量的 ▶ 风格不一，也不随主题换色；「···」走文字
+// 绘制时还会被字体度量吃掉后两个点，只剩一个点。手绘后两者都是矢量、都吃传入色。
+void drawPlayGlyph(QPainter *painter, const QRect &area, const QColor &color)
+{
+    const qreal h = area.height() * 0.62;
+    const qreal w = h * 0.88;
+    const QPointF center = area.center() + QPointF(0.6, 0.0); // 视觉重心略右偏
+    QPolygonF triangle;
+    triangle << QPointF(center.x() - w / 2.0, center.y() - h / 2.0)
+             << QPointF(center.x() - w / 2.0, center.y() + h / 2.0)
+             << QPointF(center.x() + w / 2.0, center.y());
+    painter->setPen(Qt::NoPen);
+    painter->setBrush(color);
+    painter->drawPolygon(triangle);
+}
+
+void drawDisplayGlyph(QPainter *painter, const QRect &area, const QColor &color)
+{
+    const qreal w = area.width() * 0.78;
+    const qreal h = w * 0.66;
+    const QRectF screen(area.center().x() - w / 2.0,
+                        area.center().y() - h / 2.0 - 1.0, w, h);
+    QPen pen(color);
+    pen.setWidthF(1.5);
+    pen.setJoinStyle(Qt::RoundJoin);
+    painter->setPen(pen);
+    painter->setBrush(Qt::NoBrush);
+    painter->drawRoundedRect(screen, 2.0, 2.0);
+    // 底座：一根立柱 + 一条横线，让「显示器」在小尺寸下仍可辨识。
+    const qreal stemTop = screen.bottom();
+    painter->drawLine(QPointF(screen.center().x(), stemTop),
+                      QPointF(screen.center().x(), stemTop + 2.5));
+    painter->drawLine(QPointF(screen.center().x() - w * 0.26, stemTop + 2.5),
+                      QPointF(screen.center().x() + w * 0.26, stemTop + 2.5));
+}
+
+void drawMoreDots(QPainter *painter, const QRect &area, const QColor &color)
+{
+    painter->setPen(Qt::NoPen);
+    painter->setBrush(color);
+    const qreal radius = 1.5;
+    const qreal step = 4.5;
+    const QPointF center = area.center();
+    for (int i = -1; i <= 1; ++i)
+        painter->drawEllipse(QPointF(center.x() + i * step, center.y()), radius, radius);
 }
 
 } // namespace
@@ -53,14 +104,16 @@ QRect VmRowDelegate::handleRect(const QRect &cellRect)
 QRect VmRowDelegate::primaryRect(const QRect &cellRect)
 {
     const int x = cellRect.left() + kBadgePad + kBadgeWidth + kButtonGap;
-    const int y = cellRect.top() + (cellRect.height() - kButtonSize) / 2;
+    // 与徽章、名称、备注同处第一行基线：三者中心都落在 kFirstLineHeight/2 上。
+    // 原先按整行 56px 居中，徽章却按 38px 居中，两者差 9px，行内元素看着是斜的。
+    const int y = cellRect.top() + (kFirstLineHeight - kButtonSize) / 2;
     return QRect(x, y, kButtonSize, kButtonSize);
 }
 
 QRect VmRowDelegate::moreRect(const QRect &cellRect)
 {
     const int x = primaryRect(cellRect).right() + 1 + kButtonGap;
-    const int y = cellRect.top() + (cellRect.height() - kButtonSize) / 2;
+    const int y = primaryRect(cellRect).top();
     return QRect(x, y, kButtonSize, kButtonSize);
 }
 
@@ -135,40 +188,32 @@ void VmRowDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option,
         badgeOpt.rect = badgeRect;
         m_badge.paint(painter, badgeOpt, index);
 
-        // 主操作与更多按钮：运行中/暂停=显示图标，关机=启动三角。
+        // 主操作与更多按钮：关机态=启动三角，运行/暂停态=显示器图标（打开显示）。
         const auto stateValue = index.data(VmListModel::StateRole);
         const int state = stateValue.isValid() ? stateValue.toInt() : -1;
         const bool canStart = (state == static_cast<int>(vmstate::PowerState::Shutoff)
                                || state == static_cast<int>(vmstate::PowerState::Unknown));
 
-        const auto drawButton = [&](const QRect &r, const QIcon &icon, Zone zone) {
-            if (m_hoverZone == zone) {
-                painter->setPen(Qt::NoPen);
-                painter->setBrush(withAlpha(option.palette.color(QPalette::Highlight), 90));
-                painter->drawRoundedRect(r.adjusted(0, 0, -1, -1), 5, 5);
-            }
-            icon.paint(painter, r.adjusted(3, 3, -3, -3));
+        const QColor highlight = option.palette.color(QPalette::Highlight);
+        const auto paintHover = [&](const QRect &zoneRect, Zone zone) {
+            if (m_hoverZone != zone)
+                return;
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(withAlpha(highlight, 90));
+            painter->drawRoundedRect(zoneRect.adjusted(0, 0, -1, -1), 5, 5);
         };
 
-        // 关机态=启动（▶），运行/暂停态=打开显示（显示器图标），语义清晰不歧义。
-        drawButton(primaryRect(rect),
-                   style->standardIcon(canStart ? QStyle::SP_MediaPlay
-                                                : QStyle::SP_ComputerIcon,
-                                       &opt, widget),
-                   Zone::Primary);
-        // 更多：三点用文字绘制（无合适标准图标，且更小更轻量）。
-        {
-            if (m_hoverZone == Zone::More) {
-                painter->setPen(Qt::NoPen);
-                painter->setBrush(withAlpha(option.palette.color(QPalette::Highlight), 90));
-                painter->drawRoundedRect(moreRect(rect).adjusted(0, 0, -1, -1), 5, 5);
-            }
-            painter->setPen(primary);
-            QFont glyphFont = option.font;
-            glyphFont.setPointSizeF(glyphFont.pointSizeF() + 2);
-            painter->setFont(glyphFont);
-            painter->drawText(moreRect(rect), Qt::AlignCenter, QStringLiteral("\u00b7\u00b7\u00b7"));
-        }
+        const QRect primaryZone = primaryRect(rect);
+        paintHover(primaryZone, Zone::Primary);
+        const QRect primaryIcon = primaryZone.adjusted(3, 3, -3, -3);
+        if (canStart)
+            drawPlayGlyph(painter, primaryIcon, primary);
+        else
+            drawDisplayGlyph(painter, primaryIcon, primary);
+
+        const QRect moreZone = moreRect(rect);
+        paintHover(moreZone, Zone::More);
+        drawMoreDots(painter, moreZone.adjusted(4, 4, -4, -4), primary);
     } else if (index.column() == VmListModel::Name) {
         // A 区拖拽手柄：6 点 grip，常态淡、悬停加深。
         const QRect handle = handleRect(rect);

@@ -97,8 +97,11 @@ void StateBadgeDelegate::paint(QPainter *painter, const QStyleOptionViewItem &op
     const int gap = 6;
     const int padding = 8;
     const int pillHeight = qMin(22, option.rect.height() - 4);
-    const int wanted = padding * 2 + dot + gap + metrics.horizontalAdvance(text);
-    const int pillWidth = qMin(wanted, option.rect.width() - 8);
+    // +2 是刻意留的余量：QFontMetrics::horizontalAdvance 与 elidedText 的取整方向不同，
+    // 宽度恰好相等时仍会被判为「放不下」，于是三字被压成「已…」。
+    const int wanted = padding * 2 + dot + gap + metrics.horizontalAdvance(text) + 2;
+    // 只防溢出（留 2px 让圆角不贴边），不再额外扣掉 8px 后再画。
+    const int pillWidth = qMin(wanted, qMax(20, option.rect.width() - 2));
     QRect pill(0, 0, pillWidth, pillHeight);
     pill.moveCenter(option.rect.center());
     if (pill.left() < option.rect.left())
@@ -122,7 +125,9 @@ void StateBadgeDelegate::paint(QPainter *painter, const QStyleOptionViewItem &op
     painter->setBrush(selected ? textColor : base);
     painter->drawEllipse(dotRect);
 
-    const QRect textRect(dotRect.right() + gap, pill.top(), pill.right() - padding - dotRect.right() - gap,
+    // 文字区从色点右边界算到胶囊右内边距，宽度按胶囊内框精确给足。
+    const int textLeft = dotRect.right() + 1 + gap;
+    const QRect textRect(textLeft, pill.top(), qMax(0, pill.right() - padding - textLeft),
                          pill.height());
     painter->setPen(textColor);
     const QString shown = metrics.elidedText(text, Qt::ElideRight, textRect.width());
