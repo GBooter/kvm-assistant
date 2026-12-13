@@ -133,17 +133,24 @@ int main(int argc, char *argv[])
         app.processEvents();
     }
 
-    VmDetailPage detailPage(QStringLiteral("m4-test-ui"), &service);
-    detailPage.resize(900, 620);
-    // 另抓一张「显示」分节：这一节的用户反馈最集中（字段错位、说明占满屏）。
-    // 按真实对话框的内容区尺寸渲染（窗口 780×740，减去标题栏/页头/事务栏），
-    // 用来发现「内容比可视区高 → 按钮被裁」这类问题。
-    VmDetailPage displayPage(QStringLiteral("m4-test-ui"), &service);
-    displayPage.resize(780, 580);
-    if (auto *sections =
-            displayPage.findChild<QListWidget *>(QStringLiteral("configSectionList"))) {
-        sections->setCurrentRow(5);
-    }
+    // 六个配置分节各抓一张：全部按真实对话框的内容区尺寸渲染
+    // （窗口 780×740，减去标题栏/页头/事务栏），
+    // 用来发现「内容比可视区高 → 按钮被裁」「标签列错位」这类问题。
+    const auto makeSectionPage = [&service](int row) {
+        auto *page = new VmDetailPage(QStringLiteral("m4-test-ui"), &service);
+        page->resize(780, 580);
+        if (auto *sections =
+                page->findChild<QListWidget *>(QStringLiteral("configSectionList"))) {
+            sections->setCurrentRow(row);
+        }
+        return page;
+    };
+    VmDetailPage *computePage = makeSectionPage(0);
+    VmDetailPage *diskPage = makeSectionPage(1);
+    VmDetailPage *snapshotPage = makeSectionPage(2);
+    VmDetailPage *networkPage = makeSectionPage(3);
+    VmDetailPage *bootPage = makeSectionPage(4);
+    VmDetailPage *displayPage = makeSectionPage(5);
 
     auto *helper = DGuiApplicationHelper::instance();
     int failures = 0;
@@ -156,8 +163,12 @@ int main(int argc, char *argv[])
     };
     const Shot shots[] = {
         {&listPage, "vmlist", 1280, 700},
-        {&detailPage, "vmdetail", 900, 620},
-        {&displayPage, "vmdisplay", 780, 580},
+        {computePage, "vmcompute", 780, 580},
+        {diskPage, "vmdisk", 780, 580},
+        {snapshotPage, "vmsnapshot", 780, 580},
+        {networkPage, "vmnetwork", 780, 580},
+        {bootPage, "vmboot", 780, 580},
+        {displayPage, "vmdisplay", 780, 580},
     };
 
     const QPair<DGuiApplicationHelper::ColorType, const char *> themes[] = {

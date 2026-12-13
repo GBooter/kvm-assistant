@@ -155,7 +155,6 @@ private:
     QLabel *m_stateLabel = nullptr;
     QLabel *m_status = nullptr;
     QLabel *m_gateBanner = nullptr;
-    QLabel *m_snapshotHint = nullptr;
     QPushButton *m_cloneButton = nullptr;
     QProgressDialog *m_progress = nullptr;
 
@@ -254,8 +253,6 @@ private:
     void resizeEvent(QResizeEvent *event) override;
     void showEvent(QShowEvent *event) override;
     void alignSplitterSlots();
-    // 可折叠的说明段落：默认收起，需要时点开。
-    QWidget *makeNoteBlock(const QString &text, QWidget *parent);
     QStackedWidget *m_sectionPages = nullptr;
     QSplitter *m_bodySplitter = nullptr;   // 左导航 + 右内容卡
 

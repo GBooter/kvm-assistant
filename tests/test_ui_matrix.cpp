@@ -6,6 +6,7 @@
 #include "ui/isolibrarypage.h"
 #include "ui/envmanagerpage.h"
 #include "ui/mainwindow.h"
+#include "ui/configgrid.h"
 #include "ui/vmdetailpage.h"
 #include "ui/vmconfigdialog.h"
 #include "ui/viewertabbar.h"
@@ -29,8 +30,10 @@
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QFrame>
+#include <QGridLayout>
 #include <QHeaderView>
 #include <QListWidget>
+#include <QScrollArea>
 #include <QSplitter>
 #include <QTableWidget>
 #include <QMimeData>
@@ -39,6 +42,8 @@
 #include <QStyleOptionViewItem>
 #include <QPushButton>
 #include <QStackedWidget>
+#include <QVBoxLayout>
+#include <QStackedWidget>
 #include <QTabBar>
 #include <QTableView>
 #include <QToolButton>
@@ -46,6 +51,7 @@
 #include <QThread>
 
 #include <cstdio>
+#include <iterator>
 
 DWIDGET_USE_NAMESPACE
 
@@ -67,6 +73,39 @@ static void saveShot(const QPixmap &pixmap, const QString &name)
     if (outputDir.isEmpty() || pixmap.isNull())
         return;
     pixmap.save(outputDir + QLatin1Char('/') + name);
+}
+
+// 当前分节页的栅格：分节页是滚动区里的页，栅格是页纵向布局的第一项。
+static QGridLayout *currentSectionGrid(VmDetailPage *page)
+{
+    if (!page)
+        return nullptr;
+    auto *stack = page->findChild<QStackedWidget *>(QStringLiteral("configSectionPages"));
+    if (!stack)
+        return nullptr;
+    auto *area = qobject_cast<QScrollArea *>(stack->currentWidget());
+    if (!area)
+        return nullptr;
+    auto *section = area->widget();
+    if (!section)
+        return nullptr;
+    auto *box = qobject_cast<QVBoxLayout *>(section->layout());
+    if (!box || box->count() == 0)
+        return nullptr;
+    return qobject_cast<QGridLayout *>(box->itemAt(0)->layout());
+}
+
+// 在栅格里按控件找它的位置信息。
+static QLayoutItem *gridItemOf(QGridLayout *grid, QWidget *widget)
+{
+    if (!grid)
+        return nullptr;
+    for (int i = 0; i < grid->count(); ++i) {
+        QLayoutItem *item = grid->itemAt(i);
+        if (item && item->widget() == widget)
+            return item;
+    }
+    return nullptr;
 }
 
 static libvirtdata::DomainDetail sampleDetail()
@@ -506,6 +545,94 @@ static void testVmListPage(DApplication &app, const QString &scale, LibvirtServi
             check(!labels.isEmpty(), "1.3.9 display tab has field labels");
             for (QLabel *label : labels)
                 check(label->width() == 100, "1.3.9 field label column is fixed width");
+
+            // 1.4.0：六个分节统一走同一套两列栅格。逐分节断言三件事：
+            //   1) 字段值紧跟标签列（值列起点 = 标签列 + 标签宽 + 列间距）；
+            //   2) 同一分节内所有字段值起点相同（一条基线）；
+            //   3) 表格横跨两列，不被标签列挤到右边。
+            //
+            // 第 1 条锁的是本轮修掉的真实回归：固定宽度的控件直接放进栅格单元，
+            // 会把整列的上限卡死，多余宽度全流到标签列——值列被压成控件那么宽，
+            // 输入框跑到卡片右缘，中间空一大片。
+            if (auto *nav =
+                    detailPage->findChild<QListWidget *>(QStringLiteral("configSectionList"))) {
+                // 每个分节的预期形态：有命名字段的分节 / 有表格的分节。
+                struct SectionSpec {
+                    const char *name;
+                    bool hasFields;
+                    const char *table;   // 该分节的主体表格（空表示没有）
+                };
+                const SectionSpec specs[] = {
+                    {"compute", true, ""},
+                    {"disk", false, "diskTable"},
+                    {"snapshot", false, "snapshotTree"},
+                    {"network", true, "nicTable"},
+                    {"boot", true, "bootList"},
+                    {"display", true, ""},
+                };
+                for (int row = 0; row < nav->count() && row < int(std::size(specs)); ++row) {
+                    const SectionSpec &spec = specs[row];
+                    nav->setCurrentRow(row);
+                    app.processEvents();
+                    QGridLayout *grid = currentSectionGrid(detailPage);
+                    check(grid != nullptr, "1.4.0 every section is built on the shared grid");
+                    if (!grid)
+                        continue;
+
+                    int valueX = -1;
+                    bool aligned = true;
+                    int labeled = 0;
+                    for (int r = 0; r < grid->rowCount(); ++r) {
+                        QLayoutItem *labelItem = grid->itemAtPosition(r, 0);
+                        QLayoutItem *valueItem = grid->itemAtPosition(r, 1);
+                        if (!labelItem || !valueItem)
+                            continue;
+                        auto *label = qobject_cast<QLabel *>(labelItem->widget());
+                        if (!label
+                            || label->objectName() != QLatin1String("configFieldLabel"))
+                            continue;
+                        ++labeled;
+                        const int vx = valueItem->geometry().x();
+                        if (valueX < 0)
+                            valueX = vx;
+                        else if (vx != valueX)
+                            aligned = false;
+                    }
+                    if (spec.hasFields) {
+                        check(labeled > 0, "1.4.0 section has labelled fields");
+                        check(aligned, "1.4.0 field values share one baseline");
+                        // 值列起点必须贴着标签列：标签列定宽 100，再加列间距。
+                        check(valueX >= 0
+                                  && valueX
+                                         == grid->itemAtPosition(0, 0)->geometry().x()
+                                             + ConfigGrid::kLabelWidth
+                                             + grid->horizontalSpacing(),
+                              "1.4.0 value column starts right after the label column");
+                    } else {
+                        check(labeled == 0, "1.4.0 table-only section has no stray fields");
+                    }
+
+                    // 表格横跨两列：起点就是栅格左缘，而不是标签列之后。
+                    if (spec.table[0] != 0) {
+                        auto *table = detailPage->findChild<QWidget *>(
+                            QString::fromLatin1(spec.table));
+                        check(table != nullptr, "1.4.0 section table exists");
+                        QLayoutItem *item = gridItemOf(grid, table);
+                        check(item != nullptr, "1.4.0 section table lives in the grid");
+                        if (item)
+                            check(item->geometry().x() == 0,
+                                  "1.4.0 section table spans both columns");
+                    }
+                    // 每个分节都要有块标题，扫读时才知道分了几件事。
+                    bool hasTitle = false;
+                    for (int i = 0; i < grid->count(); ++i) {
+                        auto *w = grid->itemAt(i) ? grid->itemAt(i)->widget() : nullptr;
+                        if (w && w->objectName() == QLatin1String("configSubTitle"))
+                            hasTitle = true;
+                    }
+                    check(hasTitle, "1.4.0 section has block titles");
+                }
+            }
         }
         // 1.3.5：配置页磁盘分节含页内 ISO 选择面板（默认隐藏，控件应已构造）。
         if (detailPage) {

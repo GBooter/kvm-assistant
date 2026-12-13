@@ -596,6 +596,7 @@ add_executable(kvm-assistant-test-ui-matrix
     ${CMAKE_SOURCE_DIR}/src/ui/mainwindow.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/envmanagerpage.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/vmdetailpage.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/configgrid.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/vmlistpage.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/vmconfigdialog.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/vmlistmodel.cpp
@@ -661,6 +662,7 @@ add_executable(kvm-assistant-theme-probe
     ${CMAKE_SOURCE_DIR}/src/ui/mainwindow.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/envmanagerpage.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/vmdetailpage.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/configgrid.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/vmlistpage.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/vmconfigdialog.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/vmlistmodel.cpp
@@ -731,6 +733,7 @@ set_tests_properties(ui-matrix-hidpi PROPERTIES
 add_executable(kvm-assistant-test-vmdetailpage
     test_vmdetailpage.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/vmdetailpage.cpp
+    ${CMAKE_SOURCE_DIR}/src/ui/configgrid.cpp
     ${CMAKE_SOURCE_DIR}/src/ui/configtransaction.cpp
     ${CMAKE_SOURCE_DIR}/src/base/libvirtservice.cpp
     ${CMAKE_SOURCE_DIR}/src/base/libvirtworker.cpp

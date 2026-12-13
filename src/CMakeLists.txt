@@ -79,6 +79,8 @@ set(PROJECT_SOURCES
     base/isodownloader.h
     ui/configtransaction.cpp
     ui/configtransaction.h
+    ui/configgrid.cpp
+    ui/configgrid.h
     ui/vmlistmodel.cpp
     ui/vmlistmodel.h
     ui/vmlistpage.cpp

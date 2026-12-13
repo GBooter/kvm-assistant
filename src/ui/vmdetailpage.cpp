@@ -1,5 +1,7 @@
 #include "vmdetailpage.h"
 
+#include "ui/configgrid.h"
+
 #include "base/libvirtservice.h"
 #include "base/uitokens.h"
 #include "base/clonelogic.h"
@@ -252,13 +254,27 @@ VmDetailPage::VmDetailPage(const QString &domainName, LibvirtService *service, Q
 
     m_sectionPages = new QStackedWidget(body);
     m_sectionPages->setObjectName(QStringLiteral("configSectionPages"));
-    m_sectionPages->addWidget(buildComputeTab());
+    // 每个分节各自套一个滚动区：内容比可视区高的分节才出现滚动条，
+    // 短的分节不会因为别的分节高而被拖着显示一根用不上的滚动条。
+    // 1.3.9 的发布说明写过这条，但代码里当时漏掉了（只剩一段没用的 QSS），
+    // 分节内容一变长，按钮就会被栅格压扁裁掉一半。
+    const auto addSection = [this](QWidget *page) {
+        auto *area = new QScrollArea(m_sectionPages);
+        area->setObjectName(QStringLiteral("configScroll"));
+        area->setWidgetResizable(true);
+        area->setFrameShape(QFrame::NoFrame);
+        area->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        area->viewport()->setAutoFillBackground(false);
+        area->setWidget(page);
+        m_sectionPages->addWidget(area);
+    };
+    addSection(buildComputeTab());
     m_diskPage = buildDiskTab();
-    m_sectionPages->addWidget(m_diskPage);
-    m_sectionPages->addWidget(buildSnapshotTab());
-    m_sectionPages->addWidget(buildNetworkTab());
-    m_sectionPages->addWidget(buildBootTab());
-    m_sectionPages->addWidget(buildDisplayTab());
+    addSection(m_diskPage);
+    addSection(buildSnapshotTab());
+    addSection(buildNetworkTab());
+    addSection(buildBootTab());
+    addSection(buildDisplayTab());
     connect(m_sectionList, &QListWidget::currentRowChanged,
             m_sectionPages, &QStackedWidget::setCurrentIndex);
 
@@ -300,40 +316,6 @@ VmDetailPage::VmDetailPage(const QString &domainName, LibvirtService *service, Q
 
 // 说明段落默认折叠：原来三段各两三行的长说明直接摊在页面上，一屏里
 // 盖掉了大半真正需要设置的字段。折叠成一行「说明」，需要时点开。
-QWidget *VmDetailPage::makeNoteBlock(const QString &text, QWidget *parent)
-{
-    auto *wrap = new QWidget(parent);
-    auto *layout = new QVBoxLayout(wrap);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(4);
-
-    auto *toggle = new QToolButton(wrap);
-    toggle->setText(tr("说明"));
-    toggle->setCheckable(true);
-    toggle->setChecked(false);
-    toggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    toggle->setArrowType(Qt::RightArrow);
-    toggle->setCursor(Qt::PointingHandCursor);
-    QFont toggleFont = toggle->font();
-    toggleFont.setPointSizeF(toggleFont.pointSizeF() - 0.5);
-    toggle->setFont(toggleFont);
-    toggle->setObjectName(QStringLiteral("configNoteToggle"));
-
-    auto *body = new QLabel(text, wrap);
-    body->setObjectName(QStringLiteral("configNoteBody"));
-    body->setWordWrap(true);
-    body->setVisible(false);
-
-    connect(toggle, &QToolButton::toggled, body, &QWidget::setVisible);
-    connect(toggle, &QToolButton::toggled, toggle, [toggle](bool on) {
-        toggle->setArrowType(on ? Qt::DownArrow : Qt::RightArrow);
-    });
-
-    layout->addWidget(toggle);
-    layout->addWidget(body);
-    return wrap;
-}
-
 void VmDetailPage::refreshSectionTheme()
 {
     if (!m_sectionList)
@@ -396,6 +378,14 @@ void VmDetailPage::refreshSectionTheme()
     }
     for (QLabel *label : findChildren<QLabel *>(QStringLiteral("configFieldValue"))) {
         label->setStyleSheet(QStringLiteral("color: %1;").arg(textPrimary));
+    }
+    // 动态状态行：次要色。标签自带样式时（磁盘页的错误提示）不覆盖。
+    for (QLabel *label : findChildren<QLabel *>()) {
+        if (!label->property("configStatusHint").toBool())
+            continue;
+        if (!label->styleSheet().isEmpty())
+            continue;
+        label->setStyleSheet(QStringLiteral("color: %1;").arg(textSecondary));
     }
     // 折叠说明：标题是次要色，展开正文也是次要色（比正文弱一档）。
     for (QToolButton *toggle : findChildren<QToolButton *>(QStringLiteral("configNoteToggle"))) {
@@ -477,13 +467,13 @@ QWidget *VmDetailPage::buildComputeTab()
     auto *page = new QWidget(this);
     page->setObjectName(QStringLiteral("configTabPage"));
     auto *layout = new QVBoxLayout(page);
-    auto *form = new QFormLayout;
-    // 字段不再被拉满整行：默认的 AllNonFixedFieldsGrow 会把输入框撑到卡片右缘，
-    // 看起来像一张被扯开的表格；改成按内容宽度排布，右缘留白。
-    form->setFieldGrowthPolicy(QFormLayout::FieldsStayAtSizeHint);
-    form->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-    form->setHorizontalSpacing(16);
-    form->setVerticalSpacing(9);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(12);
+
+    ConfigGrid grid(page);
+
+    // ---------------- 资源 ----------------
+    grid.addBlockTitle(tr("资源"));
 
     const int hostCores = qMax(1, QThread::idealThreadCount());
     const qint64 hostMiB = qMax<qint64>(512, hostMemoryMiB());
@@ -493,25 +483,33 @@ QWidget *VmDetailPage::buildComputeTab()
     m_vcpuSpin->setRange(1, hostCores);
     m_vcpuSpin->setSuffix(tr(" 核"));
     m_vcpuSpin->setFixedWidth(150);
+    grid.addField(tr("CPU 核心数"), m_vcpuSpin);
+
     m_memorySpin = new QSpinBox(page);
     m_memorySpin->setObjectName(QStringLiteral("memorySpin"));
     m_memorySpin->setRange(256, int(hostMiB));
     m_memorySpin->setSingleStep(256);
     m_memorySpin->setSuffix(tr(" MiB"));
     m_memorySpin->setFixedWidth(150);
+    grid.addField(tr("内存"), m_memorySpin);
+
+    // ---------------- 只读信息 ----------------
+    grid.addBlockTitle(tr("只读信息"));
+
     m_firmwareValue = new QLabel(QStringLiteral("-"), page);
+    m_firmwareValue->setObjectName(QStringLiteral("configFieldValue"));
+    grid.addField(tr("固件"), m_firmwareValue);
+
     m_noteValue = new QLabel(QStringLiteral("-"), page);
     m_noteValue->setWordWrap(true);
+    m_noteValue->setObjectName(QStringLiteral("configFieldValue"));
+    grid.addFieldFilled(tr("备注"), m_noteValue);
 
-    form->addRow(tr("CPU 核心数"), m_vcpuSpin);
-    form->addRow(tr("内存"), m_memorySpin);
-    form->addRow(tr("固件"), m_firmwareValue);
-    form->addRow(tr("备注"), m_noteValue);
-    layout->addLayout(form);
-
+    // 状态行常驻：这里是动态文字（冷修改说明），不是可折叠的静态说明。
     m_computeHint = new QLabel(page);
-    m_computeHint->setWordWrap(true);
-    layout->addWidget(m_computeHint);
+    grid.addStatus(m_computeHint);
+
+    layout->addLayout(grid.layout());
     layout->addStretch();
 
     connect(m_vcpuSpin, &QSpinBox::valueChanged, this, [this](int value) {
@@ -533,6 +531,13 @@ QWidget *VmDetailPage::buildDiskTab()
     page->setAcceptDrops(true);
     page->installEventFilter(this);
     auto *layout = new QVBoxLayout(page);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(12);
+
+    ConfigGrid grid(page);
+
+    // ---------------- 磁盘列表 ----------------
+    grid.addBlockTitle(tr("磁盘列表"));
 
     m_diskTable = new QTableWidget(page);
     m_diskTable->setObjectName(QStringLiteral("diskTable"));
@@ -548,10 +553,17 @@ QWidget *VmDetailPage::buildDiskTab()
     m_diskTable->verticalHeader()->setVisible(false);
     m_diskTable->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     m_diskTable->horizontalHeader()->setSectionResizeMode(7, QHeaderView::Stretch);
-    layout->addWidget(m_diskTable, 1);
+    // 表格不撑卡片宽度：列宽按内容算，超宽部分由表格自己的横向滚动条承担。
+    // 否则整张卡片会被撑宽，右侧内容被裁掉。
+    m_diskTable->setMinimumWidth(0);
+    grid.addFull(m_diskTable);
+    // 表格吃掉多余高度，动作行与说明贴着表格底部。
+    grid.setRowStretch(grid.lastRow(), 1);
 
     // 4×2 网格：详情栏 620px 内 8 个按钮排一行必然截断（「插入 ISO…」曾显示成「入 ISC」）。
-    auto *buttons = new QGridLayout;
+    auto *buttonsBox = new QWidget(page);
+    auto *buttons = new QGridLayout(buttonsBox);
+    buttons->setContentsMargins(0, 0, 0, 0);
     buttons->setHorizontalSpacing(6);
     buttons->setVerticalSpacing(6);
     auto *refresh = new QPushButton(tr("刷新"), page);
@@ -577,7 +589,7 @@ QWidget *VmDetailPage::buildDiskTab()
     buttons->addWidget(m_ejectButton, 1, 1);
     buttons->addWidget(m_insertButton, 1, 2);
     buttons->addWidget(m_exportButton, 1, 3);
-    layout->addLayout(buttons);
+    grid.addFull(buttonsBox);
 
     // 1.3.5：内联 ISO 选择面板——「插入 ISO…」不再直接弹系统文件对话框，
     // 先从 ISO 库（扫描目录 + 池内卷）里页内挑选；「浏览文件…」仅作兜底。
@@ -616,9 +628,21 @@ QWidget *VmDetailPage::buildDiskTab()
     m_isoList->setSelectionMode(QAbstractItemView::SingleSelection);
     m_isoList->setMaximumHeight(120);
     panelLayout->addWidget(m_isoList);
-    layout->addWidget(m_isoPanel);
+    grid.addFull(m_isoPanel);
     // 面板显示即刷新候选（避免「展开后空白」；eventFilter 里处理 Show 事件）。
     m_isoPanel->installEventFilter(this);
+
+    // 状态行：discard 提示是动态的，可能带错误色，常驻可见。
+    m_discardHint = new QLabel(page);
+    grid.addStatus(m_discardHint, ConfigGrid::Span::Full);
+
+    // 说明：静态文字，折叠成一行。
+    grid.addNote(
+        tr("扩容后需在 guest 内扩展分区/文件系统：deepin 磁盘管理器、Windows 磁盘管理，"
+           "或在 Linux 中执行 growpart + resize2fs/xfs_growfs。"),
+        ConfigGrid::Span::Full);
+
+    layout->addLayout(grid.layout(), 1);
 
     connect(isoRefresh, &QPushButton::clicked, this, &VmDetailPage::refreshIsoCandidates);
     connect(isoBrowse, &QPushButton::clicked, this, &VmDetailPage::browseIso);
@@ -630,17 +654,6 @@ QWidget *VmDetailPage::buildDiskTab()
         if (m_isoPanel)
             m_isoPanel->hide();
     });
-
-    m_discardHint = new QLabel(page);
-    m_discardHint->setWordWrap(true);
-    layout->addWidget(m_discardHint);
-
-    auto *guidance = new QLabel(
-        tr("扩容后需在 guest 内扩展分区/文件系统：deepin 磁盘管理器、Windows 磁盘管理，"
-           "或在 Linux 中执行 growpart + resize2fs/xfs_growfs。"),
-        page);
-    guidance->setWordWrap(true);
-    layout->addWidget(guidance);
 
     connect(refresh, &QPushButton::clicked, this, &VmDetailPage::refreshRequested);
     connect(m_resizeDiskButton, &QPushButton::clicked, this, &VmDetailPage::resizeSelectedDisk);
@@ -660,11 +673,19 @@ QWidget *VmDetailPage::buildSnapshotTab()
     auto *page = new QWidget(this);
     page->setObjectName(QStringLiteral("configTabPage"));
     auto *layout = new QVBoxLayout(page);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(12);
 
+    ConfigGrid grid(page);
+
+    // 能力门禁横幅：横跨两列置顶。
     m_gateBanner = new QLabel(page);
     m_gateBanner->setObjectName(QStringLiteral("gateBanner"));
     m_gateBanner->setWordWrap(true);
-    layout->addWidget(m_gateBanner);
+    grid.addFull(m_gateBanner);
+
+    // ---------------- 快照 ----------------
+    grid.addBlockTitle(tr("快照"));
 
     m_snapshotModel = new QStandardItemModel(this);
     m_snapshotModel->setHorizontalHeaderLabels(
@@ -677,26 +698,24 @@ QWidget *VmDetailPage::buildSnapshotTab()
     m_snapshotView->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
     m_snapshotView->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
     m_snapshotView->header()->setSectionResizeMode(2, QHeaderView::Stretch);
-    layout->addWidget(m_snapshotView, 1);
+    m_snapshotView->setMinimumWidth(0);
+    grid.addFull(m_snapshotView);
+    grid.setRowStretch(grid.lastRow(), 1);
 
-    auto *buttons = new QHBoxLayout;
     m_createSnapshot = new QPushButton(tr("创建快照"), page);
     m_createSnapshot->setObjectName(QStringLiteral("createSnapshot"));
     m_revertSnapshot = new QPushButton(tr("回滚"), page);
     m_deleteSnapshot = new QPushButton(tr("删除"), page);
     m_probeButton = new QPushButton(tr("检测快照能力"), page);
     m_probeButton->setObjectName(QStringLiteral("probeSnapshot"));
-    buttons->addWidget(m_createSnapshot);
-    buttons->addWidget(m_revertSnapshot);
-    buttons->addWidget(m_deleteSnapshot);
-    buttons->addWidget(m_probeButton);
-    buttons->addStretch();
-    layout->addLayout(buttons);
+    grid.addActionRow({m_createSnapshot, m_revertSnapshot, m_deleteSnapshot, m_probeButton},
+                      ConfigGrid::Span::Full);
 
-    m_snapshotHint = new QLabel(
-        tr("提示：快照不是备份；快照链越深性能越差。cdrom/ISO 不参与快照。"), page);
-    m_snapshotHint->setWordWrap(true);
-    layout->addWidget(m_snapshotHint);
+    // 说明：静态文字，折叠成一行。
+    grid.addNote(tr("提示：快照不是备份；快照链越深性能越差。cdrom/ISO 不参与快照。"),
+                 ConfigGrid::Span::Full);
+
+    layout->addLayout(grid.layout(), 1);
 
     connect(m_createSnapshot, &QPushButton::clicked, this, &VmDetailPage::createSnapshot);
     connect(m_revertSnapshot, &QPushButton::clicked, this, &VmDetailPage::revertSelectedSnapshot);
@@ -713,54 +732,49 @@ QWidget *VmDetailPage::buildNetworkTab()
     auto *page = new QWidget(this);
     page->setObjectName(QStringLiteral("configTabPage"));
     auto *layout = new QVBoxLayout(page);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(12);
 
-    auto *natTitle = new QLabel(tr("上网方式"), page);
-    QFont natFont = natTitle->font();
-    natFont.setBold(true);
-    natTitle->setFont(natFont);
-    layout->addWidget(natTitle);
+    ConfigGrid grid(page);
 
-    auto *natRow = new QHBoxLayout;
+    // ---------------- 上网方式 ----------------
+    grid.addBlockTitle(tr("上网方式"));
+
     m_natButton = new QPushButton(tr("一键接入 NAT（能上网，推荐）"), page);
     m_natButton->setObjectName(QStringLiteral("connectNat"));
+    grid.addField(tr("NAT 网络"), m_natButton);
+
     m_natStatus = new QLabel(tr("正在读取网络状态…"), page);
     m_natStatus->setObjectName(QStringLiteral("natStatus"));
-    m_natStatus->setWordWrap(true);
-    natRow->addWidget(m_natButton);
-    natRow->addWidget(m_natStatus, 1);
-    layout->addLayout(natRow);
+    grid.addStatus(m_natStatus);
 
-    auto *hostOnlyRow = new QHBoxLayout;
     m_hostOnlyButton = new QPushButton(tr("接入仅主机（Host-Only，不能上外网）"), page);
     m_hostOnlyButton->setObjectName(QStringLiteral("connectHostOnly"));
     m_hostOnlyButton->setToolTip(
         tr("创建/复用 hostonly0 隔离网络：虚拟机可与本机互通，但无法访问外网。"));
+    grid.addField(tr("仅主机网络"), m_hostOnlyButton);
+
     m_hostOnlyStatus = new QLabel(tr("正在读取网络状态…"), page);
     m_hostOnlyStatus->setObjectName(QStringLiteral("hostOnlyStatus"));
-    m_hostOnlyStatus->setWordWrap(true);
-    hostOnlyRow->addWidget(m_hostOnlyButton);
-    hostOnlyRow->addWidget(m_hostOnlyStatus, 1);
-    layout->addLayout(hostOnlyRow);
+    grid.addStatus(m_hostOnlyStatus);
 
-    auto *bridgeRow = new QHBoxLayout;
     m_bridgeButton = new QPushButton(tr("桥接（局域网可见）"), page);
     m_bridgeButton->setObjectName(QStringLiteral("bridgeButton"));
     m_bridgeButton->setEnabled(false);
     m_bridgeButton->setToolTip(tr("本机无有线物理网卡，桥接已移至二期"));
+    grid.addField(tr("桥接网络"), m_bridgeButton);
+
     auto *bridgeNote = new QLabel(
         tr("宿主仅有无线网卡，无法可靠桥接；桥接入口灰置，二期提供。"), page);
-    bridgeNote->setWordWrap(true);
-    bridgeRow->addWidget(m_bridgeButton);
-    bridgeRow->addWidget(bridgeNote, 1);
-    layout->addLayout(bridgeRow);
+    grid.addStatus(bridgeNote);
 
-    m_ipLabel = new QLabel(tr("IP：-"), page);
+    m_ipLabel = new QLabel(QStringLiteral("-"), page);
     m_ipLabel->setObjectName(QStringLiteral("ipLabel"));
     m_ipLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    layout->addWidget(m_ipLabel);
+    grid.addField(tr("IP 地址"), m_ipLabel);
 
-    auto *note = new QLabel(tr("高级：网卡增删（一般无需修改）"), page);
-    layout->addWidget(note);
+    // ---------------- 网卡列表 ----------------
+    grid.addBlockTitle(tr("网卡列表"));
 
     m_nicTable = new QTableWidget(page);
     m_nicTable->setObjectName(QStringLiteral("nicTable"));
@@ -773,15 +787,15 @@ QWidget *VmDetailPage::buildNetworkTab()
     m_nicTable->verticalHeader()->setVisible(false);
     m_nicTable->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     m_nicTable->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);
-    layout->addWidget(m_nicTable, 1);
+    m_nicTable->setMinimumWidth(0);
+    grid.addFull(m_nicTable);
+    grid.setRowStretch(grid.lastRow(), 1);
 
-    auto *buttons = new QHBoxLayout;
     m_addNicButton = new QPushButton(tr("添加网卡…"), page);
     m_removeNicButton = new QPushButton(tr("移除网卡"), page);
-    buttons->addWidget(m_addNicButton);
-    buttons->addWidget(m_removeNicButton);
-    buttons->addStretch();
-    layout->addLayout(buttons);
+    grid.addActionRow({m_addNicButton, m_removeNicButton}, ConfigGrid::Span::Full);
+
+    layout->addLayout(grid.layout(), 1);
 
     connect(m_natButton, &QPushButton::clicked, this, &VmDetailPage::connectNat);
     connect(m_hostOnlyButton, &QPushButton::clicked, this, &VmDetailPage::connectHostOnly);
@@ -797,30 +811,36 @@ QWidget *VmDetailPage::buildBootTab()
     auto *page = new QWidget(this);
     page->setObjectName(QStringLiteral("configTabPage"));
     auto *layout = new QVBoxLayout(page);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(12);
+
+    ConfigGrid grid(page);
+
+    // ---------------- 引导顺序 ----------------
+    grid.addBlockTitle(tr("引导顺序"));
 
     m_bootList = new QListWidget(page);
     m_bootList->setObjectName(QStringLiteral("bootList"));
-    layout->addWidget(m_bootList, 1);
+    grid.addFull(m_bootList);
+    grid.setRowStretch(grid.lastRow(), 1);
 
-    auto *orderButtons = new QHBoxLayout;
     auto *up = new QPushButton(tr("上移"), page);
     auto *down = new QPushButton(tr("下移"), page);
     m_applyBootButton = new QPushButton(tr("保存引导顺序（重启后生效）"), page);
-    orderButtons->addWidget(up);
-    orderButtons->addWidget(down);
-    orderButtons->addWidget(m_applyBootButton);
-    orderButtons->addStretch();
-    layout->addLayout(orderButtons);
+    grid.addActionRow({up, down, m_applyBootButton}, ConfigGrid::Span::Full);
 
-    m_autostartCheck = new QCheckBox(tr("开机自启（立即生效）"), page);
+    // ---------------- 自启 ----------------
+    grid.addBlockTitle(tr("自启"));
+
+    m_autostartCheck = new QCheckBox(tr("立即生效（无需重启）"), page);
     m_autostartCheck->setObjectName(QStringLiteral("autostart"));
-    layout->addWidget(m_autostartCheck);
+    grid.addField(tr("开机自启"), m_autostartCheck);
 
-    auto *note = new QLabel(
-        tr("引导顺序为冷修改，保存后需重启虚拟机生效；自启开关立即写入。"), page);
-    note->setWordWrap(true);
-    layout->addWidget(note);
-    layout->addStretch();
+    // 说明：静态文字，折叠成一行。
+    grid.addNote(tr("引导顺序为冷修改，保存后需重启虚拟机生效；自启开关立即写入。"),
+                 ConfigGrid::Span::Full);
+
+    layout->addLayout(grid.layout(), 1);
 
     connect(up, &QPushButton::clicked, this, [this] {
         const int row = m_bootList->currentRow();
@@ -853,67 +873,25 @@ QWidget *VmDetailPage::buildDisplayTab()
     // 原实现把「显卡型号 / SPICE」addRow 之后立刻 addLayout(form)，
     // 后面「SPICE 共享目录 / SMB 共享目录」又 addRow 回同一个 form，
     // 于是这两行被排到了「文件互通」标题之下、却仍按顶部表单的列宽对齐——
-    // 视觉上就是一堆东倒西歪的字段。栅格能保证所有字段共用一条标签列。
-    auto *grid = new QGridLayout;
-    grid->setContentsMargins(0, 0, 0, 0);
-    grid->setHorizontalSpacing(16);
-    grid->setVerticalSpacing(9);
-    grid->setColumnStretch(0, 0);
-    grid->setColumnStretch(1, 1);
-
-    int row = 0;
-    const auto addField = [&](const QString &label, QWidget *field) {
-        auto *caption = new QLabel(label, page);
-        caption->setObjectName(QStringLiteral("configFieldLabel"));
-        // 标签列定宽：默认 Preferred 策略会让这一列吃掉全部富余宽度，
-        // 值列被推到卡片最右边，中间留下一大片空白。固定 112 后标签紧贴值。
-        caption->setFixedWidth(100);
-        caption->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
-        grid->addWidget(caption, row, 0, Qt::AlignLeft | Qt::AlignVCenter);
-        grid->addWidget(field, row, 1);
-        ++row;
-    };
-    bool firstBlock = true;
-    const auto addBlockTitle = [&](const QString &title) {
-        // 块之间加一条细分隔线，扫读时能看出「显卡 / 文件互通 / 客机工具」是三件事。
-        // 第一个块不加：卡片顶部本来就有边，再一道线就成了双线。
-        if (!firstBlock) {
-            auto *separator = new QFrame(page);
-            separator->setObjectName(QStringLiteral("configSeparator"));
-            separator->setFrameShape(QFrame::HLine);
-            separator->setFixedHeight(1);
-            grid->addWidget(separator, row, 0, 1, 2);
-            ++row;
-        }
-        firstBlock = false;
-
-        auto *titleLabel = new QLabel(title, page);
-        titleLabel->setObjectName(QStringLiteral("configSubTitle"));
-        grid->addWidget(titleLabel, row, 0, 1, 2, Qt::AlignLeft);
-        ++row;
-    };
-    // 动作行、状态行、说明都放进「值列」，与它描述的字段左边缘对齐。
-    const auto addValue = [&](QWidget *widget) {
-        // 不加对齐约束：带对齐的控件不会撑满格子，wordWrap 的标签就按不到列宽，
-        // 结果是「尚未下载 Windows 客机工具盘…」被截成「尚未下载 Windows 客」。
-        grid->addWidget(widget, row, 1);
-        ++row;
-    };
+    // 视觉上就是一堆东倒西歪的字段。
+    // 现在六个分节共用 ConfigGrid：标签列定宽、块标题带分隔线、
+    // 动作行与值列左边缘对齐，改一次全部分节生效。
+    ConfigGrid grid(page);
 
     // ---------------- 显卡 ----------------
-    addBlockTitle(tr("显卡"));
+    grid.addBlockTitle(tr("显卡"));
 
     m_videoCombo = new QComboBox(page);
     m_videoCombo->setObjectName(QStringLiteral("videoCombo"));
     for (const QString &model : vmconfiglogic::videoModels())
         m_videoCombo->addItem(model);
     m_videoCombo->setFixedWidth(180);
-    addField(tr("型号"), m_videoCombo);
+    grid.addField(tr("型号"), m_videoCombo);
 
     m_spiceInfo = new QLabel(QStringLiteral("-"), page);
     m_spiceInfo->setWordWrap(true);
     m_spiceInfo->setObjectName(QStringLiteral("configFieldValue"));
-    addField(tr("SPICE"), m_spiceInfo);
+    grid.addFieldFilled(tr("SPICE"), m_spiceInfo);
 
     auto *videoActions = new QHBoxLayout;
     videoActions->setSpacing(8);
@@ -926,15 +904,15 @@ QWidget *VmDetailPage::buildDisplayTab()
     videoActions->addStretch();
     auto *videoActionsBox = new QWidget(page);
     videoActionsBox->setLayout(videoActions);
-    addValue(videoActionsBox);
+    grid.addValue(videoActionsBox);
 
-    addValue(makeNoteBlock(
+    grid.addNote(
         tr("剪贴板、自动分辨率与声音需要 guest 内安装 vdagent（Linux）或 virtio-win 工具"
-           "（Windows）；宿主侧通道已在模板中内置。"),
-        page));
+           "（Windows）；宿主侧通道已在模板中内置。")
+        );
 
     // ---------------- 文件互通 ----------------
-    addBlockTitle(tr("文件互通"));
+    grid.addBlockTitle(tr("文件互通"));
 
     auto *spiceRow = new QWidget(page);
     auto *spiceLayout = new QHBoxLayout(spiceRow);
@@ -949,7 +927,7 @@ QWidget *VmDetailPage::buildDisplayTab()
     spiceLayout->addWidget(m_sharedFolderEdit, 1);
     spiceLayout->addWidget(chooseShare);
     spiceLayout->addWidget(clearShare);
-    addField(tr("SPICE 共享目录"), spiceRow);
+    grid.addFieldFilled(tr("SPICE 共享目录"), spiceRow);
 
     auto *smbRow = new QWidget(page);
     auto *smbLayout = new QHBoxLayout(smbRow);
@@ -962,7 +940,7 @@ QWidget *VmDetailPage::buildDisplayTab()
     auto *chooseSmb = new QPushButton(tr("选择目录…"), smbRow);
     smbLayout->addWidget(m_smbFolderEdit, 1);
     smbLayout->addWidget(chooseSmb);
-    addField(tr("SMB 共享目录"), smbRow);
+    grid.addFieldFilled(tr("SMB 共享目录"), smbRow);
 
     auto *smbActions = new QHBoxLayout;
     smbActions->setSpacing(8);
@@ -978,25 +956,25 @@ QWidget *VmDetailPage::buildDisplayTab()
     smbActions->addStretch();
     auto *smbActionsBox = new QWidget(page);
     smbActionsBox->setLayout(smbActions);
-    addValue(smbActionsBox);
+    grid.addValue(smbActionsBox);
 
     m_smbUrlLabel = new QLabel(page);
     m_smbUrlLabel->setObjectName(QStringLiteral("configFieldValue"));
     m_smbUrlLabel->setWordWrap(true);
     m_smbUrlLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
     m_smbUrlLabel->setAlignment(Qt::AlignLeft | Qt::AlignTop);
-    addValue(m_smbUrlLabel);
+    grid.addValue(m_smbUrlLabel);
 
-    addValue(makeNoteBlock(
+    grid.addNote(
         tr("SPICE 共享目录通过 virt-viewer 的文件通道提供给客机：Linux 客机需安装 "
            "spice-vdagent（剪贴板）和 spice-webdavd（共享目录）；Windows 客机需安装 "
            "spice-guest-tools（剪贴板/自动分辨率）和 spice-webdavd（共享目录，两者是独立安装包）。"
            "也可直接把文件拖入显示窗口传输。SMB 共享适合 Windows 98/XP 等无 SPICE 工具的系统："
-           "创建后按上方地址在客机中映射网络驱动器。"),
-        page));
+           "创建后按上方地址在客机中映射网络驱动器。")
+        );
 
     // ---------------- 客机工具 ----------------
-    addBlockTitle(tr("客机工具"));
+    grid.addBlockTitle(tr("客机工具"));
 
     auto *toolsActions = new QHBoxLayout;
     toolsActions->setSpacing(8);
@@ -1010,22 +988,22 @@ QWidget *VmDetailPage::buildDisplayTab()
     toolsActions->addStretch();
     auto *toolsActionsBox = new QWidget(page);
     toolsActionsBox->setLayout(toolsActions);
-    addValue(toolsActionsBox);
+    grid.addValue(toolsActionsBox);
 
     m_toolsStatusLabel = new QLabel(page);
     m_toolsStatusLabel->setObjectName(QStringLiteral("configFieldValue"));
     m_toolsStatusLabel->setWordWrap(true);
     m_toolsStatusLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
     m_toolsStatusLabel->setAlignment(Qt::AlignLeft | Qt::AlignTop);
-    addValue(m_toolsStatusLabel);
+    grid.addValue(m_toolsStatusLabel);
 
-    addValue(makeNoteBlock(
+    grid.addNote(
         tr("Windows 客机工具盘包含 spice-guest-tools（剪贴板/自动分辨率）和 "
            "spice-webdavd（共享目录）安装包，挂载后在客机光驱中依次运行即可，需 Windows 7 及以上；"
-           "Windows 98/XP 不支持。Linux 客机请复制命令到客机终端执行。"),
-        page));
+           "Windows 98/XP 不支持。Linux 客机请复制命令到客机终端执行。")
+        );
 
-    layout->addLayout(grid);
+    layout->addLayout(grid.layout());
     layout->addStretch();
 
     connect(chooseShare, &QPushButton::clicked, this, &VmDetailPage::chooseSharedFolder);
@@ -1141,14 +1119,14 @@ void VmDetailPage::setDetail(const QString &name, const libvirtdata::DomainDetai
             ipParts << tr("%1：%2").arg(nic.source, nic.ip);
     }
     if (!ipParts.isEmpty()) {
-        m_ipLabel->setText(tr("IP：%1").arg(ipParts.join(tr("；"))));
+        m_ipLabel->setText(ipParts.join(tr("；")));
     } else if (detail.ip.isEmpty()) {
         const bool running = detail.state == vmstate::PowerState::Running
                              || detail.state == vmstate::PowerState::Paused;
-        m_ipLabel->setText(running ? tr("IP：未获取（等待 DHCP 租约）")
-                                   : tr("IP：虚拟机未运行"));
+        m_ipLabel->setText(running ? tr("未获取（等待 DHCP 租约）")
+                                   : tr("虚拟机未运行"));
     } else {
-        m_ipLabel->setText(tr("IP：%1").arg(detail.ip));
+        m_ipLabel->setText(detail.ip);
     }
 
     // 引导顺序与自启
