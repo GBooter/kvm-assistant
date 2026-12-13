@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>环境管家 · 块状状态卡片 v3</title>
+<style>
+:root{
+  --canvas:#e9edf0;
+  --bg:#f2f5f7; --surface:#ffffff; --surface-2:#f7f9fa; --surface-3:#eef2f4;
+  --border:#e1e7ea; --hair:#eef2f4; --border-2:#cfd8dd;
+  --t1:#16212b; --t2:#5b6b78; --t3:#5f6b76; --t4:#8794a0;
+  --brand:#0a6e66; --brand-hover:#085a54;
+  --success:#0f7a3a; --danger:#c62828;
+  --ok-bg:#e8f7ee;  --ok-bd:#c2e5d0;  --ok-ic:#0f7a3a;  --ok-icbg:rgba(15,122,58,.11);
+  --warn-bg:#fff4e2;--warn-bd:#edd8b2;--warn-ic:#9a5f08;--warn-icbg:rgba(154,95,8,.11);
+  --bad-bg:#fdecea; --bad-bd:#f2cac6; --bad-ic:#c62828; --bad-icbg:rgba(198,40,40,.10);
+  --shadow-1:0 1px 2px rgba(16,32,48,.06);
+  --shadow-2:0 10px 30px rgba(16,32,48,.10),0 2px 6px rgba(16,32,48,.06);
+  --font:"Noto Sans CJK SC","Noto Sans SC","Source Han Sans SC",system-ui,"Segoe UI",sans-serif;
+  --mono:"JetBrains Mono","DejaVu Sans Mono",ui-monospace,monospace;
+}
+[data-theme="dark"]{
+  --canvas:#0d1114;
+  --bg:#14181c; --surface:#1f252a; --surface-2:#252c32; --surface-3:#2d353c;
+  --border:#354049; --hair:#2a323a; --border-2:#45525c;
+  --t1:#e8edf1; --t2:#aab7c2; --t3:#9fadb8; --t4:#7d8b97;
+  --brand:#5dcaa5; --brand-hover:#7ddcbb;
+  --ok-bg:#16281f;  --ok-bd:#27503a;  --ok-ic:#4ade80;  --ok-icbg:rgba(74,222,128,.13);
+  --warn-bg:#33260f;--warn-bd:#54401b;--warn-ic:#fbbf24;--warn-icbg:rgba(251,191,36,.13);
+  --bad-bg:#3a1e1e; --bad-bd:#61302c; --bad-ic:#fa8b8b; --bad-icbg:rgba(250,139,139,.13);
+  --shadow-1:0 1px 2px rgba(0,0,0,.4);
+  --shadow-2:0 18px 50px rgba(0,0,0,.55),0 2px 8px rgba(0,0,0,.4);
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--canvas);font-family:var(--font);color:var(--t1);
+  -webkit-font-smoothing:antialiased;padding:22px 0 34px;transition:background .2s}
+svg.ic{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;
+  stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+/* ============ 演示条（非应用 UI） ============ */
+.demo-bar{width:1080px;margin:0 auto 14px;display:flex;align-items:center;gap:10px;
+  font-size:12px;color:#5b6b78}
+.demo-tag{font:600 10px/1 var(--mono);letter-spacing:.14em;color:#7c8b96;
+  border:1px solid #cfd8dd;border-radius:4px;padding:5px 7px;background:#fff}
+.demo-gap{flex:1}
+.seg{display:flex;padding:2px;background:#dfe5e9;border-radius:7px}
+.seg button{border:0;background:transparent;font:500 12px/1 var(--font);color:#5b6b78;
+  padding:6px 11px;border-radius:5px;cursor:pointer;transition:.15s}
+.seg button[aria-pressed="true"]{background:#fff;color:#16212b;box-shadow:0 1px 2px rgba(16,32,48,.12)}
+.seg button:hover{color:#16212b}
+
+/* ============ 窗口 ============ */
+.stage{width:1080px;margin:0 auto;transform-origin:top center}
+.window{width:1080px;height:720px;background:var(--bg);border:1px solid var(--border-2);
+  border-radius:10px;overflow:hidden;display:flex;flex-direction:column;
+  box-shadow:var(--shadow-2);color:var(--t1)}
+
+/* ---- 标题栏 ---- */
+.titlebar{height:48px;flex:none;display:grid;grid-template-columns:1fr auto 1fr;
+  align-items:center;padding:0 12px 0 16px;background:var(--surface);
+  border-bottom:1px solid var(--border)}
+.applogo{width:26px;height:26px;border-radius:7px;display:grid;place-items:center;
+  background:linear-gradient(145deg,#0f8b7e,#08564f);color:#fff;
+  box-shadow:0 1px 3px rgba(10,110,102,.35)}
+.applogo svg{width:15px;height:15px}
+.nav{display:flex;gap:2px;padding:2px;background:var(--surface-3);border-radius:8px}
+.nav a{display:flex;align-items:center;height:30px;padding:0 15px;border-radius:6px;
+  font-size:13px;font-weight:500;color:var(--t2);text-decoration:none;transition:.15s}
+.nav a:hover{color:var(--t1)}
+.nav a[aria-current="page"]{background:var(--surface);color:var(--brand);font-weight:600;
+  box-shadow:var(--shadow-1)}
+.winright{display:flex;align-items:center;justify-content:flex-end;gap:4px}
+.iconbtn{width:28px;height:28px;display:grid;place-items:center;border:0;border-radius:6px;
+  background:transparent;color:var(--t2);cursor:pointer;transition:.15s}
+.iconbtn:hover{background:var(--surface-3);color:var(--t1)}
+.iconbtn.close:hover{background:var(--danger);color:#fff}
+.vsep{width:1px;height:16px;background:var(--border);margin:0 6px}
+
+/* ============ 主体 ============ */
+.body{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;
+  padding:16px 20px;overflow:auto}
+
+/* ---- 结论条 ---- */
+.hero{flex:none;height:52px;display:flex;align-items:center;gap:12px;padding:0 14px 0 16px;
+  background:var(--surface);border:1px solid var(--border);border-radius:12px;
+  box-shadow:var(--shadow-1)}
+.hero .hicon{width:26px;height:26px;border-radius:50%;flex:none;display:grid;place-items:center;
+  background:var(--ok-icbg);color:var(--ok-ic)}
+.hero .hicon svg{width:15px;height:15px;stroke-width:2.4}
+.hero h1{margin:0;font-size:17px;font-weight:700;letter-spacing:-.2px;white-space:nowrap}
+.hero .hmeta{margin-left:6px;font-size:11.5px;color:var(--t3);display:flex;align-items:center;
+  gap:8px;min-width:0;overflow:hidden;white-space:nowrap}
+.hero .hmeta i{width:1px;height:10px;background:var(--border-2);flex:none}
+.hero .hact{margin-left:auto;flex:none}
+
+/* ---- 分组 ---- */
+.group{display:flex;flex-direction:column;gap:8px}
+.glabel{display:flex;align-items:center;gap:9px;height:16px;
+  font-size:10.5px;font-weight:600;letter-spacing:.1em;color:var(--t3)}
+.glabel .ln{flex:1;height:1px;background:var(--border)}
+.glabel .cnt{font-family:var(--mono);font-size:10px;font-weight:600;color:var(--t4);
+  font-variant-numeric:tabular-nums;letter-spacing:0}
+.glabel .cnt b{font-weight:600;color:var(--success)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+
+/* ---- 状态块 ---- */
+.blk{position:relative;height:130px;display:flex;flex-direction:column;
+  padding:13px 15px 13px;border-radius:12px;border:1px solid var(--bx-bd);
+  background:var(--bx-bg);transition:border-color .15s,box-shadow .15s,background .2s}
+.blk::after{content:"";position:absolute;inset:0;border-radius:11px;pointer-events:none;
+  background:linear-gradient(180deg,rgba(255,255,255,.42),rgba(255,255,255,0) 46%)}
+[data-theme="dark"] .blk::after{background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,0) 46%)}
+.blk.ok{--bx-bg:var(--ok-bg);--bx-bd:var(--ok-bd);--bx-ic:var(--ok-ic);--bx-icbg:var(--ok-icbg)}
+.blk.warn{--bx-bg:var(--warn-bg);--bx-bd:var(--warn-bd);--bx-ic:var(--warn-ic);--bx-icbg:var(--warn-icbg)}
+.blk.bad{--bx-bg:var(--bad-bg);--bx-bd:var(--bad-bd);--bx-ic:var(--bad-ic);--bx-icbg:var(--bad-icbg)}
+.blk .top{display:flex;align-items:center;gap:8px;position:relative;z-index:1}
+.blk .bicon{width:26px;height:26px;border-radius:50%;flex:none;display:grid;place-items:center;
+  background:var(--bx-icbg);color:var(--bx-ic)}
+.blk .bicon svg{width:14px;height:14px;stroke-width:2.4}
+.blk .badge{margin-left:auto;font-size:10.5px;font-weight:600;letter-spacing:.02em;
+  padding:3px 7px;border-radius:5px;color:var(--bx-ic);
+  background:var(--surface);border:1px solid var(--bx-bd)}
+.blk .name{margin:11px 0 0;font-size:13.5px;font-weight:600;letter-spacing:-.1px;
+  color:var(--t1);position:relative;z-index:1}
+.blk .desc{margin:5px 0 0;font-size:11.5px;line-height:1.5;color:var(--t2);
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+  position:relative;z-index:1}
+.blk .desc .mono{font-family:var(--mono);font-size:10.5px;color:var(--t3)}
+.blk.warn .desc,.blk.bad .desc{-webkit-line-clamp:1}
+.blk .fix{margin-top:auto;padding-top:5px;display:none;align-items:center;gap:4px;
+  font-size:11.5px;font-weight:600;color:var(--bx-ic);background:none;border:0;
+  cursor:pointer;position:relative;z-index:1;align-self:flex-start}
+.blk .fix svg{width:12px;height:12px;stroke-width:2.2}
+.blk .fix:hover{text-decoration:underline;text-underline-offset:2px}
+.blk.warn .fix,.blk.bad .fix{display:inline-flex}
+.blk.bad:hover{border-color:var(--bad-ic);box-shadow:0 2px 8px rgba(198,40,40,.10)}
+.blk.warn:hover{border-color:var(--warn-ic);box-shadow:0 2px 8px rgba(154,95,8,.10)}
+
+/* ---- 版本脚注 ---- */
+.version{flex:none;height:26px;display:flex;align-items:center;gap:8px;
+  padding:0 2px;font-size:11px;color:var(--t3);white-space:nowrap;overflow:hidden}
+.version .lbl{font-weight:600;color:var(--t4);letter-spacing:.04em;font-size:10.5px}
+.version .sep{color:var(--border-2)}
+.version .v{font-family:var(--mono);font-size:10.5px;color:var(--t3);font-variant-numeric:tabular-nums}
+.version .hint{margin-left:auto;font-size:10.5px;color:var(--t4);display:flex;align-items:center}
+.version .hint .ln{display:inline-block;width:14px;height:1px;background:var(--border-2);
+  margin-right:7px}
+
+/* ============ 按钮 ============ */
+.btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 13px;
+  border-radius:8px;font-size:12.5px;font-weight:500;font-family:var(--font);
+  border:1px solid var(--border-2);background:var(--surface);color:var(--t1);
+  cursor:pointer;transition:.14s;white-space:nowrap}
+.btn:hover{background:var(--surface-2);border-color:var(--t4)}
+.btn svg{width:14px;height:14px;stroke-width:1.8}
+.btn.sm{height:28px;padding:0 11px;font-size:12px;border-radius:7px}
+.btn.primary{background:var(--brand);border-color:var(--brand);color:#fff;
+  box-shadow:0 1px 2px rgba(10,110,102,.28)}
+.btn.primary:hover{background:var(--brand-hover);border-color:var(--brand-hover)}
+[data-theme="dark"] .btn.primary{color:#0d1512;box-shadow:none}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--t2)}
+.btn.ghost:hover{background:var(--surface-3);color:var(--t1);border-color:transparent}
+.btn.danger{color:var(--danger);border-color:rgba(198,40,40,.28);
+  background:var(--surface)}
+.btn.danger:hover{background:#fdecea;border-color:var(--danger)}
+[data-theme="dark"] .btn.danger{border-color:rgba(250,139,139,.34)}
+[data-theme="dark"] .btn.danger:hover{background:#3a1e1e}
+.btn:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+
+/* ============ 底栏 ============ */
+.actionbar{flex:none;height:56px;display:flex;align-items:center;gap:8px;
+  padding:0 20px;background:var(--surface);border-top:1px solid var(--border)}
+.actionbar .divider{width:1px;height:20px;background:var(--border);margin:0 4px}
+.actionbar .hint{margin-left:auto;font-size:11px;color:var(--t4);display:flex;
+  align-items:center;gap:6px}
+.kbd{font-family:var(--mono);font-size:10px;color:var(--t3);border:1px solid var(--border-2);
+  border-bottom-width:2px;border-radius:4px;padding:1px 5px;background:var(--surface-2)}
+.actionbar .danger-zone{margin-left:26px;padding-left:18px;display:flex;align-items:center;
+  border-left:1px solid var(--border);height:32px}
+
+/* ---- 异常态 ---- */
+.window.err .hero .hicon{background:var(--bad-icbg);color:var(--bad-ic)}
+.window.err .glabel .cnt b{color:var(--danger)}
+
+/* ============ 图例 ============ */
+.legend{width:1080px;margin:16px auto 0;display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.lg{background:#fff;border:1px solid #dbe2e6;border-radius:9px;padding:10px 12px}
+.lg b{display:block;font-size:11.5px;font-weight:600;color:#16212b;margin-bottom:3px}
+.lg span{font-size:10.5px;line-height:1.5;color:#5b6b78}
+</style>
+</head>
+<body>
+
+<div class="demo-bar">
+  <span class="demo-tag">PROTOTYPE v3</span>
+  <div class="seg" id="stateSeg">
+    <button data-state="ok" aria-pressed="true">全部正常</button>
+    <button data-state="err" aria-pressed="false">1 异常 + 1 待处理</button>
+  </div>
+  <div class="demo-gap"></div>
+  <div class="seg" id="themeSeg">
+    <button data-theme="light" aria-pressed="true">亮色</button>
+    <button data-theme="dark" aria-pressed="false">暗色</button>
+  </div>
+</div>
+
+<div class="stage">
+<div class="window" id="win" data-theme="light">
+
+  <header class="titlebar">
+    <div class="brandlock">
+      <span class="applogo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2.5" y="4" width="19" height="12.5" rx="2"></rect>
+          <path d="M8.5 20.5h7M12 16.5v4"></path>
+        </svg>
+      </span>
+    </div>
+    <nav class="nav">
+      <a href="#" aria-current="page">环境管家</a>
+      <a href="#">虚拟机</a>
+      <a href="#">ISO 与存储</a>
+    </nav>
+    <div class="winright">
+      <button class="iconbtn" title="设置">
+        <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"></circle>
+          <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H10a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V10a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"></path></svg>
+      </button>
+      <span class="vsep"></span>
+      <button class="iconbtn" title="菜单">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"></path></svg>
+      </button>
+      <button class="iconbtn" title="最小化">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M6 12h12"></path></svg>
+      </button>
+      <button class="iconbtn" title="最大化">
+        <svg class="ic" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"></rect></svg>
+      </button>
+      <button class="iconbtn close" title="关闭">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"></path></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="body">
+
+    <!-- 结论条 -->
+    <div class="hero">
+      <span class="hicon" id="hIcon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"></path></svg>
+      </span>
+      <h1 id="hTitle">环境已就绪</h1>
+      <div class="hmeta">
+        <span id="hPass">九项检测全部通过</span><i></i>
+        <span>8 线程</span><i></i><span>15.4 GiB</span><i></i><span>4 个存储池</span><i></i>
+        <span class="mono">检测于 16:02:21</span>
+      </div>
+      <div class="hact">
+        <button class="btn ghost sm">
+          <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"></path>
+            <path d="M20 5.5V11h-5.5"></path></svg>重新检测
+        </button>
+      </div>
+    </div>
+
+    <!-- 组 1：硬件与内核 -->
+    <div class="group">
+      <div class="glabel"><span>硬件与内核</span><span class="ln"></span>
+        <span class="cnt"><b id="gc1">3</b> / 3</span></div>
+      <div class="grid">
+        <div class="blk ok">
+          <div class="top">
+            <span class="bicon"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"></path></svg></span>
+            <span class="badge">正常</span>
+          </div>
+          <p class="name">CPU 虚拟化</p>
+          <p class="desc">VT-x 已启用，8 线程可用于硬件加速</p>
+        </div>
+        <div class="blk ok">
+          <div class="top">
+            <span class="bicon"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"></path></svg></span>
+            <span class="badge">正常</span>
+          </div>
+          <p class="name">KVM 内核模块</p>
+          <p class="desc"><span class="mono">kvm</span> 模块已加载，内核可直接调度虚拟化</p>
+        </div>
+        <div class="blk ok">
+          <div class="top">
+            <span class="bicon"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"></path></svg></span>
+            <span class="badge">正常</span>
+          </div>
+          <p class="name">/dev/kvm 设备</p>
+          <p class="desc">设备存在，<span class="mono">kvm</span> 组可读写</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- 组 2：服务与权限 -->
+    <div class="group">
+      <div class="glabel"><span>服务与权限</span><span class="ln"></span>
+        <span class="cnt"><b id="gc2">3</b> / 3</span></div>
+      <div class="grid">
+        <div class="blk ok">
+          <div class="top">
+            <span class="bicon"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"></path></svg></span>
+            <span class="badge">正常</span>
+          </div>
+          <p class="name">组件包</p>
+          <p class="desc"><span class="mono">qemu · libvirt · ovmf · swtpm</span> 均已安装</p>
+        </div>
+        <div class="blk ok">
+          <div class="top">
+            <span class="bicon"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"></path></svg></span>
+            <span class="badge">正常</span>
+          </div>
+          <p class="name">libvirtd 服务</p>
+          <p class="desc"><span class="mono">active (running)</span>，开机自启已开启</p>
+        </div>
+        <div class="blk ok" id="b6">
+          <div class="top">
+            <span class="bicon" id="b6i"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"></path></svg></span>
+            <span class="badge" id="b6b">正常</span>
+          </div>
+          <p class="name">用户组权限</p>
+          <p class="desc" id="b6d">当前用户已在 <span class="mono">libvirt</span> 组，可免 sudo 管理虚拟机</p>
+          <button class="fix">加入用户组<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"></path></svg></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 组 3：资源与就绪 -->
+    <div class="group">
+      <div class="glabel"><span>资源与就绪</span><span class="ln"></span>
+        <span class="cnt"><b id="gc3">3</b> / 3</span></div>
+      <div class="grid">
+        <div class="blk ok">
+          <div class="top">
+            <span class="bicon"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"></path></svg></span>
+            <span class="badge">正常</span>
+          </div>
+          <p class="name">default 网络</p>
+          <p class="desc">NAT 网络已激活，虚拟机可访问外网</p>
+        </div>
+        <div class="blk ok" id="b8">
+          <div class="top">
+            <span class="bicon" id="b8i"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"></path></svg></span>
+            <span class="badge" id="b8b">正常</span>
+          </div>
+          <p class="name">default 存储池</p>
+          <p class="desc" id="b8d">已激活，可用 <span class="mono">19.0 GiB</span></p>
+          <button class="fix">重新激活<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"></path></svg></button>
+        </div>
+        <div class="blk ok">
+          <div class="top">
+            <span class="bicon"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"></path></svg></span>
+            <span class="badge">正常</span>
+          </div>
+          <p class="name">Win11 就绪度</p>
+          <p class="desc">OVMF、vTPM 与 virtio 驱动齐备</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- 版本脚注 -->
+    <div class="version">
+      <span class="lbl">组件版本</span>
+      <span class="v">QEMU 8.2.0</span><span class="sep">·</span>
+      <span class="v">libvirt 9.10.0</span><span class="sep">·</span>
+      <span class="v">OVMF 2024.08</span><span class="sep">·</span>
+      <span class="v">swtpm 0.7.0-rc2</span>
+      <span class="hint"><span class="ln"></span>以 deepin 官方仓库为准</span>
+    </div>
+  </div>
+
+  <footer class="actionbar">
+    <button class="btn" id="btnInstall">
+      <svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"></path>
+        <path d="M4 19h16"></path></svg>一键安装
+    </button>
+    <button class="btn" id="btnFix">
+      <svg viewBox="0 0 24 24"><path d="M14.5 6.5a3.5 3.5 0 1 0 4.6 4.6L21 6l-2.5-2.5-3.9 3z"></path>
+        <path d="M13 9L4 18l2 2 9-9"></path></svg>一键修复
+    </button>
+    <span class="divider"></span>
+    <button class="btn primary" id="btnUpd">
+      <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"></path>
+        <path d="M20 5.5V11h-5.5"></path></svg>检查升级
+    </button>
+    <button class="btn">
+      <svg viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="8" ry="3"></ellipse>
+        <path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6"></path>
+        <path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"></path></svg>镜像源
+    </button>
+    <span class="hint"><span class="kbd">Ctrl</span><span class="kbd">R</span> 重新检测</span>
+    <div class="danger-zone">
+      <button class="btn danger">
+        <svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V5h6v2M6 7l1 12h10l1-12"></path></svg>
+        卸载环境
+      </button>
+    </div>
+  </footer>
+
+</div>
+</div>
+
+<div class="legend">
+  <div class="lg"><b>整块染色</b><span>正常=淡绿、待处理=淡黄、异常=淡红，状态在第一眼就被看见。</span></div>
+  <div class="lg"><b>三通道状态</b><span>底色 + 图标形状 + 徽章文字并行，色弱与暗色下同样可辨。</span></div>
+  <div class="lg"><b>块内给结论</b><span>异常块底部直挂"加入用户组 / 重新激活"，不必再翻页找原因。</span></div>
+  <div class="lg"><b>338 × 130 定尺</b><span>图标顶对齐、明细贴底，九块同尺寸也不显得空荡。</span></div>
+</div>
+
+<script>
+const win = document.getElementById('win');
+const stateSeg = document.getElementById('stateSeg');
+const themeSeg = document.getElementById('themeSeg');
+
+const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"></path></svg>';
+const ALERT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7.5v6M12 16.8v.4"></path><circle cx="12" cy="12" r="9"></circle></svg>';
+
+function paint(id, state){
+  const blk = document.getElementById(id);
+  blk.classList.remove('ok','warn','bad');
+  blk.classList.add(state);
+  document.getElementById(id + 'i').innerHTML = state === 'ok' ? CHECK : ALERT;
+  document.getElementById(id + 'b').textContent =
+    state === 'bad' ? '异常' : (state === 'warn' ? '待处理' : '正常');
+}
+
+function setState(s){
+  const err = s === 'err';
+  win.classList.toggle('err', err);
+
+  paint('b6', err ? 'bad' : 'ok');
+  paint('b8', err ? 'warn' : 'ok');
+
+  document.getElementById('b6d').innerHTML = err
+    ? '不在 <span class="mono">libvirt</span> 组，创建虚拟机将失败'
+    : '当前用户已在 <span class="mono">libvirt</span> 组，可免 sudo 管理虚拟机';
+  document.getElementById('b8d').innerHTML = err
+    ? '存储池未激活，无法新建磁盘'
+    : '已激活，可用 <span class="mono">19.0 GiB</span>';
+
+  document.getElementById('hIcon').innerHTML = err ? ALERT : CHECK;
+  document.getElementById('hTitle').textContent = err ? '2 项需要处理' : '环境已就绪';
+  document.getElementById('hPass').textContent = err
+    ? '7 项通过 · 1 项异常 · 1 项待处理' : '九项检测全部通过';
+
+  document.getElementById('gc2').textContent = err ? '2' : '3';
+  document.getElementById('gc3').textContent = err ? '2' : '3';
+
+  document.getElementById('btnFix').classList.toggle('primary', err);
+  document.getElementById('btnUpd').classList.toggle('primary', !err);
+
+  document.querySelectorAll('#stateSeg button').forEach(b =>
+    b.setAttribute('aria-pressed', String(b.dataset.state === s)));
+}
+
+stateSeg.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; setState(b.dataset.state);
+});
+themeSeg.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  win.dataset.theme = b.dataset.theme;
+  document.querySelectorAll('#themeSeg button').forEach(x =>
+    x.setAttribute('aria-pressed', String(x.dataset.theme === b.dataset.theme)));
+});
+
+function fit(){
+  const stage = document.querySelector('.stage');
+  const legend = document.querySelector('.legend');
+  const bar = document.querySelector('.demo-bar');
+  const s = Math.min(1, (window.innerWidth - 24) / 1080);
+  stage.style.transform = 'scale(' + s + ')';
+  stage.style.height = (720 * s) + 'px';
+  [legend, bar].forEach(el => { el.style.width = (1080 * s) + 'px'; });
+}
+window.addEventListener('resize', fit); fit();
+</script>
+</body>
+</html>
