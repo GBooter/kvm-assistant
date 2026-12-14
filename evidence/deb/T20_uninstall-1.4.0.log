@@ -1,0 +1,21 @@
+== before purge ==
+APP_STOPPED
+Status: install ok installed / Version: 1.4.0-1 (见 T20_install-1.4.0.log)
+== purge ==
+PURGE_RC=0
+== pkg gone ==
+dpkg-query: 没有找到与 kvm-assistant 相匹配的软件包
+dpkg-query: 没有找到与 kvm-assistant 相匹配的软件包
+== residue check ==
+clean: /usr/bin/kvm-assistant
+clean: /usr/lib/kvm-assistant
+clean: /usr/share/applications/io.github.kvmassistant.desktop
+clean: /usr/share/dsg/configs/io.github.kvmassistant
+clean: /usr/share/dsg/icons/io.github.kvmassistant.dci
+clean: /usr/share/kvm-assistant
+clean: /usr/share/man/man1/kvm-assistant.1.gz
+clean: /usr/share/polkit-1/actions/org.kvmassistant.setup-helper.policy
+== audit ==
+AUDIT_END
+== tmp cleanup ==
+TMP_CLEAN

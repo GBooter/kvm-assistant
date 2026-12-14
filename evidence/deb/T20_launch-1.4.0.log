@@ -1,0 +1,14 @@
+== dpkg -L key ==
+/usr/bin/kvm-assistant
+/usr/lib/kvm-assistant/setup-helper
+/usr/share/applications/io.github.kvmassistant.desktop
+/usr/share/dsg/configs/io.github.kvmassistant/io.github.kvmassistant.settings.json
+/usr/share/dsg/icons/io.github.kvmassistant.dci
+/usr/share/kvm-assistant/translations/kvm-assistant_zh_CN.qm
+/usr/share/man/man1/kvm-assistant.1.gz
+/usr/share/polkit-1/actions/org.kvmassistant.setup-helper.policy
+== man ==
+/usr/share/man/man1/kvm-assistant.1.gz
+.TH KVM-ASSISTANT 1 "2026-12-14" "KVM Assistant 1.4.0" "User Commands"
+== dconfig ==
+/usr/share/dsg/configs/io.github.kvmassistant/io.github.kvmassistant.settings.json

@@ -1,0 +1,32 @@
+== before ==
+dpkg-query: 系统没有安装软件包 kvm-assistant，因而没有相关的信息
+== install ==
+请输入密码正在选中未选择的软件包 kvm-assistant。
+(正在读取数据库 ... 系统当前共安装有 181100 个文件和目录。)
+准备解压 .../kvm-assistant_1.4.0-1_amd64.deb  ...
+正在解压 kvm-assistant (1.4.0-1) ...
+正在设置 kvm-assistant (1.4.0-1) ...
+正在处理用于 deepin-home-appstore-daemon (9.1.9) 的触发器 ...
+正在处理用于 desktop-file-utils (0.28-1) 的触发器 ...
+正在处理用于 dde-dconfig-daemon (1.0.47) 的触发器 ...
+Configuration trigger detected, reload completed successfully
+正在处理用于 deepin-desktop-theme (1.1.31) 的触发器 ...
+正在处理用于 hicolor-icon-theme (0.17-2) 的触发器 ...
+正在处理用于 man-db (2.13.1-1) 的触发器 ...
+验证成功
+DPKG_RC=0
+== verify ==
+Status: 
+Installed-Size: Size
+Architecture: 
+Version: 
+== audit ==
+AUDIT_END
+== verify (fixed quoting) ==
+Status: install ok installed
+Installed-Size: 3043
+Architecture: amd64
+Version: 1.4.0-1
+== bin version with DISPLAY ==
+kvm-assistant 1.4.0
+VER_RC=0
