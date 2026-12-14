@@ -20,6 +20,8 @@ kvm-assistant (1.4.0-1) unstable; urgency=medium
   * 测试 168 → 200 checks：新增六个分节的栅格断言（字段值紧跟标签列、
     同一分节共用一条基线、表格横跨两列、每节都有块标题）。
 
+ -- KVM Assistant Maintainers <maintainers@example.invalid>  Mon, 14 Dec 2026 07:10:00 +0800
+
 kvm-assistant (1.3.9-1) unstable; urgency=medium
 
   * 列表与文件夹之间不再有一大块空白。QSplitter 按 sizeHint 分配槽位
