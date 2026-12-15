@@ -71,9 +71,9 @@ QString guidanceText(env::Guidance guidance)
         return QStringLiteral("虚拟化能力存在但 /dev/kvm 不存在：请确认虚拟化设备已透传，"
                               "或宿主机已开启嵌套虚拟化；这不是用户组权限问题。");
     case env::Guidance::AddGroups:
-        return QStringLiteral("当前用户不在 libvirt/kvm 组：加入后需注销重新登录才能生效。");
+        return QStringLiteral("当前用户不在 libvirt/kvm 组：加入后需重启系统才能生效。");
     case env::Guidance::Relogin:
-        return QStringLiteral("权限已写入，但当前会话尚未生效：请注销并重新登录。");
+        return QStringLiteral("权限已写入，但当前会话尚未生效：请重启系统。");
     case env::Guidance::InstallPackages:
         return QStringLiteral("缺少 KVM 组件包：可用一键安装补齐。");
     case env::Guidance::RepairPackages:
@@ -96,7 +96,7 @@ QString actionLabel(env::Guidance guidance)
     case env::Guidance::InstallPackages:   return QStringLiteral("一键安装");
     case env::Guidance::RepairPackages:    return QStringLiteral("修复软件包");
     case env::Guidance::AddGroups:         return QStringLiteral("加入用户组");
-    case env::Guidance::Relogin:           return QStringLiteral("重新登录");
+    case env::Guidance::Relogin:           return QStringLiteral("重启生效");
     case env::Guidance::StartService:      return QStringLiteral("启动服务");
     case env::Guidance::DefineNet:
     case env::Guidance::DefinePool:        return QStringLiteral("自动补齐");

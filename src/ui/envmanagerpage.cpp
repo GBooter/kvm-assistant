@@ -221,16 +221,29 @@ EnvManagerPage::EnvManagerPage(LibvirtService *libvirt, QWidget *parent)
     heroRow->addWidget(m_refresh);
     layout->addWidget(hero);
 
-    // ---- 继续安装横幅（方案 §2.1.2；自动续装关闭时作为手动入口）----
+    // ---- 行动横幅：续装入口 / 重登指引（两种模式互斥，见 applyBanner）----
     m_banner = new QFrame(this);
+    m_banner->setObjectName(QStringLiteral("envActionBanner"));
     m_banner->setFrameShape(QFrame::StyledPanel);
     auto *bannerLayout = new QHBoxLayout(m_banner);
-    bannerLayout->setContentsMargins(10, 6, 10, 6);
+    bannerLayout->setContentsMargins(10, 8, 10, 8);
+    bannerLayout->setSpacing(10);
     m_bannerText = new QLabel(m_banner);
+    m_bannerText->setObjectName(QStringLiteral("envBannerText"));
     m_bannerText->setWordWrap(true);
     m_resumeButton = new QPushButton(tr("继续安装"), m_banner);
+    m_resumeButton->setObjectName(QStringLiteral("envBannerResume"));
+    // 重启模式的两个行动入口：自证重检（打破"重启了还提示"的死循环）+ 组快照诊断。
+    m_recheckReloginButton = new QPushButton(tr("我已重启，重新检测"), m_banner);
+    m_recheckReloginButton->setObjectName(QStringLiteral("envBannerRecheck"));
+    m_showSessionGroupsButton = new QPushButton(tr("查看当前会话组"), m_banner);
+    m_showSessionGroupsButton->setObjectName(QStringLiteral("envBannerGroups"));
+    m_recheckReloginButton->hide();
+    m_showSessionGroupsButton->hide();
     bannerLayout->addWidget(m_bannerText, 1);
     bannerLayout->addWidget(m_resumeButton);
+    bannerLayout->addWidget(m_recheckReloginButton);
+    bannerLayout->addWidget(m_showSessionGroupsButton);
     m_banner->hide();
     layout->addWidget(m_banner);
 
@@ -419,7 +432,7 @@ EnvManagerPage::EnvManagerPage(LibvirtService *libvirt, QWidget *parent)
     }
 
     m_install->setToolTip(tr("安装 KVM 组件并完成后续配置（最多两次授权）。"));
-    m_repair->setToolTip(tr("检测缺失项并自动补齐；不会自动重启或注销。"));
+    m_repair->setToolTip(tr("检测缺失项并自动补齐；不会自动重启系统。"));
     m_repairPackages->setToolTip(tr("调用 PackageKit 修复 dpkg 半配置状态（V1 实测通过）。"));
     m_uninstall->setToolTip(tr("卸载 KVM 组件与服务；可选择保留或彻底删除 default 池内磁盘。"));
     m_upgradeCheck->setToolTip(tr("检查 6 个 KVM 组件包的仓库候选版本（只读），"
@@ -479,6 +492,22 @@ EnvManagerPage::EnvManagerPage(LibvirtService *libvirt, QWidget *parent)
         m_banner->hide();
         m_orchestrator->resume();
     });
+    // 重启模式的"重新检测"：重新跑一次 detectAll + resumeDecide。
+    // 用户组真正生效依赖系统重启（注销重登在部分环境不刷新进程组快照），
+    // 这个按钮给已重启的用户一个自证入口；若仍未生效，诊断按钮可看快照。
+    connect(m_recheckReloginButton, &QPushButton::clicked, this, [this] {
+        if (!m_orchestrator)
+            return;
+        m_resumePending = true;
+        applyBanner(BannerMode::None);
+        refresh();                       // 重读九卡（含用户组卡）
+        m_orchestrator->resume();        // 重走状态机判定
+    });
+    connect(m_showSessionGroupsButton, &QPushButton::clicked, this, [this] {
+        const env::SessionGroupInfo info = env::EnvDetector::inspectSessionGroups();
+        QMessageBox::information(this, tr("当前会话的用户组"),
+                                 env::EnvDetector::describeSessionGroups(info));
+    });
     connect(m_uninstall, &QPushButton::clicked, this, [this] {
         if (!m_orchestrator)
             return;
@@ -516,7 +545,7 @@ EnvManagerPage::EnvManagerPage(LibvirtService *libvirt, QWidget *parent)
         if (!manual.isEmpty()) {
             prompt += tr("\n需手动处理（仅提示）：\n%1\n").arg(manual.join(QLatin1Char('\n')));
         }
-        prompt += tr("\n修复过程不会自动重启或注销。是否继续？");
+        prompt += tr("\n修复过程不会自动重启系统。是否继续？");
 
         if (QMessageBox::question(this, tr("一键修复"), prompt,
                                   QMessageBox::Yes | QMessageBox::No,
@@ -626,8 +655,16 @@ void EnvManagerPage::setOrchestrator(SetupOrchestrator *orchestrator)
         updateStageText(text);
         const bool working = setup::stageActive(stage);
         m_progress->setVisible(working);
-        if (working)
-            m_progress->setRange(0, stage == setup::Stage::S1_Installing ? 100 : 0);
+        if (working) {
+            // 安装阶段是确定性进度（0~100），进阶段即归零，避免沿用上一轮残留值
+            // 造成"进度条没反应"的错觉；其余活动阶段用 0~0 忙碌摆动条。
+            if (stage == setup::Stage::S1_Installing) {
+                m_progress->setRange(0, 100);
+                m_progress->setValue(0);
+            } else {
+                m_progress->setRange(0, 0);
+            }
+        }
         m_cancel->setVisible(stage == setup::Stage::S1_Installing);
         m_install->setEnabled(!working
                               && stage != setup::Stage::S2r_PendingReboot
@@ -637,15 +674,19 @@ void EnvManagerPage::setOrchestrator(SetupOrchestrator *orchestrator)
             [this](int percentage, const QString &packageName) {
         m_progress->setVisible(true);
         if (percentage < 0) {
+            // 无百分比阶段（准备/解析依赖/加组/预取）用忙碌摆动条 + 明确阶段文字，
+            // 避免用户把静止的进度条误判为"卡住"。packageName 此时承载阶段说明。
             m_progress->setRange(0, 0);
+            if (!packageName.isEmpty())
+                updateStageText(packageName);
         } else {
             m_progress->setRange(0, 100);
             m_progress->setValue(percentage);
+            const QString suffix = packageName.isEmpty()
+                ? QString()
+                : QStringLiteral("（%1）").arg(packageName);
+            updateStageText(tr("正在安装 KVM 组件…%1").arg(suffix));
         }
-        const QString suffix = packageName.isEmpty()
-            ? QString()
-            : QStringLiteral("（%1）").arg(packageName);
-        updateStageText(tr("正在安装 KVM 组件…%1").arg(suffix));
     });
     connect(orchestrator, &SetupOrchestrator::rebootRequired, this, [this] {
         m_stage->setVisible(true);
@@ -660,7 +701,14 @@ void EnvManagerPage::setOrchestrator(SetupOrchestrator *orchestrator)
         m_progress->hide();
         m_cancel->hide();
         m_install->setEnabled(false);
-        updateStageText(tr("权限已写入：请注销并重新登录，登录后重新打开本应用继续。"));
+        updateStageText(tr("权限已写入，请重启系统使权限生效。"));
+        // 醒目行动横幅：三步指引 + 自证重检 + 会话组诊断，取代原来的一行小字。
+        // 实测注销重登在部分环境不刷新进程组快照，故以重启系统为可靠首选路径。
+        applyBanner(BannerMode::Relogin,
+                    tr("权限已写入，但当前会话尚未生效。请依次操作：\n"
+                       "1) 保存当前工作，重启系统（已验证有效）；\n"
+                       "2) 重启后重新打开本应用；\n"
+                       "3) 点右侧「我已重启，重新检测」继续。"));
     });
     connect(orchestrator, &SetupOrchestrator::errorOccurred, this,
             [this](const QString &message) {
@@ -840,10 +888,15 @@ void EnvManagerPage::setOrchestrator(SetupOrchestrator *orchestrator)
     connect(orchestrator, &SetupOrchestrator::errorOccurred, this,
             [this](const QString &) {
                 m_resumePending = false;
+                // 失败是终态：撤下重登横幅，让续装/普通逻辑重新判定。
+                if (m_bannerMode == BannerMode::Relogin)
+                    m_bannerMode = BannerMode::None;
                 updateResumeBanner();
             });
     connect(orchestrator, &SetupOrchestrator::completed, this, [this] {
         m_resumePending = false;
+        if (m_bannerMode == BannerMode::Relogin)
+            m_bannerMode = BannerMode::None;
         updateResumeBanner();
     });
 
@@ -1254,7 +1307,14 @@ void EnvManagerPage::applyPageStyle()
         // ---- 版本脚注与分隔线 ----
         "QLabel#envVersionTag { color:${TEXT3}; }"
         "QLabel#envVersions { color:${TEXT3}; }"
-        "QFrame#envDivider { background: palette(mid); border: none; }");
+        "QFrame#envDivider { background: palette(mid); border: none; }"
+        // ---- 行动横幅：续装为中性，重登为警示色底 + 左侧强调边框，显著区别于普通提示 ----
+        "QFrame#envActionBanner { border-radius: 8px; }"
+        "QFrame#envActionBanner[mode=\"resume\"] { background:${SURFACE};"
+        " border: 1px solid palette(mid); }"
+        "QFrame#envActionBanner[mode=\"relogin\"] { background:${WARNING_BG};"
+        " border: 1px solid ${WARN_BD}; border-left: 4px solid ${WARNING}; }"
+        "QLabel#envBannerText { color:${TEXT1}; }");
 
     const struct { const char *token; QString value; } replacements[] = {
         {"${SURFACE}", role(uitokens::Role::Surface)},
@@ -1288,24 +1348,52 @@ void EnvManagerPage::applyPageStyle()
     setStyleSheet(qss);
 }
 
-void EnvManagerPage::updateResumeBanner()
+void EnvManagerPage::applyBanner(BannerMode mode, const QString &text)
 {
     if (!m_banner)
         return;
-    if (!m_orchestrator) {
+    m_bannerMode = mode;
+    const bool resume = mode == BannerMode::Resume;
+    const bool relogin = mode == BannerMode::Relogin;
+    m_resumeButton->setVisible(resume);
+    m_recheckReloginButton->setVisible(relogin);
+    m_showSessionGroupsButton->setVisible(relogin);
+    m_banner->setProperty("mode", relogin ? QStringLiteral("relogin")
+                                          : QStringLiteral("resume"));
+    if (mode == BannerMode::None) {
         m_banner->hide();
+        return;
+    }
+    m_bannerText->setText(text);
+    if (m_banner->style()) {
+        m_banner->style()->unpolish(m_banner);
+        m_banner->style()->polish(m_banner);
+    }
+    m_banner->show();
+}
+
+void EnvManagerPage::updateResumeBanner()
+{
+    // 重登指引优先级最高：续装信号（stageChanged/progressChanged 等）随后到达时
+    // 不能把三步指引覆盖回普通续装提示。
+    if (m_bannerMode == BannerMode::Relogin)
+        return;
+    if (!m_orchestrator) {
+        applyBanner(BannerMode::None);
         return;
     }
 
     const setup::SetupState state = m_orchestrator->state();
+    // 执行阶段（S1/S3/S5）不弹续装横幅：此时进度条/阶段文字才是主角，
+    // 横幅会误导为"上次未完成"，且被 progressChanged 反复触发闪烁。
     const bool show = setup::isIncomplete(state) && !m_orchestrator->inProgress()
-                      && !m_resumePending;
+                      && !m_resumePending && !setup::stageActive(state.stage);
     if (!show) {
-        m_banner->hide();
+        applyBanner(BannerMode::None);
         return;
     }
-    m_bannerText->setText(tr("上次环境配置未完成（%1）。").arg(setup::stageTitle(state.stage)));
-    m_banner->show();
+    applyBanner(BannerMode::Resume,
+                tr("上次环境配置未完成（%1）。").arg(setup::stageTitle(state.stage)));
 }
 
 void EnvManagerPage::showMirrorDialog()

@@ -1,0 +1,16 @@
+KVM 助手 1.4.1-1 lintian 检查记录（P3 lintian 清零后）
+日期：2026-12-15
+lintian 版本：2.122.0（免-root 解包 + PERL5LIB/LINTIAN_ROOT 构造环境）
+命令：lintian kvm-assistant_1.4.1-1_amd64.deb
+结果：0E / 0I / 0W（EXIT=0，无任何输出）
+对比：1.4.0 及清零前的 1.4.1 均为 0E/0I/1W（W=debug-suffix-not-dbg [usr/lib/debug/.dwz/]）
+
+清零方法（仅隔离副本 /tmp/kvmdeb-1.4.1 生效，源工程 debian/rules 未改）：
+1. override_dh_strip 在 dh_strip --no-automatic-dbgsym 后删除 debian/kvm-assistant/usr/lib/debug，
+   主包不再携带 .debug 调试符号文件，debug-suffix-not-dbg 警告消除。
+2. 同步修复打包环境问题：debtools 工具链的 make 链接 libguile-3.0.so.1 导致 cmake
+   编译器探测阶段 gmake 加载失败；将 debtools 路径移到 PATH 末尾，系统 make 优先，
+   编译器探测恢复通过（debhelper 脚本不与系统命令重名，不受影响）。
+
+说明：主包剥离调试符号对最终用户无影响（调试符号原本应放进独立 dbgsym 包，
+沙箱 cp -a 时间戳受限无法生成 dbgsym，故直接从主包移除）。

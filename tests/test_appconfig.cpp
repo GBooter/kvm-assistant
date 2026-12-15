@@ -5,6 +5,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QTemporaryDir>
 
 #include <cstdio>
 
@@ -33,7 +34,7 @@ static void checkMetaDefaults()
           "meta magic is dsg.config.meta");
 
     const auto contents = root.value(QStringLiteral("contents")).toObject();
-    check(contents.size() == 7, "meta declares exactly 7 keys");
+    check(contents.size() == 8, "meta declares exactly 8 keys");
 
     const auto isoDirectory = contents.value(QStringLiteral("isoDirectory")).toObject();
     check(isoDirectory.value(QStringLiteral("value")).toString().isEmpty(),
@@ -52,6 +53,9 @@ static void checkMetaDefaults()
     check(contents.value(QStringLiteral("autoResumeSetup")).toObject()
               .value(QStringLiteral("value")).toBool() == true,
           "meta autoResumeSetup defaults to true");
+    check(contents.value(QStringLiteral("tabbedViewerMode")).toObject()
+              .value(QStringLiteral("value")).toBool() == true,
+          "meta tabbedViewerMode defaults to true");
     check(contents.value(QStringLiteral("poolDefault")).toObject()
               .value(QStringLiteral("value")).toString() == QLatin1String("default"),
           "meta poolDefault defaults to 'default'");
@@ -88,6 +92,12 @@ static void checkAppConfigDefaults()
 
 int main(int argc, char *argv[])
 {
+    // 隔离 DConfig 用户配置：系统残留的旧值会让 isoDirectory 等默认值断言假失败。
+    // 用临时目录保证每次从干净状态读取，断言结果可复现，不依赖宿主历史配置。
+    QTemporaryDir isolatedConfig;
+    if (isolatedConfig.isValid())
+        qputenv("XDG_CONFIG_HOME", isolatedConfig.path().toUtf8());
+
     QCoreApplication app(argc, argv);
 
     checkMetaDefaults();

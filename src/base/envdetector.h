@@ -57,6 +57,19 @@ struct HostInfo {
     QVector<PoolSpace> pools;
 };
 
+// 当前会话的用户组快照：/etc/group 成员关系 + 进程启动时生效的补充组。
+// 用于「查看当前会话组」诊断，帮助定位"已注销重登但仍提示"的根因。
+struct SessionGroupInfo {
+    QString userName;
+    QVector<quint32> sessionGids;   // getgroups() 快照（进程启动瞬间确定）
+    bool libvirtInEtc = false;      // /etc/group 中 libvirt 含该用户
+    bool kvmInEtc = false;          // /etc/group 中 kvm 含该用户
+    bool libvirtEffective = false;  // 会话补充组含 libvirt 的 gid
+    bool kvmEffective = false;      // 会话补充组含 kvm 的 gid
+    bool inEtc() const { return libvirtInEtc || kvmInEtc; }
+    bool effective() const { return libvirtEffective || kvmEffective; }
+};
+
 // 判定逻辑为纯函数，便于单元测试覆盖分支；detectAll() 只负责采集真实输入。
 class EnvDetector : public QObject
 {
@@ -83,6 +96,10 @@ public:
     static CardResult libvirtd(bool connected, const QString &detail);
     static CardResult libvirtObject(bool exists, bool active, bool autostart, Card card);
     static CardResult win11Ready(bool ovmfPresent, bool swtpmPresent);
+
+    // 「查看当前会话组」诊断：采集真实快照 + 生成可读文案（文案生成是纯函数，便于单测）。
+    static SessionGroupInfo inspectSessionGroups();
+    static QString describeSessionGroups(const SessionGroupInfo &info);
 
     static QStringList installSet();
 };

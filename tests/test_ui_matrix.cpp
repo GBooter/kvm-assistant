@@ -1130,6 +1130,24 @@ int main(int argc, char *argv[])
     check(primaryCount == 2, "env primary action group");
     check(secondaryCount >= 2, "env secondary action group");
     check(dangerCount == 1, "env single danger action");
+
+    // 1.4.1：行动横幅的两个重启模式按钮须构造存在；默认（无 orchestrator）
+    // 横幅隐藏，两个行动按钮不应可见，避免把指引按钮暴露在普通仪表盘上。
+    QPushButton *recheckBtn = envPage.findChild<QPushButton *>(
+        QStringLiteral("envBannerRecheck"));
+    QPushButton *groupsBtn = envPage.findChild<QPushButton *>(
+        QStringLiteral("envBannerGroups"));
+    QFrame *banner = envPage.findChild<QFrame *>(QStringLiteral("envActionBanner"));
+    check(recheckBtn != nullptr && groupsBtn != nullptr,
+          "env relogin banner action buttons exist");
+    check(banner != nullptr && !banner->isVisible(),
+          "env action banner hidden without orchestrator");
+    if (recheckBtn && groupsBtn) {
+        check(!recheckBtn->isVisible() && !groupsBtn->isVisible(),
+              "env relogin buttons hidden by default");
+        check(recheckBtn->text().contains(QStringLiteral("重新检测")),
+              "env recheck button labelled");
+    }
     if (dangerButton) {
         const QString lightDanger = uitokens::roleColor(
             uitokens::Theme::Light, uitokens::Role::Danger);

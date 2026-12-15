@@ -45,6 +45,90 @@ CardResult make(Card card, State state, Guidance guidance, const QString &detail
 
 } // namespace
 
+SessionGroupInfo EnvDetector::inspectSessionGroups()
+{
+    SessionGroupInfo info;
+    // 用真实 uid 反查用户名，而非 $USER 环境变量（su/sudo/显示管理器下可能不准或被篡改）。
+    if (const struct passwd *pw = ::getpwuid(::getuid()))
+        info.userName = QString::fromUtf8(pw->pw_name);
+
+    // getgroups() 返回的是进程启动瞬间的补充组快照：会话内新加的组不会自动出现，
+    // 这正是「加组后仍提示」的根因来源，诊断里要如实呈现这份快照。
+    const int ngroups = ::getgroups(0, nullptr);
+    if (ngroups > 0) {
+        QVector<gid_t> sessionGroups;
+        sessionGroups.resize(ngroups);
+        ::getgroups(ngroups, sessionGroups.data());
+        for (gid_t gid : sessionGroups)
+            info.sessionGids << quint32(gid);
+    }
+
+    const QString groupText = readTextFile(QStringLiteral("/etc/group"));
+    for (const QString &line : groupText.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
+        const QStringList fields = line.split(QLatin1Char(':'));
+        if (fields.size() < 4)
+            continue;
+        const QString &name = fields[0];
+        if (name != QStringLiteral("libvirt") && name != QStringLiteral("kvm"))
+            continue;
+        const QStringList members = fields[3].split(QLatin1Char(','), Qt::SkipEmptyParts);
+        const bool isMember = members.contains(info.userName);
+        const quint32 gid = fields[2].toUInt();
+        const bool isEffective = info.sessionGids.contains(gid);
+        if (name == QStringLiteral("libvirt")) {
+            info.libvirtInEtc = isMember;
+            info.libvirtEffective = isEffective;
+        } else {
+            info.kvmInEtc = isMember;
+            info.kvmEffective = isEffective;
+        }
+    }
+    return info;
+}
+
+QString EnvDetector::describeSessionGroups(const SessionGroupInfo &info)
+{
+    const QString yes = QCoreApplication::translate("env.detector", "是");
+    const QString no = QCoreApplication::translate("env.detector", "否");
+
+    QString gids;
+    for (quint32 gid : info.sessionGids) {
+        if (!gids.isEmpty())
+            gids += QStringLiteral(", ");
+        gids += QString::number(gid);
+    }
+    if (gids.isEmpty())
+        gids = QCoreApplication::translate("env.detector", "（无补充组）");
+
+    QString lines;
+    lines += QCoreApplication::translate("env.detector", "当前登录用户：%1").arg(info.userName) + QLatin1Char('\n');
+    lines += QCoreApplication::translate("env.detector", "会话补充组 GID：%1").arg(gids) + QLatin1Char('\n');
+    lines += QCoreApplication::translate("env.detector", "libvirt 组：已在 /etc/group=%1，本会话生效=%2")
+                  .arg(info.libvirtInEtc ? yes : no, info.libvirtEffective ? yes : no)
+             + QLatin1Char('\n');
+    lines += QCoreApplication::translate("env.detector", "kvm 组：已在 /etc/group=%1，本会话生效=%2")
+                  .arg(info.kvmInEtc ? yes : no, info.kvmEffective ? yes : no);
+
+    if (!info.inEtc()) {
+        lines += QStringLiteral("\n\n")
+               + QCoreApplication::translate(
+                     "env.detector",
+                     "诊断：当前用户尚未写入 libvirt/kvm 组，请重新执行加组（需授权）。");
+    } else if (!info.effective()) {
+        lines += QStringLiteral("\n\n")
+               + QCoreApplication::translate(
+                     "env.detector",
+                     "诊断：组已写入，但本进程启动时的补充组快照不含这些组。请重启系统后"
+                     "重新打开本应用——会话期间新加入的组不会自动刷新到已运行的进程。");
+    } else {
+        lines += QStringLiteral("\n\n")
+               + QCoreApplication::translate(
+                     "env.detector",
+                     "诊断：libvirt/kvm 组已在本会话生效。若仍提示，请点击「重新检测」继续配置。");
+    }
+    return lines;
+}
+
 QStringList EnvDetector::installSet()
 {
     return {QStringLiteral("qemu-system-x86"), QStringLiteral("qemu-utils"),
@@ -187,35 +271,11 @@ QVector<CardResult> EnvDetector::detectLocal()
     }
     results << packages(dpkgStatus);
 
-    // 用真实 uid 反查用户名，而非 $USER 环境变量（su/sudo/显示管理器下可能不准或被篡改）。
-    QString userName;
-    if (const struct passwd *pw = ::getpwuid(::getuid()))
-        userName = QString::fromUtf8(pw->pw_name);
-    bool inEtcGroup = false;
-    bool effective = false;
-    const QString groupText = readTextFile(QStringLiteral("/etc/group"));
-    QVector<gid_t> sessionGroups;
-    const int ngroups = ::getgroups(0, nullptr);
-    if (ngroups > 0) {
-        sessionGroups.resize(ngroups);
-        ::getgroups(ngroups, sessionGroups.data());
-    }
-    for (const QString &line : groupText.split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
-        const QStringList fields = line.split(QLatin1Char(':'));
-        if (fields.size() < 4)
-            continue;
-        if (fields[0] != QStringLiteral("libvirt") && fields[0] != QStringLiteral("kvm"))
-            continue;
-        const QStringList members = fields[3].split(QLatin1Char(','), Qt::SkipEmptyParts);
-        if (members.contains(userName))
-            inEtcGroup = true;
-        const gid_t gid = fields[2].toUInt();
-        if (sessionGroups.contains(gid))
-            effective = true;
-    }
+    // 组判定统一走 inspectSessionGroups()，与「查看当前会话组」诊断同一口径。
+    const SessionGroupInfo groupInfo = inspectSessionGroups();
     // 九卡顺序须与方案 §2.1.1 及 enum Card 声明一致；本地项按采集顺序返回，
     // detectAll() 会再按 enum 排序合并 libvirt 三项。
-    results << groups(inEtcGroup, effective);
+    results << groups(groupInfo.inEtc(), groupInfo.effective());
 
     // Win11 安装器要求 Secure Boot，secboot 固件是硬前提。
     const bool ovmf = QFileInfo::exists(QStringLiteral("/usr/share/OVMF/OVMF_CODE_4M.fd"))

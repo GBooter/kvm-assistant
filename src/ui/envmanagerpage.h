@@ -73,6 +73,9 @@ private:
     void setBusy(bool busy);
     void updateStageText(const QString &text, bool error = false);
     void updateResumeBanner();
+    // 行动横幅：续装 / 重登两种模式互斥，重登时给三步指引 + 自证入口。
+    enum class BannerMode { None, Resume, Relogin };
+    void applyBanner(BannerMode mode, const QString &text = QString());
     // 危险操作色随 DTK 主题切换（亮/暗各取已实测达标的令牌）。
     void applyDangerStyle();
     // 页面级语义色（结论条 / 分组标签 / 九块整块染色）随主题重建。
@@ -99,6 +102,9 @@ private:
     QFrame *m_banner = nullptr;
     QLabel *m_bannerText = nullptr;
     QPushButton *m_resumeButton = nullptr;
+    QPushButton *m_recheckReloginButton = nullptr;   // 我已重启，重新检测
+    QPushButton *m_showSessionGroupsButton = nullptr; // 查看当前会话组
+    BannerMode m_bannerMode = BannerMode::None;      // 当前横幅模式，避免两种提示互相覆盖
     AppConfig *m_appConfig = nullptr;
     // 已请求续装（等待/执行中）：期间即使阶段信号到达也不再显示横幅。
     bool m_resumePending = false;

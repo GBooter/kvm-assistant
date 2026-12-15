@@ -83,6 +83,35 @@ static void testGroups()
     check(absent.state == State::Red && absent.guidance == Guidance::AddGroups, "groups absent -> add");
 }
 
+static void testSessionGroups()
+{
+    // 纯函数：/etc/group 成员 + 会话补充组快照的两种布尔通道。
+    SessionGroupInfo effective;
+    effective.libvirtInEtc = true;
+    effective.libvirtEffective = true;
+    effective.kvmInEtc = true;
+    effective.kvmEffective = true;
+    check(effective.inEtc() && effective.effective(), "session groups both effective");
+
+    SessionGroupInfo pending;
+    pending.libvirtInEtc = true;
+    pending.kvmInEtc = true;
+    check(pending.inEtc() && !pending.effective(), "session groups in /etc but not effective");
+
+    SessionGroupInfo absent;
+    check(!absent.inEtc() && !absent.effective(), "session groups absent");
+
+    // 诊断文案：未生效时明确提示"重启/重新打开"；已生效时引导"重新检测"；未加组时提示"重新加组"。
+    const QString pendingText = EnvDetector::describeSessionGroups(pending);
+    check(pendingText.contains(QStringLiteral("重启"))
+              && pendingText.contains(QStringLiteral("重新打开")),
+          "pending diagnostic advises reboot and reopen");
+    check(EnvDetector::describeSessionGroups(effective).contains(QStringLiteral("重新检测")),
+          "effective diagnostic advises recheck");
+    check(EnvDetector::describeSessionGroups(absent).contains(QStringLiteral("加组")),
+          "absent diagnostic advises add-groups");
+}
+
 static void testLibvirtObject()
 {
     const auto missing = EnvDetector::libvirtObject(false, false, false, Card::DefaultNet);
@@ -145,6 +174,7 @@ int main(int argc, char *argv[])
     testDevKvmTwoStates();
     testPackages();
     testGroups();
+    testSessionGroups();
     testLibvirtObject();
     testWin11();
     testRealHost();

@@ -52,7 +52,7 @@ QString actionTitle(Action action)
     case Action::InstallPackages:     return QStringLiteral("安装缺失的 KVM 组件");
     case Action::RepairPackages:      return QStringLiteral("修复包系统状态");
     case Action::AddGroups:           return QStringLiteral("加入 libvirt/kvm 用户组");
-    case Action::Relogin:             return QStringLiteral("注销并重新登录以生效权限");
+    case Action::Relogin:             return QStringLiteral("重启系统以生效权限");
     case Action::StartService:        return QStringLiteral("启动 libvirtd 服务");
     case Action::DefineNetwork:       return QStringLiteral("补齐 default 虚拟网络");
     case Action::DefinePool:          return QStringLiteral("补齐 default 存储池");

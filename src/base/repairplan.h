@@ -18,7 +18,7 @@ enum class Action {
     InstallPackages,   // 缺包 → PackageKit InstallPackages
     RepairPackages,    // dpkg 半配置 → PackageKit RepairSystem（F4，实测未过则降级文案）
     AddGroups,         // 组未加 → helper add-groups
-    Relogin,           // 组已加未生效 → 引导注销重登
+    Relogin,           // 组已加未生效 → 引导重启系统
     StartService,      // libvirtd 未连接 → helper service-ctl start
     DefineNetwork,     // default 网缺失/未激活 → libvirt 自动补齐
     DefinePool,        // default 池缺失/未激活 → libvirt 自动补齐

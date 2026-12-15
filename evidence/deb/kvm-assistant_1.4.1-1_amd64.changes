@@ -1,0 +1,36 @@
+Format: 1.8
+Date: Tue, 15 Dec 2026 21:07:00 +0800
+Source: kvm-assistant
+Binary: kvm-assistant
+Architecture: amd64
+Version: 1.4.1-1
+Distribution: unstable
+Urgency: medium
+Maintainer: KVM Assistant Dev <kvmassistant@users.noreply.github.com>
+Changed-By: KVM Assistant Maintainers <maintainers@example.invalid>
+Description:
+ kvm-assistant - KVM virtual machine assistant for deepin
+Changes:
+ kvm-assistant (1.4.1-1) unstable; urgency=medium
+ .
+   * 环境管家「一键安装」进度反馈：进入安装阶段进度条即归零，解析依赖 /
+     加组 / 配置网络与池等无百分比阶段改为忙碌摆动条 + 明确的阶段文字，
+     消除用户误判为「卡住」的静默窗口。
+   * 用户组生效提示改为置顶警示行动横幅：黄色警示底 + 左侧强调边框，
+     给出「保存工作 → 重启系统（实测注销重登在部分环境不刷新进程组快照，
+     重启必然生效）→ 重开应用」指引，并提供「我已重启，重新检测」与
+     「查看当前会话组」两个入口，打破「已重登仍提示」的死循环；
+     横幅与续装提示互斥，避免互相覆盖。
+   * 新增会话用户组诊断（纯函数 + 真实快照采集）：显示 /etc/group
+     成员关系与进程启动时补充组 GID 快照，定位"重登无效"根因。
+   * 测试：envdetector 新增会话组诊断纯函数断言；ui-matrix 新增
+     行动横幅按钮的存在性与默认隐藏断言。
+Checksums-Sha1:
+ 35b140716d6066c336f9170222e8c66480fc8f1f 15460 kvm-assistant_1.4.1-1_amd64.buildinfo
+ 6128724769d7ec0f8cfd12a916848be4863499d0 1038172 kvm-assistant_1.4.1-1_amd64.deb
+Checksums-Sha256:
+ fff6fc49b211911ce5b9182b66846a7467192bfc56fe84a2f6b2b87186c3050e 15460 kvm-assistant_1.4.1-1_amd64.buildinfo
+ 114a452b9e968d61ea339798c4369c700d463bb8b61883616bd269c7342eb117 1038172 kvm-assistant_1.4.1-1_amd64.deb
+Files:
+ c944c4c7d8315c9bb1ff7c7b7b61e96e 15460 utils optional kvm-assistant_1.4.1-1_amd64.buildinfo
+ d424a38c7f614792832c582c8711cff8 1038172 utils optional kvm-assistant_1.4.1-1_amd64.deb

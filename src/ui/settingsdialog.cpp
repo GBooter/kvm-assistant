@@ -60,7 +60,7 @@ SettingsDialog::SettingsDialog(AppConfig *config, QWidget *parent)
         "关闭标签即关闭该显示。virt-viewer 仍是独立窗口，无法嵌入主窗口；"
         "退出主程序会同时关闭由标签管理的显示窗口。"));
     m_confirmForceOff = new QCheckBox(tr("强制断电前二次确认"), switches);
-    m_autoResume = new QCheckBox(tr("重启或重新登录后自动续装环境"), switches);
+    m_autoResume = new QCheckBox(tr("重启系统后自动续装环境"), switches);
     m_downloadAccelerate = new QCheckBox(tr("安装或升级前用 aria2 预取软件包（会多一次授权）"), switches);
     switchLayout->addWidget(m_autoOpenViewer);
     switchLayout->addWidget(m_tabbedViewer);

@@ -278,7 +278,7 @@ static void testStagePresentation()
     using namespace setup;
     check(stageTitle(Stage::S1_Installing).contains(QStringLiteral("安装")), "S1 title mentions install");
     check(stageTitle(Stage::S2r_PendingReboot).contains(QStringLiteral("重启")), "S2r title mentions reboot");
-    check(stageTitle(Stage::S4_PendingRelogin).contains(QStringLiteral("登录")), "S4 title mentions relogin");
+    check(stageTitle(Stage::S4_PendingRelogin).contains(QStringLiteral("重启")), "S4 title mentions reboot");
     check(stageTitle(Stage::S6_Done).contains(QStringLiteral("就绪")), "S6 title ready");
 
     check(stageActive(Stage::S1_Installing), "S1 active");

@@ -51,7 +51,7 @@ QString stageTitle(Stage stage)
     case Stage::S1_Installing:        return QStringLiteral("正在安装 KVM 组件…");
     case Stage::S2r_PendingReboot:    return QStringLiteral("需要重启后继续");
     case Stage::S3_AddingGroups:      return QStringLiteral("正在加入用户组…");
-    case Stage::S4_PendingRelogin:    return QStringLiteral("需要重新登录后继续");
+    case Stage::S4_PendingRelogin:    return QStringLiteral("需要重启后继续");
     case Stage::S5_ConfiguringLibvirt:return QStringLiteral("正在配置默认网络与存储池…");
     case Stage::S6_Done:              return QStringLiteral("环境已就绪");
     }

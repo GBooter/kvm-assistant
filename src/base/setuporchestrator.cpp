@@ -218,6 +218,9 @@ void SetupOrchestrator::beginInstall()
     m_aptTried = false;
     m_configNote.clear();
     setStage(setup::Stage::S1_Installing);
+    // 立即给一条忙碌进度：从切到 S1 到第一个 PackageKit 百分比之间有一段
+    // 检测依赖的静默期，没有这条信号 UI 进度条静止、观感像"卡住"。
+    emit progressChanged(-1, QStringLiteral("正在检查环境并准备安装组件…"));
     startDetect(Pending::Install);
 }
 
@@ -418,6 +421,8 @@ QVector<env::CardResult> SetupOrchestrator::libvirtCardsFromService()
 
 void SetupOrchestrator::beginResolve()
 {
+    // 解析依赖阶段无百分比：给一条忙碌进度，避免进度条静止被误判为卡住。
+    emit progressChanged(-1, QStringLiteral("正在解析组件依赖…"));
     if (!m_packageKit) {
         if (tryAptFallback(QStringLiteral("PackageKit 不可用")))
             return;
@@ -671,6 +676,7 @@ void SetupOrchestrator::doAddGroups()
         return;
     }
     m_phase = Phase::Groups;
+    emit progressChanged(-1, QStringLiteral("正在加入 libvirt / kvm 用户组（可能需要授权）…"));
     if (!m_helper->addGroups(m_user)) {
         m_phase = Phase::Idle;
         emit errorOccurred(QStringLiteral("另一个特权操作正在进行，请稍后重试。"));
@@ -823,7 +829,7 @@ void SetupOrchestrator::onHelperFinished(int result, const QString &output, cons
         }
         m_phase = Phase::Idle;
         if (m_repairing) {
-            m_repairNotes << QStringLiteral("已加入 libvirt/kvm 用户组：需注销并重新登录后权限才生效。");
+            m_repairNotes << QStringLiteral("已加入 libvirt/kvm 用户组：需重启系统后权限才生效。");
             emit reloginRequired();
             ++m_repairIndex;
             startRepairStep();
@@ -909,6 +915,7 @@ void SetupOrchestrator::doConfigureLibvirt()
     // （M2-B2 已记录），不能在 QtConcurrent 线程直接调用 vir*。
     m_phase = Phase::Configuring;
     m_configStep = 0;
+    emit progressChanged(-1, QStringLiteral("正在配置默认网络与存储池…"));
     m_libvirt->ensureDefaultNetwork();
 }
 
