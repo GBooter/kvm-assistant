@@ -1,0 +1,493 @@
+-- The CXX compiler identification is GNU 12.3.0
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE
+-- Performing Test HAVE_STDATOMIC
+-- Performing Test HAVE_STDATOMIC - Success
+-- Found WrapAtomic: TRUE
+-- Found OpenGL: /usr/lib/x86_64-linux-gnu/libOpenGL.so
+-- Found WrapOpenGL: TRUE
+-- Could NOT find XKB (missing: XKB_LIBRARY XKB_INCLUDE_DIR) (Required is at least version "0.5.0")
+-- Found WrapVulkanHeaders: /usr/include
+-- Could NOT find XKB (missing: XKB_LIBRARY XKB_INCLUDE_DIR) (Required is at least version "0.5.0")
+-- KVM_UI_BACKEND=qml (2.0.0 single backend)
+-- Found PkgConfig: /usr/bin/pkg-config (found version "2.5.1")
+-- Checking for module 'libvirt'
+--   Found libvirt, version 9.10.0
+-- Checking for module 'libosinfo-1.0'
+--   Found libosinfo-1.0, version 1.11.0
+-- Checking for module 'spice-client-glib-2.0'
+--   Package 'spice-client-glib-2.0' not found
+CMake Warning at CMakeLists.txt:60 (message):
+  spice-client-glib-2.0 not found: QML console runs in fallback mode
+  (external virt-viewer recommended)
+
+
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/MenuSeparator.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/SwipeDelegate.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/LicenseDialog.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ButtonGroup.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/IpV4LineEdit.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/WarningButton.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/Switch.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/AlertToolTip.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/DialogButtonBox.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/Action.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ToolButton.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/AboutDialog.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/RecommandButton.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ScrollIndicator.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ControlBackground.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/WindowButton.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/TextField.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/Dial.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/Dialog.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ItemDelegate.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/GroupBox.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/PasswordEdit.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/BoxShadow.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ArrowShapePopup.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/IconButton.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ActionGroup.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/WaterProgressBar.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/BoxPanel.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/PopupWindow.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/PlaceholderText.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/KeySequenceEdit.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/RectangularShadow.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/Frame.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/StyledBehindWindowBlur.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/SliderHandle.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ApplicationWindow.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/PageIndicator.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/Label.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ArrowShapePopupWindow.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/TextArea.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/RadioButton.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/DragItemsImage.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/DialogTitleBar.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/BoxInsetShadow.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/CicleSpreadAnimation.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/RoundButton.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/AbstractButton.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/Control.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/WindowButtonGroup.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/DelayButton.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/TabBar.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ComboBox.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/CheckDelegate.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/FloatingButton.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ArrowListView.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/TipsSlider.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/AboutAction.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/Pane.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/OutsideBoxBorder.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/Slider.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/SearchEdit.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ToolTip.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/FloatingPanel.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/SpinBox.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ActionButton.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/SliderTipItem.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/DialogWindow.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ThemeMenu.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/Popup.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/SwipeView.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/Button.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/EmbeddedProgressBar.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/EditPanel.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ScrollBar.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/StyledArrowShapeWindow.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ButtonBox.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/SortFilterModel.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ControlGroupItem.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ListView.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/Drawer.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/FocusBoxBorder.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/MenuBar.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ControlGroup.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/LineEdit.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/QuitAction.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/CheckBox.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ButtonIndicator.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/PlusMinusSpinBox.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/MenuItem.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/HighlightPanel.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/FlowStyle.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ScrollView.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/Menu.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/SpinBoxIndicator.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/HelpAction.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/BusyIndicator.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/TitleBar.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/StackView.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ProgressBar.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/InsideBoxBorder.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/Container.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/FloatingMessage.qml:No such file or directory
+CMake Warning at /usr/lib/x86_64-linux-gnu/cmake/Qt6Qml/Qt6QmlMacros.cmake:3949 (message):
+  The qml plugin 'qtquick2plugin' is a dependency of 'kvm-assistant', but the
+  link target it defines (Qt6::qtquick2plugin) does not exist in the current
+  scope.  The plugin will not be linked.
+Call Stack (most recent call first):
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (qt6_import_qml_plugins)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (cmake_language)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:851 (_qt_internal_finalize_executable)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:659:EVAL:1 (qt6_finalize_target)
+  src/CMakeLists.txt:DEFERRED
+
+
+CMake Warning at /usr/lib/x86_64-linux-gnu/cmake/Qt6Qml/Qt6QmlMacros.cmake:3949 (message):
+  The qml plugin 'qmlplugin' is a dependency of 'kvm-assistant', but the link
+  target it defines (Qt6::qmlplugin) does not exist in the current scope.
+  The plugin will not be linked.
+Call Stack (most recent call first):
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (qt6_import_qml_plugins)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (cmake_language)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:851 (_qt_internal_finalize_executable)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:659:EVAL:1 (qt6_finalize_target)
+  src/CMakeLists.txt:DEFERRED
+
+
+CMake Warning at /usr/lib/x86_64-linux-gnu/cmake/Qt6Qml/Qt6QmlMacros.cmake:3949 (message):
+  The qml plugin 'workerscriptplugin' is a dependency of 'kvm-assistant', but
+  the link target it defines (Qt6::workerscriptplugin) does not exist in the
+  current scope.  The plugin will not be linked.
+Call Stack (most recent call first):
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (qt6_import_qml_plugins)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (cmake_language)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:851 (_qt_internal_finalize_executable)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:659:EVAL:1 (qt6_finalize_target)
+  src/CMakeLists.txt:DEFERRED
+
+
+CMake Warning at /usr/lib/x86_64-linux-gnu/cmake/Qt6Qml/Qt6QmlMacros.cmake:3949 (message):
+  The qml plugin 'qquicklayoutsplugin' is a dependency of 'kvm-assistant',
+  but the link target it defines (Qt6::qquicklayoutsplugin) does not exist in
+  the current scope.  The plugin will not be linked.
+Call Stack (most recent call first):
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (qt6_import_qml_plugins)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (cmake_language)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:851 (_qt_internal_finalize_executable)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:659:EVAL:1 (qt6_finalize_target)
+  src/CMakeLists.txt:DEFERRED
+
+
+CMake Warning at /usr/lib/x86_64-linux-gnu/cmake/Qt6Qml/Qt6QmlMacros.cmake:3949 (message):
+  The qml plugin 'dtkdeclarativeplugin' is a dependency of 'kvm-assistant',
+  but the link target it defines (dtkdeclarativeplugin) does not exist in the
+  current scope.  The plugin will not be linked.
+Call Stack (most recent call first):
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (qt6_import_qml_plugins)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (cmake_language)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:851 (_qt_internal_finalize_executable)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:659:EVAL:1 (qt6_finalize_target)
+  src/CMakeLists.txt:DEFERRED
+
+
+CMake Warning at /usr/lib/x86_64-linux-gnu/cmake/Qt6Qml/Qt6QmlMacros.cmake:3949 (message):
+  The qml plugin 'qtquickcontrols2plugin' is a dependency of 'kvm-assistant',
+  but the link target it defines (Qt6::qtquickcontrols2plugin) does not exist
+  in the current scope.  The plugin will not be linked.
+Call Stack (most recent call first):
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (qt6_import_qml_plugins)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (cmake_language)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:851 (_qt_internal_finalize_executable)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:659:EVAL:1 (qt6_finalize_target)
+  src/CMakeLists.txt:DEFERRED
+
+
+CMake Warning at /usr/lib/x86_64-linux-gnu/cmake/Qt6Qml/Qt6QmlMacros.cmake:3949 (message):
+  The qml plugin 'qtquickcontrols2fusionstyleplugin' is a dependency of
+  'kvm-assistant', but the link target it defines
+  (Qt6::qtquickcontrols2fusionstyleplugin) does not exist in the current
+  scope.  The plugin will not be linked.
+Call Stack (most recent call first):
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (qt6_import_qml_plugins)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (cmake_language)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:851 (_qt_internal_finalize_executable)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:659:EVAL:1 (qt6_finalize_target)
+  src/CMakeLists.txt:DEFERRED
+
+
+CMake Warning at /usr/lib/x86_64-linux-gnu/cmake/Qt6Qml/Qt6QmlMacros.cmake:3949 (message):
+  The qml plugin 'qtquickcontrols2materialstyleplugin' is a dependency of
+  'kvm-assistant', but the link target it defines
+  (Qt6::qtquickcontrols2materialstyleplugin) does not exist in the current
+  scope.  The plugin will not be linked.
+Call Stack (most recent call first):
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (qt6_import_qml_plugins)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (cmake_language)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:851 (_qt_internal_finalize_executable)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:659:EVAL:1 (qt6_finalize_target)
+  src/CMakeLists.txt:DEFERRED
+
+
+CMake Warning at /usr/lib/x86_64-linux-gnu/cmake/Qt6Qml/Qt6QmlMacros.cmake:3949 (message):
+  The qml plugin 'qtquickcontrols2imaginestyleplugin' is a dependency of
+  'kvm-assistant', but the link target it defines
+  (Qt6::qtquickcontrols2imaginestyleplugin) does not exist in the current
+  scope.  The plugin will not be linked.
+Call Stack (most recent call first):
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (qt6_import_qml_plugins)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (cmake_language)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:851 (_qt_internal_finalize_executable)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:659:EVAL:1 (qt6_finalize_target)
+  src/CMakeLists.txt:DEFERRED
+
+
+CMake Warning at /usr/lib/x86_64-linux-gnu/cmake/Qt6Qml/Qt6QmlMacros.cmake:3949 (message):
+  The qml plugin 'qtquickcontrols2universalstyleplugin' is a dependency of
+  'kvm-assistant', but the link target it defines
+  (Qt6::qtquickcontrols2universalstyleplugin) does not exist in the current
+  scope.  The plugin will not be linked.
+Call Stack (most recent call first):
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (qt6_import_qml_plugins)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (cmake_language)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:851 (_qt_internal_finalize_executable)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:659:EVAL:1 (qt6_finalize_target)
+  src/CMakeLists.txt:DEFERRED
+
+
+CMake Warning at /usr/lib/x86_64-linux-gnu/cmake/Qt6Qml/Qt6QmlMacros.cmake:3949 (message):
+  The qml plugin 'qtquickcontrols2fluentwinui3styleplugin' is a dependency of
+  'kvm-assistant', but the link target it defines
+  (Qt6::qtquickcontrols2fluentwinui3styleplugin) does not exist in the
+  current scope.  The plugin will not be linked.
+Call Stack (most recent call first):
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (qt6_import_qml_plugins)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (cmake_language)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:851 (_qt_internal_finalize_executable)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:659:EVAL:1 (qt6_finalize_target)
+  src/CMakeLists.txt:DEFERRED
+
+
+CMake Warning at /usr/lib/x86_64-linux-gnu/cmake/Qt6Qml/Qt6QmlMacros.cmake:3949 (message):
+  The qml plugin 'qtquickcontrols2basicstyleplugin' is a dependency of
+  'kvm-assistant', but the link target it defines
+  (Qt6::qtquickcontrols2basicstyleplugin) does not exist in the current
+  scope.  The plugin will not be linked.
+Call Stack (most recent call first):
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (qt6_import_qml_plugins)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (cmake_language)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:851 (_qt_internal_finalize_executable)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:659:EVAL:1 (qt6_finalize_target)
+  src/CMakeLists.txt:DEFERRED
+
+
+CMake Warning at /usr/lib/x86_64-linux-gnu/cmake/Qt6Qml/Qt6QmlMacros.cmake:3949 (message):
+  The qml plugin 'qtquicktemplates2plugin' is a dependency of
+  'kvm-assistant', but the link target it defines
+  (Qt6::qtquicktemplates2plugin) does not exist in the current scope.  The
+  plugin will not be linked.
+Call Stack (most recent call first):
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (qt6_import_qml_plugins)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (cmake_language)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:851 (_qt_internal_finalize_executable)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:659:EVAL:1 (qt6_finalize_target)
+  src/CMakeLists.txt:DEFERRED
+
+
+CMake Warning at /usr/lib/x86_64-linux-gnu/cmake/Qt6Qml/Qt6QmlMacros.cmake:3949 (message):
+  The qml plugin 'qtquickcontrols2implplugin' is a dependency of
+  'kvm-assistant', but the link target it defines
+  (Qt6::qtquickcontrols2implplugin) does not exist in the current scope.  The
+  plugin will not be linked.
+Call Stack (most recent call first):
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (qt6_import_qml_plugins)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (cmake_language)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:851 (_qt_internal_finalize_executable)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:659:EVAL:1 (qt6_finalize_target)
+  src/CMakeLists.txt:DEFERRED
+
+
+CMake Warning at /usr/lib/x86_64-linux-gnu/cmake/Qt6Qml/Qt6QmlMacros.cmake:3949 (message):
+  The qml plugin 'qtquickcontrols2fusionstyleimplplugin' is a dependency of
+  'kvm-assistant', but the link target it defines
+  (Qt6::qtquickcontrols2fusionstyleimplplugin) does not exist in the current
+  scope.  The plugin will not be linked.
+Call Stack (most recent call first):
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (qt6_import_qml_plugins)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (cmake_language)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:851 (_qt_internal_finalize_executable)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:659:EVAL:1 (qt6_finalize_target)
+  src/CMakeLists.txt:DEFERRED
+
+
+CMake Warning at /usr/lib/x86_64-linux-gnu/cmake/Qt6Qml/Qt6QmlMacros.cmake:3949 (message):
+  The qml plugin 'quickwindowplugin' is a dependency of 'kvm-assistant', but
+  the link target it defines (Qt6::quickwindow) does not exist in the current
+  scope.  The plugin will not be linked.
+Call Stack (most recent call first):
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (qt6_import_qml_plugins)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (cmake_language)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:851 (_qt_internal_finalize_executable)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:659:EVAL:1 (qt6_finalize_target)
+  src/CMakeLists.txt:DEFERRED
+
+
+CMake Warning at /usr/lib/x86_64-linux-gnu/cmake/Qt6Qml/Qt6QmlMacros.cmake:3949 (message):
+  The qml plugin 'qtquickcontrols2materialstyleimplplugin' is a dependency of
+  'kvm-assistant', but the link target it defines
+  (Qt6::qtquickcontrols2materialstyleimplplugin) does not exist in the
+  current scope.  The plugin will not be linked.
+Call Stack (most recent call first):
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (qt6_import_qml_plugins)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (cmake_language)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:851 (_qt_internal_finalize_executable)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:659:EVAL:1 (qt6_finalize_target)
+  src/CMakeLists.txt:DEFERRED
+
+
+CMake Warning at /usr/lib/x86_64-linux-gnu/cmake/Qt6Qml/Qt6QmlMacros.cmake:3949 (message):
+  The qml plugin 'qtquickcontrols2imaginestyleimplplugin' is a dependency of
+  'kvm-assistant', but the link target it defines
+  (Qt6::qtquickcontrols2imaginestyleimplplugin) does not exist in the current
+  scope.  The plugin will not be linked.
+Call Stack (most recent call first):
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (qt6_import_qml_plugins)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (cmake_language)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:851 (_qt_internal_finalize_executable)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:659:EVAL:1 (qt6_finalize_target)
+  src/CMakeLists.txt:DEFERRED
+
+
+CMake Warning at /usr/lib/x86_64-linux-gnu/cmake/Qt6Qml/Qt6QmlMacros.cmake:3949 (message):
+  The qml plugin 'qtquickcontrols2universalstyleimplplugin' is a dependency
+  of 'kvm-assistant', but the link target it defines
+  (Qt6::qtquickcontrols2universalstyleimplplugin) does not exist in the
+  current scope.  The plugin will not be linked.
+Call Stack (most recent call first):
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (qt6_import_qml_plugins)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (cmake_language)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:851 (_qt_internal_finalize_executable)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:659:EVAL:1 (qt6_finalize_target)
+  src/CMakeLists.txt:DEFERRED
+
+
+CMake Warning at /usr/lib/x86_64-linux-gnu/cmake/Qt6Qml/Qt6QmlMacros.cmake:3949 (message):
+  The qml plugin 'qtquickcontrols2fluentwinui3styleimplplugin' is a
+  dependency of 'kvm-assistant', but the link target it defines
+  (Qt6::qtquickcontrols2fluentwinui3styleimplplugin) does not exist in the
+  current scope.  The plugin will not be linked.
+Call Stack (most recent call first):
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (qt6_import_qml_plugins)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (cmake_language)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:851 (_qt_internal_finalize_executable)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:659:EVAL:1 (qt6_finalize_target)
+  src/CMakeLists.txt:DEFERRED
+
+
+CMake Warning at /usr/lib/x86_64-linux-gnu/cmake/Qt6Qml/Qt6QmlMacros.cmake:3949 (message):
+  The qml plugin 'effectsplugin' is a dependency of 'kvm-assistant', but the
+  link target it defines (Qt6::effectsplugin) does not exist in the current
+  scope.  The plugin will not be linked.
+Call Stack (most recent call first):
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (qt6_import_qml_plugins)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (cmake_language)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:851 (_qt_internal_finalize_executable)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:659:EVAL:1 (qt6_finalize_target)
+  src/CMakeLists.txt:DEFERRED
+
+
+CMake Warning at /usr/lib/x86_64-linux-gnu/cmake/Qt6Qml/Qt6QmlMacros.cmake:3949 (message):
+  The qml plugin 'qmlshapesplugin' is a dependency of 'kvm-assistant', but
+  the link target it defines (Qt6::qmlshapesplugin) does not exist in the
+  current scope.  The plugin will not be linked.
+Call Stack (most recent call first):
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (qt6_import_qml_plugins)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (cmake_language)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:851 (_qt_internal_finalize_executable)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:659:EVAL:1 (qt6_finalize_target)
+  src/CMakeLists.txt:DEFERRED
+
+
+CMake Warning at /usr/lib/x86_64-linux-gnu/cmake/Qt6Qml/Qt6QmlMacros.cmake:3949 (message):
+  The qml plugin 'qtquickcontrols2basicstyleimplplugin' is a dependency of
+  'kvm-assistant', but the link target it defines
+  (Qt6::qtquickcontrols2basicstyleimplplugin) does not exist in the current
+  scope.  The plugin will not be linked.
+Call Stack (most recent call first):
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (qt6_import_qml_plugins)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (cmake_language)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:851 (_qt_internal_finalize_executable)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:659:EVAL:1 (qt6_finalize_target)
+  src/CMakeLists.txt:DEFERRED
+
+
+CMake Warning at /usr/lib/x86_64-linux-gnu/cmake/Qt6Qml/Qt6QmlMacros.cmake:3949 (message):
+  The qml plugin 'qtquickdialogsplugin' is a dependency of 'kvm-assistant',
+  but the link target it defines (Qt6::qtquickdialogsplugin) does not exist
+  in the current scope.  The plugin will not be linked.
+Call Stack (most recent call first):
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (qt6_import_qml_plugins)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (cmake_language)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:851 (_qt_internal_finalize_executable)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:659:EVAL:1 (qt6_finalize_target)
+  src/CMakeLists.txt:DEFERRED
+
+
+CMake Warning at /usr/lib/x86_64-linux-gnu/cmake/Qt6Qml/Qt6QmlMacros.cmake:3949 (message):
+  The qml plugin 'qtquickdialogs2quickimplplugin' is a dependency of
+  'kvm-assistant', but the link target it defines
+  (Qt6::qtquickdialogs2quickimplplugin) does not exist in the current scope.
+  The plugin will not be linked.
+Call Stack (most recent call first):
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (qt6_import_qml_plugins)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:753 (cmake_language)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:851 (_qt_internal_finalize_executable)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:659:EVAL:1 (qt6_finalize_target)
+  src/CMakeLists.txt:DEFERRED
+
+
+-- Configuring done (0.7s)
+CMake Warning at /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:703 (add_executable):
+  Cannot generate a safe runtime search path for target kvm-assistant because
+  files in some directories may conflict with libraries in implicit
+  directories:
+
+    runtime library [libQt6Concurrent.so.6] in /usr/lib/x86_64-linux-gnu may be hidden by files in:
+      /var/lib/linglong/layers/1e4123fe7a666118662a9af1ff40633e3c37056b8a21a817222c7e30ef3a070e/files/lib/x86_64-linux-gnu
+    runtime library [libQt6Quick.so.6] in /usr/lib/x86_64-linux-gnu may be hidden by files in:
+      /var/lib/linglong/layers/1e4123fe7a666118662a9af1ff40633e3c37056b8a21a817222c7e30ef3a070e/files/lib/x86_64-linux-gnu
+    runtime library [libQt6QmlMeta.so.6] in /usr/lib/x86_64-linux-gnu may be hidden by files in:
+      /var/lib/linglong/layers/1e4123fe7a666118662a9af1ff40633e3c37056b8a21a817222c7e30ef3a070e/files/lib/x86_64-linux-gnu
+    runtime library [libQt6QmlWorkerScript.so.6] in /usr/lib/x86_64-linux-gnu may be hidden by files in:
+      /var/lib/linglong/layers/1e4123fe7a666118662a9af1ff40633e3c37056b8a21a817222c7e30ef3a070e/files/lib/x86_64-linux-gnu
+    runtime library [libQt6QmlModels.so.6] in /usr/lib/x86_64-linux-gnu may be hidden by files in:
+      /var/lib/linglong/layers/1e4123fe7a666118662a9af1ff40633e3c37056b8a21a817222c7e30ef3a070e/files/lib/x86_64-linux-gnu
+    runtime library [libQt6Qml.so.6] in /usr/lib/x86_64-linux-gnu may be hidden by files in:
+      /var/lib/linglong/layers/1e4123fe7a666118662a9af1ff40633e3c37056b8a21a817222c7e30ef3a070e/files/lib/x86_64-linux-gnu
+    runtime library [libQt6OpenGL.so.6] in /usr/lib/x86_64-linux-gnu may be hidden by files in:
+      /var/lib/linglong/layers/1e4123fe7a666118662a9af1ff40633e3c37056b8a21a817222c7e30ef3a070e/files/lib/x86_64-linux-gnu
+    runtime library [libdtk6gui.so.6] in /usr/lib/x86_64-linux-gnu may be hidden by files in:
+      /var/lib/linglong/layers/1e4123fe7a666118662a9af1ff40633e3c37056b8a21a817222c7e30ef3a070e/files/lib/x86_64-linux-gnu
+    runtime library [libQt6Gui.so.6] in /usr/lib/x86_64-linux-gnu may be hidden by files in:
+      /var/lib/linglong/layers/1e4123fe7a666118662a9af1ff40633e3c37056b8a21a817222c7e30ef3a070e/files/lib/x86_64-linux-gnu
+    runtime library [libQt6Network.so.6] in /usr/lib/x86_64-linux-gnu may be hidden by files in:
+      /var/lib/linglong/layers/1e4123fe7a666118662a9af1ff40633e3c37056b8a21a817222c7e30ef3a070e/files/lib/x86_64-linux-gnu
+    runtime library [libdtk6core.so.6] in /usr/lib/x86_64-linux-gnu may be hidden by files in:
+      /var/lib/linglong/layers/1e4123fe7a666118662a9af1ff40633e3c37056b8a21a817222c7e30ef3a070e/files/lib/x86_64-linux-gnu
+    runtime library [libQt6DBus.so.6] in /usr/lib/x86_64-linux-gnu may be hidden by files in:
+      /var/lib/linglong/layers/1e4123fe7a666118662a9af1ff40633e3c37056b8a21a817222c7e30ef3a070e/files/lib/x86_64-linux-gnu
+    runtime library [libQt6Xml.so.6] in /usr/lib/x86_64-linux-gnu may be hidden by files in:
+      /var/lib/linglong/layers/1e4123fe7a666118662a9af1ff40633e3c37056b8a21a817222c7e30ef3a070e/files/lib/x86_64-linux-gnu
+    runtime library [libdtk6log.so.0] in /usr/lib/x86_64-linux-gnu may be hidden by files in:
+      /var/lib/linglong/layers/1e4123fe7a666118662a9af1ff40633e3c37056b8a21a817222c7e30ef3a070e/files/lib/x86_64-linux-gnu
+    runtime library [libQt6Core.so.6] in /usr/lib/x86_64-linux-gnu may be hidden by files in:
+      /var/lib/linglong/layers/1e4123fe7a666118662a9af1ff40633e3c37056b8a21a817222c7e30ef3a070e/files/lib/x86_64-linux-gnu
+
+  Some of these libraries may not be found correctly.
+Call Stack (most recent call first):
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:644 (_qt_internal_create_executable)
+  /usr/lib/x86_64-linux-gnu/cmake/Qt6Core/Qt6CoreMacros.cmake:957 (qt6_add_executable)
+  src/CMakeLists.txt:72 (qt_add_executable)
+
+
+-- Generating done (0.0s)
+-- Build files have been written to: /tmp/kvmdeb-2.0.0/obj-pkg

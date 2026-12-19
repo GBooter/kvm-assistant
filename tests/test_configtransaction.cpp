@@ -1,4 +1,4 @@
-#include "ui/configtransaction.h"
+#include "view/configtransaction.h"
 
 #include <QCoreApplication>
 

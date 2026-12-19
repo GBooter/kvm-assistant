@@ -1,0 +1,9 @@
+-rootPath
+/media/Nano/Date1/AI-Date/WorkBuddy-Date/KVM虚拟机助手/spike/2.0.0-p0
+-cmake-output
+-output-file
+/media/Nano/Date1/AI-Date/WorkBuddy-Date/KVM虚拟机助手/spike/2.0.0-p0/build-probe/.qt/qml_imports/spice_probe_build.cmake
+-importPath
+/media/Nano/Date1/AI-Date/WorkBuddy-Date/KVM虚拟机助手/spike/2.0.0-p0/build-probe
+-importPath
+/var/lib/linglong/layers/1e4123fe7a666118662a9af1ff40633e3c37056b8a21a817222c7e30ef3a070e/files/lib/x86_64-linux-gnu/qt6/qml

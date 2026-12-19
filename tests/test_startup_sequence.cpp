@@ -1,18 +1,16 @@
-// B1 启动黑闪修复的源码级断言测试。
-// 启动画面是瞬态 UI，无法在 ctest 中稳定截图；本测试以"代码级 review 自动化"
-// 的方式锁定启动序列的关键约束，防止未来回退到 singleShot(0) 假修复。
-
+// 2.0.0 P7：启动序列源码级断言随入口切换到 main_qml.cpp。
+// 锁定 QML 组合根的关键顺序约束：GUI 应用先建 → libvirt 启动 → 控制器装配 →
+// QML 引擎加载 AppShell → 环境检测/续装在加载后执行；禁止回退到 Widgets 启动画面、
+// 裸 window.show() 或在引擎加载前触发环境检测。
 #include <QFile>
 #include <QString>
 
 #include <cstdio>
 
-namespace {
+static int checks = 0;
+static int failures = 0;
 
-int checks = 0;
-int failures = 0;
-
-void check(bool ok, const char *what)
+static void check(bool ok, const char *what)
 {
     ++checks;
     if (!ok) {
@@ -21,47 +19,36 @@ void check(bool ok, const char *what)
     }
 }
 
-// 返回 needle 首次出现的位置，找不到返回 -1。
-int indexOf(const QString &hay, const QString &needle)
-{
-    return hay.indexOf(needle);
-}
-
-} // namespace
-
 int main(int, char **)
 {
-    QFile file(QStringLiteral(KVM_ASSISTANT_SOURCE_DIR "/src/main.cpp"));
+    QFile file(QStringLiteral(KVM_ASSISTANT_SOURCE_DIR "/src/main_qml.cpp"));
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        std::printf("FAIL: cannot open src/main.cpp\n");
+        std::printf("FAIL: cannot open src/main_qml.cpp\n");
         return 1;
     }
     const QString src = QString::fromUtf8(file.readAll());
 
-    const int splashShow = indexOf(src, QStringLiteral("splash.show()"));
-    const int libvirtStart = indexOf(src, QStringLiteral("libvirt.start()"));
-    const int splashFinish = indexOf(src, QStringLiteral("splash.finish(&window)"));
-    const int windowShow = indexOf(src, QStringLiteral("window.show()"));
-    const int timeout = indexOf(src, QStringLiteral("QTimer::singleShot(3000"));
-    const int snapshotConnect = indexOf(src, QStringLiteral("&LibvirtService::snapshotReady, &window"));
-    const int revealedGuard = indexOf(src, QStringLiteral("revealed"));
+    const int app = src.indexOf(QStringLiteral("QGuiApplication app(argc, argv)"));
+    const int libvirtStart = src.indexOf(QStringLiteral("libvirt.start()"));
+    const int engineLoad = src.indexOf(QStringLiteral("qrc:/qml/AppShell.qml"));
+    const int loadedGuard = src.indexOf(QStringLiteral("[QML] AppShell loaded, backend=qml"));
+    const int envRefresh = src.indexOf(QStringLiteral("envController.refresh()"));
+    const int appExec = src.indexOf(QStringLiteral("app.exec()"));
 
-    check(splashShow >= 0, "splash.show() exists before heavy init");
-    check(libvirtStart > splashShow, "libvirt.start() happens after splash is shown");
-    check(splashFinish >= 0, "splash.finish() is called when first frame is ready");
-    check(windowShow > 0, "main window is shown");
-    check(splashFinish < windowShow, "splash finishes before main window show");
-    check(timeout >= 0, "3s timeout fallback exists (no hang if libvirt is slow)");
-    check(snapshotConnect >= 0, "snapshotReady drives the reveal");
-    check(revealedGuard >= 0, "reveal is guarded against double execution");
+    check(app >= 0, "QGuiApplication created (widgets entry removed)");
+    check(libvirtStart > app, "libvirt starts after GUI app exists");
+    check(engineLoad > libvirtStart, "QML engine loads AppShell after backend init");
+    check(loadedGuard > engineLoad, "load failure is checked before success path");
+    check(envRefresh > loadedGuard, "env detection runs only after AppShell is loaded");
+    check(appExec > envRefresh, "event loop starts after startup wiring");
 
-    // 旧实现：singleShot(0, ..., window.show()) 直接裸调用，必须已移除。
-    const bool oldFakeFix = src.contains(QStringLiteral("QTimer::singleShot(0, &window, [&window] { window.show(); })"));
-    check(!oldFakeFix, "old singleShot(0) fake fix removed");
+    // 旧 Widgets 启动画面与入口不得回退。
+    check(!src.contains(QStringLiteral("splash.show()")), "no widgets splash in QML entry");
+    check(!src.contains(QStringLiteral("window.show()")), "no bare window.show() in QML entry");
+    check(!src.contains(QStringLiteral("QTimer::singleShot(0")), "no fake 0-tick reveal");
 
-    // 新版 0 tick 只在 snapshotReady 回调里出现，用于等 modelReset 重绘落地。
-    check(src.contains(QStringLiteral("QTimer::singleShot(0, &window, reveal)")),
-          "0-tick deferral is tied to snapshotReady, not a blind guess");
+    // 2.0.0 保留 --smoke 离屏退出，便于 CI 首帧验证。
+    check(src.contains(QStringLiteral("smoke")), "--smoke option present for offscreen CI");
 
     std::printf("%s: startup-sequence %d checks, %d failures\n",
                 failures ? "FAIL" : "PASS", checks, failures);

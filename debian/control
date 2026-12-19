@@ -11,7 +11,8 @@ Build-Depends: debhelper-compat (= 13),
                qt6-l10n-tools,
                libdtk6core-dev (>= 6.7),
                libdtk6gui-dev (>= 6.7),
-               libdtk6widget-dev (>= 6.7),
+               qt6-declarative-dev (>= 6.8),
+               libdtk6declarative-dev (>= 6.7),
                libvirt-dev,
                libosinfo-1.0-dev
 Standards-Version: 4.7.0
@@ -20,7 +21,11 @@ Rules-Requires-Root: no
 
 Package: kvm-assistant
 Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}, polkitd, pkexec, aria2
+Depends: ${shlibs:Depends}, ${misc:Depends}, polkitd, pkexec, aria2,
+         qml6-module-qtquick, qml6-module-qtquick-controls,
+         qml6-module-qtquick-layouts, qml6-module-qtquick-window,
+         qml6-module-qtquick-dialogs, qml6-module-qt-labs-folderlistmodel,
+         libdtk6declarative (>= 6.7)
 Description: KVM virtual machine assistant for deepin
  A friendly KVM virtual machine assistant for deepin, covering environment
  checks, virtual machine lifecycle, a guided install wizard, storage and ISO

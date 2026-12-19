@@ -1,0 +1,7 @@
+<RCC>
+  <qresource prefix="/P0/">
+    <file alias="Minimal.qml">/media/Nano/Date1/AI-Date/WorkBuddy-Date/KVM虚拟机助手/spike/2.0.0-p0/Minimal.qml</file>
+    <file alias="Tokens.qml">/media/Nano/Date1/AI-Date/WorkBuddy-Date/KVM虚拟机助手/spike/2.0.0-p0/Tokens.qml</file>
+  </qresource>
+</RCC>
+

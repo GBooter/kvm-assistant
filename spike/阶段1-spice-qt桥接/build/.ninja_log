@@ -1,0 +1,6 @@
+# ninja log v6
+2	414	1797430491597460368	spice-qt-spike_autogen/timestamp	d61681dd34586682
+2	414	1797430491597460368	spice-qt-spike_autogen/mocs_compilation.cpp	d61681dd34586682
+2	414	1797430491597460368	/media/Nano/Date1/AI-Date/WorkBuddy-Date/KVM虚拟机助手/spike/阶段1-spice-qt桥接/build/spice-qt-spike_autogen/timestamp	d61681dd34586682
+2	414	1797430491597460368	/media/Nano/Date1/AI-Date/WorkBuddy-Date/KVM虚拟机助手/spike/阶段1-spice-qt桥接/build/spice-qt-spike_autogen/mocs_compilation.cpp	d61681dd34586682
+418	443	1797430491623522156	CMakeFiles/spice-qt-spike.dir/spice-qt-spike_autogen/mocs_compilation.cpp.o	22072b5d1c545b39

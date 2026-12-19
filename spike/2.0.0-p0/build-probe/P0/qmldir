@@ -1,0 +1,6 @@
+module P0
+typeinfo p0_minimal.qmltypes
+prefer :/P0/
+Minimal 1.0 Minimal.qml
+Tokens 1.0 Tokens.qml
+

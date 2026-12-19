@@ -33,9 +33,20 @@ public:
     bool confirmForceOff() const;
     bool autoResumeSetup() const;
     QString poolDefault() const;
+    // 2.0.0 多语言：ui/language 三档 system / zh_CN / en_US（默认跟随系统）。
+    QString languageMode() const;
     // M1-⑯：安装/升级前用 aria2 预取待下载的 .deb（默认关闭，开启会额外请求一次授权）。
     bool downloadAccelerate() const;
     static bool downloadAccelerateEnabled();
+    // 2.0.0：显示后端（builtin 内置 SPICE / external 外部 virt-viewer）与外部程序路径（空=PATH 查找）。
+    QString consoleBackend() const;
+    QString viewerProgram() const;
+    // 2.0.0：主题模式（system 跟随系统 / light 强制亮 / dark 强制暗）。
+    QString themeMode() const;
+    // 2.0.0：启动行为（home 总是显示主页 / restore 恢复上次打开的标签）。
+    QString startupBehavior() const;
+    // 2.0.0：客机工具盘等下载文件的保存目录（空=默认缓存目录）。
+    QString downloadDir() const;
 
     // 写入失败（后端不可用/只读）返回 false；成功时 DConfig 的 valueChanged 会触发 changed()。
     bool setIsoDirectory(const QString &value);
@@ -45,7 +56,13 @@ public:
     bool setConfirmForceOff(bool value);
     bool setAutoResumeSetup(bool value);
     bool setPoolDefault(const QString &value);
+    bool setLanguageMode(const QString &value);
     bool setDownloadAccelerate(bool value);
+    bool setConsoleBackend(const QString &backend);
+    bool setViewerProgram(const QString &program);
+    bool setThemeMode(const QString &mode);
+    bool setStartupBehavior(const QString &mode);
+    bool setDownloadDir(const QString &directory);
 
 signals:
     void changed(const QString &key);

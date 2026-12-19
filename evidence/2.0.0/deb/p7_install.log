@@ -1,0 +1,15 @@
+-- Install configuration: "Release"
+-- Installing: /tmp/kvmdeb-2.0.0/stage/usr/bin/kvm-assistant
+-- Set non-toolchain portion of runtime path of "/tmp/kvmdeb-2.0.0/stage/usr/bin/kvm-assistant" to ""
+-- Installing: /tmp/kvmdeb-2.0.0/stage/usr/share/kvm-assistant/translations/kvm-assistant_zh_CN.qm
+-- Installing: /tmp/kvmdeb-2.0.0/stage/usr/share/kvm-assistant/translations/kvm-assistant_en.qm
+-- Installing: /tmp/kvmdeb-2.0.0/stage/usr/share/applications/io.github.kvmassistant.desktop
+-- Installing: /tmp/kvmdeb-2.0.0/stage/usr/share/dsg/configs/io.github.kvmassistant/io.github.kvmassistant.settings.json
+-- Installing: /tmp/kvmdeb-2.0.0/stage/usr/share/icons/hicolor/scalable/apps/io.github.kvmassistant.svg
+-- Installing: /tmp/kvmdeb-2.0.0/stage/usr/share/icons/hicolor/48x48/apps/io.github.kvmassistant.png
+-- Installing: /tmp/kvmdeb-2.0.0/stage/usr/share/icons/hicolor/64x64/apps/io.github.kvmassistant.png
+-- Installing: /tmp/kvmdeb-2.0.0/stage/usr/share/icons/hicolor/128x128/apps/io.github.kvmassistant.png
+-- Installing: /tmp/kvmdeb-2.0.0/stage/usr/share/dsg/icons/io.github.kvmassistant.dci
+-- Installing: /tmp/kvmdeb-2.0.0/stage/usr/share/man/man1/kvm-assistant.1
+-- Installing: /tmp/kvmdeb-2.0.0/stage/usr/lib/kvm-assistant/setup-helper
+-- Installing: /tmp/kvmdeb-2.0.0/stage/usr/share/polkit-1/actions/org.kvmassistant.setup-helper.policy

@@ -1,3 +1,17 @@
+kvm-assistant (2.0.0-1) unstable; urgency=medium
+
+  * QML/DTK Declarative UI rewrite (2.0.0): home, VM tabs, settings,
+    snapshots, storage pools, ISO library, environment manager and the
+    six-step creation wizard are now QML pages backed by view controllers.
+  * Built-in SPICE console enabled by default; legacy Widgets UI layer
+    (src/ui, main.cpp and Widget console carriers) and their tests removed.
+  * QML is the single UI backend; 1.4.1 remains available from the archived
+    1.4.1-1 package and build-1.4.1 for rollback.
+  * Runtime language switching (Chinese/English) and light/dark theme
+    tokens are verified by the qml-theme-probe screenshot matrix.
+
+ -- KVM Assistant Maintainers <maintainers@example.invalid>  Fri, 18 Dec 2026 21:35:00 +0800
+
 kvm-assistant (1.4.1-1) unstable; urgency=medium
 
   * 环境管家「一键安装」进度反馈：进入安装阶段进度条即归零，解析依赖 /

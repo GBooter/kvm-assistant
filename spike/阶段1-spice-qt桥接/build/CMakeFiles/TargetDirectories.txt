@@ -1,0 +1,5 @@
+/media/Nano/Date1/AI-Date/WorkBuddy-Date/KVM虚拟机助手/spike/阶段1-spice-qt桥接/build/CMakeFiles/spice-qt-spike.dir
+/media/Nano/Date1/AI-Date/WorkBuddy-Date/KVM虚拟机助手/spike/阶段1-spice-qt桥接/build/CMakeFiles/edit_cache.dir
+/media/Nano/Date1/AI-Date/WorkBuddy-Date/KVM虚拟机助手/spike/阶段1-spice-qt桥接/build/CMakeFiles/rebuild_cache.dir
+/media/Nano/Date1/AI-Date/WorkBuddy-Date/KVM虚拟机助手/spike/阶段1-spice-qt桥接/build/CMakeFiles/spice-qt-spike_autogen_timestamp_deps.dir
+/media/Nano/Date1/AI-Date/WorkBuddy-Date/KVM虚拟机助手/spike/阶段1-spice-qt桥接/build/CMakeFiles/spice-qt-spike_autogen.dir

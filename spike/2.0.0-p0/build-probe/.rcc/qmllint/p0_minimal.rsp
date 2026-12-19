@@ -1,0 +1,11 @@
+--bare
+-I
+/media/Nano/Date1/AI-Date/WorkBuddy-Date/KVM虚拟机助手/spike/2.0.0-p0/build-probe
+-I
+/var/lib/linglong/layers/1e4123fe7a666118662a9af1ff40633e3c37056b8a21a817222c7e30ef3a070e/files/lib/x86_64-linux-gnu/qt6/qml
+--resource
+/media/Nano/Date1/AI-Date/WorkBuddy-Date/KVM虚拟机助手/spike/2.0.0-p0/build-probe/.qt/rcc/qmake_P0.qrc
+--resource
+/media/Nano/Date1/AI-Date/WorkBuddy-Date/KVM虚拟机助手/spike/2.0.0-p0/build-probe/.qt/rcc/p0_minimal_raw_qml_0.qrc
+/media/Nano/Date1/AI-Date/WorkBuddy-Date/KVM虚拟机助手/spike/2.0.0-p0/Minimal.qml
+/media/Nano/Date1/AI-Date/WorkBuddy-Date/KVM虚拟机助手/spike/2.0.0-p0/Tokens.qml

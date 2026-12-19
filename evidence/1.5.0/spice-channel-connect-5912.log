@@ -1,0 +1,32 @@
+spike: main begin
+spike: QApplication ready
+spike: ctor begin
+spike: UI ready, connecting session
+spice: session new
+spice: g_object_set host/port "127.0.0.1" 5912
+spice: g_signal_connect
+spice: session_connect begin
+spice: channel-new 1 main
+spice: spice_channel_connect returned 1
+spice: session_connect returned
+spike: ctor end
+This plugin does not support propagateSizeHints()
+spice: channel-event 10
+spice: channel-new 2 display
+spice: spice_channel_connect returned 1
+spice: channel-new 4 cursor
+spice: spice_channel_connect returned 1
+spice: channel-new 3 inputs
+spice: spice_channel_connect returned 1
+spice: channel-event 10
+spice: channel-event 10
+spice: channel-event 10
+spice: primary-create 720 400 2880 32 -1
+spice: first invalidate 0 0 720 400
+会话: 127.0.0.1:5912 | 帧: 720x400 stride=2880 format=32 | primary=1 invalidate=8 (4/s) | glib=804/s | input=0 | 光标=0,0 | primary-create: 720x400 stride=2880 fmt=32 shmid=-1 QtFmt=4
+会话: 127.0.0.1:5912 | 帧: 720x400 stride=2880 format=32 | primary=1 invalidate=12 (4/s) | glib=934/s | input=0 | 光标=0,0 | primary-create: 720x400 stride=2880 fmt=32 shmid=-1 QtFmt=4
+会话: 127.0.0.1:5912 | 帧: 720x400 stride=2880 format=32 | primary=1 invalidate=19 (3/s) | glib=934/s | input=0 | 光标=0,0 | primary-create: 720x400 stride=2880 fmt=32 shmid=-1 QtFmt=4
+会话: 127.0.0.1:5912 | 帧: 720x400 stride=2880 format=32 | primary=1 invalidate=23 (4/s) | glib=920/s | input=2 | 光标=0,0 | 已发送按键 A (scancode 0x1e)
+spice: auto input test done
+会话: 127.0.0.1:5912 | 帧: 720x400 stride=2880 format=32 | primary=1 invalidate=30 (3/s) | glib=934/s | input=2 | 光标=0,0 | 已发送按键 A (scancode 0x1e)
+会话: 127.0.0.1:5912 | 帧: 720x400 stride=2880 format=32 | primary=1 invalidate=37 (3/s) | glib=935/s | input=2 | 光标=0,0 | 已发送按键 A (scancode 0x1e)

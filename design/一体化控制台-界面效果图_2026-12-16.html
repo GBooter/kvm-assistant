@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>一体化虚拟机控制台 · 界面效果图 v1</title>
+<style>
+:root{
+  --canvas:#e9edf0;
+  --bg:#f2f5f7; --surface:#ffffff; --surface-2:#f7f9fa; --surface-3:#eef2f4;
+  --border:#e1e7ea; --hair:#eef2f4; --border-2:#cfd8dd;
+  --t1:#16212b; --t2:#5b6b78; --t3:#5f6b76; --t4:#8794a0;
+  --brand:#0a6e66; --brand-hover:#085a54;
+  --success:#0f7a3a; --danger:#c62828; --warn:#9a5f08;
+  --ok-bg:#e8f7ee;  --ok-bd:#c2e5d0;  --ok-ic:#0f7a3a;
+  --warn-bg:#fff4e2;--warn-bd:#edd8b2;--warn-ic:#9a5f08;
+  --bad-bg:#fdecea; --bad-bd:#f2cac6; --bad-ic:#c62828;
+  --shadow-1:0 1px 2px rgba(16,32,48,.06);
+  --shadow-2:0 10px 30px rgba(16,32,48,.10),0 2px 6px rgba(16,32,48,.06);
+  --font:"Noto Sans CJK SC","Noto Sans SC","Source Han Sans SC",system-ui,"Segoe UI",sans-serif;
+  --mono:"JetBrains Mono","DejaVu Sans Mono",ui-monospace,monospace;
+  /* guest 画面配色（模拟，不随主题变） */
+  --guest-bg:#2b3a4a; --guest-bar:#1c2733; --guest-accent:#4a90d9;
+}
+[data-theme="dark"]{
+  --canvas:#0d1114;
+  --bg:#14181c; --surface:#1f252a; --surface-2:#252c32; --surface-3:#2d353c;
+  --border:#354049; --hair:#2a323a; --border-2:#45525c;
+  --t1:#e8edf1; --t2:#aab7c2; --t3:#9fadb8; --t4:#7d8b97;
+  --brand:#5dcaa5; --brand-hover:#7ddcbb;
+  --ok-bg:#16281f; --ok-bd:#27503a; --ok-ic:#4ade80;
+  --warn-bg:#33260f;--warn-bd:#54401b;--warn-ic:#fbbf24;
+  --bad-bg:#3a1e1e; --bad-bd:#61302c; --bad-ic:#fa8b8b;
+  --shadow-1:0 1px 2px rgba(0,0,0,.4);
+  --shadow-2:0 18px 50px rgba(0,0,0,.55),0 2px 8px rgba(0,0,0,.4);
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--canvas);font-family:var(--font);color:var(--t1);
+  -webkit-font-smoothing:antialiased;padding:22px 0 40px;transition:background .2s}
+svg.ic{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;
+  stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+/* 演示条 */
+.demo-bar{width:1160px;margin:0 auto 14px;display:flex;align-items:center;gap:10px;
+  font-size:12px;color:#5b6b78}
+.demo-tag{font:600 10px/1 var(--mono);letter-spacing:.14em;color:#7c8b96;
+  border:1px solid #cfd8dd;border-radius:4px;padding:5px 7px;background:#fff}
+.demo-gap{flex:1}
+.seg{display:flex;padding:2px;background:#dfe5e9;border-radius:7px}
+.seg button{border:0;background:transparent;font:500 12px/1 var(--font);color:#5b6b78;
+  padding:6px 11px;border-radius:5px;cursor:pointer;transition:.15s}
+.seg button[aria-pressed="true"]{background:#fff;color:#16212b;box-shadow:0 1px 2px rgba(16,32,48,.12)}
+.seg button:hover{color:#16212b}
+
+.stage{width:1160px;margin:0 auto;transform-origin:top center}
+.window{width:1160px;height:760px;background:var(--bg);border:1px solid var(--border-2);
+  border-radius:10px;overflow:hidden;display:flex;flex-direction:column;
+  box-shadow:var(--shadow-2);color:var(--t1)}
+
+/* 标题栏 */
+.titlebar{height:46px;flex:none;display:grid;grid-template-columns:1fr auto 1fr;
+  align-items:center;padding:0 14px;background:var(--surface);border-bottom:1px solid var(--border)}
+.tb-left{display:flex;align-items:center;gap:10px}
+.appmark{width:24px;height:24px;border-radius:6px;background:var(--brand);display:grid;
+  place-items:center;color:#fff;font:700 12px/1 var(--font)}
+.tb-title{font-size:13px;font-weight:600;color:var(--t1)}
+.tb-title small{font:400 11px/1 var(--mono);color:var(--t4);margin-left:8px}
+.tb-center{font-size:12px;color:var(--t2)}
+.tb-right{display:flex;justify-content:flex-end;gap:2px}
+.winbtn{width:30px;height:30px;border:0;background:transparent;color:var(--t2);
+  border-radius:5px;cursor:pointer;display:grid;place-items:center}
+.winbtn:hover{background:var(--surface-3)}
+
+/* 电源/工具栏 */
+.toolbar{flex:none;display:flex;align-items:center;gap:6px;padding:9px 14px;
+  background:var(--surface-2);border-bottom:1px solid var(--border);min-height:56px}
+.tgroup{display:flex;align-items:center;gap:3px}
+.tsep{width:1px;height:26px;background:var(--border);margin:0 6px;flex:none}
+.tbtn{height:34px;display:inline-flex;align-items:center;gap:7px;padding:0 12px;
+  border:1px solid var(--border);background:var(--surface);color:var(--t2);
+  border-radius:6px;font:500 12px/1 var(--font);cursor:pointer;white-space:nowrap;
+  transition:.14s}
+.tbtn:hover:not(:disabled){border-color:var(--brand);color:var(--brand);background:var(--ok-bg)}
+.tbtn:disabled{opacity:.4;cursor:not-allowed}
+.tbtn.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+[data-theme="dark"] .tbtn.primary{color:#0d1114}
+.tbtn.primary:hover:not(:disabled){background:var(--brand-hover);border-color:var(--brand-hover);color:#fff}
+[data-theme="dark"] .tbtn.primary:hover{color:#0d1114}
+.tbtn.danger{color:var(--danger)}
+.tbtn.danger:hover:not(:disabled){border-color:var(--danger);color:var(--danger);background:var(--bad-bg)}
+.tbtn.icon{padding:0;width:34px;justify-content:center}
+.tbtn .kbd{font:600 9px/1 var(--mono);color:var(--t4);border:1px solid var(--border);
+  border-radius:3px;padding:3px 4px;background:var(--surface-3)}
+.tb-spacer{flex:1}
+
+/* 电源下拉菜单 */
+.power-wrap{position:relative}
+.power-btn{gap:8px}
+.power-btn .pow-ic{width:15px;height:15px;flex:none}
+.power-btn .caret{width:9px;height:9px;margin-left:2px;transition:transform .15s}
+.power-wrap.open .caret{transform:rotate(180deg)}
+.power-menu{position:absolute;left:0;top:calc(100% + 6px);width:196px;z-index:50;
+  background:var(--surface);border:1px solid var(--border-2);border-radius:8px;
+  box-shadow:var(--shadow-2);padding:6px;display:none}
+.power-wrap.open .power-menu{display:block}
+.pm-sep{height:1px;background:var(--hair);margin:5px 4px}
+.pm-item{display:flex;align-items:center;gap:9px;width:100%;height:32px;padding:0 9px;
+  border:0;border-radius:6px;background:transparent;color:var(--t1);
+  font:500 12px/1 var(--font);text-align:left;cursor:pointer;transition:.12s}
+.pm-item:hover:not(:disabled){background:var(--surface-3)}
+.pm-item:disabled{opacity:.38;cursor:not-allowed}
+.pm-item svg{width:15px;height:15px;flex:none;color:var(--t2)}
+.pm-item.danger{color:var(--danger)}
+.pm-item.danger svg{color:var(--danger)}
+.pm-item.danger:hover:not(:disabled){background:var(--bad-bg)}
+.pm-item .pm-key{margin-left:auto;font:500 9px/1 var(--mono);color:var(--t4)}
+.vm-context{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--t2);white-space:nowrap}
+.vm-context b{color:var(--t1);font-weight:600}
+
+/* 主体 */
+.body{display:flex;flex:1;min-height:0}
+/* 左侧 VM 列表 */
+.sidebar{width:216px;flex:none;background:var(--surface);border-right:1px solid var(--border);
+  display:flex;flex-direction:column}
+.side-head{padding:14px 14px 10px}
+.side-title{font-size:12px;font-weight:600;color:var(--t1);display:flex;align-items:center;gap:7px}
+.side-count{font:500 10px/1 var(--mono);color:var(--t4);background:var(--surface-3);
+  border-radius:9px;padding:3px 6px;margin-left:auto}
+.vm-list{padding:4px 8px;overflow:auto;flex:1}
+.vm-row{display:flex;align-items:center;gap:9px;padding:9px 10px;border-radius:7px;
+  cursor:pointer;margin-bottom:2px;border:1px solid transparent}
+.vm-row:hover{background:var(--surface-2)}
+.vm-row.active{background:var(--brand);border-color:var(--brand)}
+[data-theme="dark"] .vm-row.active{background:#1c3a34;border-color:#2c5a4e}
+.vm-dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--t4)}
+.vm-dot.on{background:#0f7a3a;box-shadow:0 0 0 3px rgba(15,122,58,.15)}
+[data-theme="dark"] .vm-dot.on{background:#4ade80;box-shadow:0 0 0 3px rgba(74,222,128,.15)}
+.vm-dot.off{background:var(--t4)}
+.vm-row.active .vm-name{color:#fff}
+[data-theme="dark"] .vm-row.active .tb-title,.vm-row.active .vm-name{color:#e8edf1}
+.vm-name{font-size:12px;font-weight:500;color:var(--t1);line-height:1.3}
+.vm-meta{font:400 10px/1.4 var(--mono);color:var(--t4);margin-top:2px}
+.vm-row.active .vm-meta{color:rgba(255,255,255,.75)}
+[data-theme="dark"] .vm-row.active .vm-meta{color:#9fadb8}
+
+/* 右侧控制台 */
+.console{flex:1;display:flex;flex-direction:column;min-width:0;background:var(--surface-2)}
+/* 标签栏（真内嵌） */
+.tabbar{height:42px;flex:none;display:flex;align-items:stretch;background:var(--surface);
+  border-bottom:1px solid var(--border);padding:0 8px;gap:2px;overflow:hidden}
+.tab{display:flex;align-items:center;gap:7px;padding:0 12px;min-width:118px;max-width:180px;
+  cursor:pointer;color:var(--t2);font-size:12px;border-bottom:2px solid transparent;
+  position:relative;transition:.15s;user-select:none}
+.tab:hover{background:var(--surface-2)}
+.tab.active{color:var(--t1);border-bottom-color:var(--brand);font-weight:600}
+.tab .tdot{width:7px;height:7px;border-radius:50%;background:var(--t4);flex:none}
+.tab .tdot.on{background:#0f7a3a}
+[data-theme="dark"] .tab .tdot.on{background:#4ade80}
+.tab .tname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tab .tclose{width:18px;height:18px;border-radius:4px;display:grid;place-items:center;
+  color:var(--t4);margin-left:auto;opacity:0;transition:.12s}
+.tab:hover .tclose,.tab.active .tclose{opacity:1}
+.tab .tclose:hover{background:var(--surface-3);color:var(--danger)}
+.tab-add{width:34px;display:grid;place-items:center;color:var(--t4);cursor:pointer;flex:none}
+.tab-add:hover{color:var(--brand)}
+.tab-hint{margin-left:auto;display:flex;align-items:center;gap:6px;padding-right:8px;
+  font:500 10px/1 var(--mono);color:var(--t4);white-space:nowrap}
+.tab-hint svg{width:13px;height:13px}
+
+/* 画面区 */
+.screen-wrap{flex:1;position:relative;background:#12181f;display:grid;place-items:center;overflow:hidden}
+.screen{width:92%;height:90%;border-radius:6px;overflow:hidden;position:relative;
+  box-shadow:0 8px 30px rgba(0,0,0,.4);background:linear-gradient(135deg,#3c6e8f,#24405c)}
+.guest{position:absolute;inset:0;display:none}
+.guest.active{display:block}
+/* guest: deepin */
+.g-deepin{background:linear-gradient(140deg,#2e5e7a 0%,#3a7b8e 45%,#1e3b52 100%)}
+.g-win{background:linear-gradient(140deg,#1b4f8c 0%,#2f7fc4 55%,#123a68 100%)}
+.g-ubuntu{background:linear-gradient(140deg,#5c2d7a 0%,#8a3b8f 50%,#3b1d54 100%)}
+.guest-topbar{position:absolute;top:0;left:0;right:0;height:30px;background:rgba(0,0,0,.32);
+  display:flex;align-items:center;padding:0 12px;gap:12px;color:rgba(255,255,255,.85);font-size:11px}
+.guest-topbar .gt-left{font-weight:600}
+.guest-topbar .gt-right{margin-left:auto;font-family:var(--mono);font-size:10px}
+.guest-win{position:absolute;background:rgba(245,248,250,.97);border-radius:7px;
+  box-shadow:0 10px 30px rgba(0,0,0,.3);color:#1c2733;overflow:hidden}
+.gw1{left:9%;top:16%;width:54%;height:58%}
+.gw2{right:7%;top:26%;width:34%;height:44%}
+.gw-bar{height:26px;background:#eef2f4;border-bottom:1px solid #dde5ea;display:flex;
+  align-items:center;gap:5px;padding:0 9px;font-size:10px;color:#5b6b78}
+.gw-bar i{width:8px;height:8px;border-radius:50%;background:#e05a5a;display:block}
+.gw-bar i.y{background:#e5b33d}.gw-bar i.g{background:#3fb168}
+.gw-body{padding:14px;font-size:10px;color:#5b6b78;line-height:1.7}
+.gw-body b{color:#1c2733;font-size:12px}
+.gw-line{height:7px;border-radius:3px;background:#dfe7ec;margin:7px 0}
+.gw-line.s{width:62%}.gw-line.m{width:84%}
+.guest-dock{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);
+  display:flex;gap:7px;padding:7px 10px;background:rgba(20,28,36,.55);border-radius:12px;
+  backdrop-filter:blur(6px)}
+.guest-dock span{width:26px;height:26px;border-radius:7px;background:rgba(255,255,255,.18);
+  display:grid;place-items:center;color:#fff;font-size:12px}
+.guest-cursor{position:absolute;width:14px;height:18px;left:62%;top:58%;
+  background:#fff;clip-path:polygon(0 0,0 100%,28% 74%,48% 100%,64% 92%,44% 68%,82% 68%);
+  filter:drop-shadow(1px 1px 1px rgba(0,0,0,.5))}
+/* 连接状态角标 */
+.screen-badge{position:absolute;left:14px;top:14px;display:flex;align-items:center;gap:6px;
+  padding:5px 10px;border-radius:14px;background:rgba(12,20,28,.72);color:#bfe3cf;
+  font:500 10px/1 var(--mono);backdrop-filter:blur(4px)}
+.screen-badge .dot{width:6px;height:6px;border-radius:50%;background:#4ade80}
+.screen-badge .fps{color:#8fb2c9;margin-left:4px}
+/* 底部状态栏 */
+.statusbar{height:34px;flex:none;display:flex;align-items:center;gap:16px;padding:0 14px;
+  background:var(--surface);border-top:1px solid var(--border);font:500 11px/1 var(--mono);color:var(--t3)}
+.statusbar .sb-item{display:flex;align-items:center;gap:6px}
+.statusbar .sb-item b{color:var(--t1);font-weight:600}
+.statusbar .sb-dot{width:6px;height:6px;border-radius:50%;background:#0f7a3a}
+[data-theme="dark"] .statusbar .sb-dot{background:#4ade80}
+.statusbar .spacer{flex:1}
+
+/* 标注说明（非应用 UI） */
+.notes{width:1160px;margin:16px auto 0;display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.note{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:12px 14px}
+.note .nh{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:600;color:var(--t1);margin-bottom:6px}
+.note .nh span{width:18px;height:18px;border-radius:5px;background:var(--ok-bg);color:var(--ok-ic);
+  display:grid;place-items:center;font:700 10px/1 var(--mono)}
+.note p{margin:0;font-size:11px;line-height:1.7;color:var(--t2)}
+/* ISO 弹层（演示交互） */
+.iso-pop{position:absolute;right:14px;top:52px;width:270px;background:var(--surface);
+  border:1px solid var(--border-2);border-radius:9px;box-shadow:var(--shadow-2);
+  padding:12px;display:none;z-index:20}
+.iso-pop.open{display:block}
+.iso-pop .ip-h{font-size:12px;font-weight:600;color:var(--t1);margin-bottom:9px}
+.iso-pop .ip-search{width:100%;height:30px;border:1px solid var(--border);border-radius:6px;
+  background:var(--surface-2);color:var(--t1);padding:0 9px;font:400 11px/1 var(--font);margin-bottom:8px}
+.iso-row{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:6px;cursor:pointer;font-size:11px;color:var(--t2)}
+.iso-row:hover{background:var(--surface-2)}
+.iso-row.sel{background:var(--ok-bg);color:var(--ok-ic)}
+.iso-row svg{width:14px;height:14px;flex:none}
+.iso-pop .ip-foot{display:flex;gap:7px;margin-top:9px;padding-top:9px;border-top:1px solid var(--hair)}
+.iso-pop .ip-foot .tbtn{flex:1;justify-content:center}
+/* 关机确认 */
+.confirm{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:330px;
+  background:var(--surface);border:1px solid var(--bad-bd);border-radius:10px;
+  box-shadow:var(--shadow-2);padding:18px 20px;display:none;z-index:30}
+.confirm.open{display:block}
+.confirm h4{margin:0 0 8px;font-size:14px;color:var(--t1);display:flex;align-items:center;gap:8px}
+.confirm p{margin:0 0 16px;font-size:12px;line-height:1.7;color:var(--t2)}
+.confirm .cf-foot{display:flex;justify-content:flex-end;gap:8px}
+/* 提示气泡 */
+.toast{position:absolute;left:50%;bottom:18px;transform:translateX(-50%) translateY(20px);
+  background:#16212b;color:#eef2f4;font-size:11px;padding:9px 14px;border-radius:7px;
+  opacity:0;pointer-events:none;transition:.25s;z-index:40}
+[data-theme="dark"] .toast{background:#eef2f4;color:#16212b}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+
+<div class="demo-bar">
+  <span class="demo-tag">MOCKUP</span>
+  <span>一体化虚拟机控制台 · 界面效果图（模拟画面，标签可点击切换）</span>
+  <span class="demo-gap"></span>
+  <div class="seg" role="group" aria-label="主题切换">
+    <button id="lightBtn" aria-pressed="true">浅色</button>
+    <button id="darkBtn" aria-pressed="false">深色</button>
+  </div>
+</div>
+
+<div class="stage">
+<div class="window" id="win" data-theme="light">
+
+  <!-- 标题栏 -->
+  <header class="titlebar">
+    <div class="tb-left">
+      <div class="appmark">K</div>
+      <div class="tb-title">KVM 助手 · 控制台 <small>v1.5.0 (mockup)</small></div>
+    </div>
+    <div class="tb-center">一体化虚拟机控制台 · 真·多标签画面内嵌</div>
+    <div class="tb-right">
+      <button class="winbtn" title="最小化"><svg class="ic" viewBox="0 0 16 16"><path d="M3 8h10"/></svg></button>
+      <button class="winbtn" title="最大化"><svg class="ic" viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="1"/></svg></button>
+      <button class="winbtn" title="关闭"><svg class="ic" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+    </div>
+  </header>
+
+  <!-- 工具栏：功能入口 -->
+  <div class="toolbar">
+    <div class="power-wrap" id="powerWrap">
+      <button class="tbtn primary power-btn" id="btnPower" title="虚拟机电源操作" aria-haspopup="true" aria-expanded="false">
+        <svg class="pow-ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M8 2v6"/><path d="M4.5 4.5a5 5 0 1 0 7 0"/></svg>
+        电源
+        <svg class="caret" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6l5 5 5-5"/></svg>
+      </button>
+      <div class="power-menu" id="powerMenu" role="menu">
+        <button class="pm-item" data-power="start" role="menuitem"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M5 3.5l7 4.5-7 4.5z" fill="currentColor" stroke="none"/></svg>开机<span class="pm-key">关机态可用</span></button>
+        <button class="pm-item" data-power="shutdown" role="menuitem"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M8 2v6"/><path d="M4.5 4.5a5 5 0 1 0 7 0"/></svg>关机</button>
+        <button class="pm-item" data-power="reboot" role="menuitem"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13 6V3M13 3h-3"/><path d="M13 3a6 6 0 1 0 1 5"/></svg>重启</button>
+        <button class="pm-item" data-power="pause" role="menuitem"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M6 3v10M10 3v10"/></svg>暂停<span class="pm-key">运行中可用</span></button>
+        <div class="pm-sep"></div>
+        <button class="pm-item danger" data-power="forceoff" role="menuitem"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M8 2v6"/><path d="M4.5 4.5a5 5 0 1 0 7 0"/><path d="M3 13l10-10"/></svg>强制关机</button>
+        <button class="pm-item danger" data-power="forcereboot" role="menuitem"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13 6V3M13 3h-3"/><path d="M13 3a6 6 0 1 0 1 5"/><path d="M3 13l10-10"/></svg>强制重启</button>
+      </div>
+    </div>
+    <div style="width:1px;height:26px;background:var(--border);margin:0 4px"></div>
+    <div class="tgroup">
+      <button class="tbtn" id="btnIso" title="更换 ISO"><svg class="ic" viewBox="0 0 16 16"><ellipse cx="8" cy="8" rx="6" ry="2.4"/><path d="M2.6 6.6v3M13.4 6.6v3"/><circle cx="8" cy="8" r="1.3"/></svg>更换 ISO</button>
+      <button class="tbtn icon" id="btnEject" title="弹出光驱"><svg class="ic" viewBox="0 0 16 16"><path d="M3 10h10l-5-5z"/><path d="M3 13h10"/></svg></button>
+    </div>
+    <div style="width:1px;height:26px;background:var(--border);margin:0 4px"></div>
+    <div class="tgroup">
+      <button class="tbtn icon" id="btnShot" title="截图"><svg class="ic" viewBox="0 0 16 16"><rect x="2" y="4" width="12" height="9" rx="1.5"/><circle cx="8" cy="8.5" r="2.2"/><path d="M5.5 4l1-1.5h3l1 1.5"/></svg></button>
+      <button class="tbtn" id="btnCad" title="发送 Ctrl+Alt+Del"><svg class="ic" viewBox="0 0 16 16"><rect x="1.5" y="4" width="13" height="8" rx="1.3"/><path d="M4 6.5h1M7 6.5h1M10 6.5h1M4 9h6"/></svg>CAD <span class="kbd">Ctrl Alt Del</span></button>
+      <button class="tbtn icon" id="btnFull" title="全屏"><svg class="ic" viewBox="0 0 16 16"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg></button>
+    </div>
+    <div class="tb-spacer"></div>
+    <div class="vm-context">当前：<b id="ctxName">deepin25.3</b></div>
+  </div>
+
+  <!-- 主体 -->
+  <div class="body">
+    <!-- 左侧 VM 列表 -->
+    <aside class="sidebar">
+      <div class="side-head">
+        <div class="side-title"><svg class="ic" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="4" rx="1"/><rect x="2" y="9" width="12" height="4" rx="1"/></svg>虚拟机 <span class="side-count" id="vmCount">4</span></div>
+      </div>
+      <div class="vm-list" id="vmList">
+        <div class="vm-row active" data-vm="deepin"><span class="vm-dot on"></span><div><div class="vm-name">deepin25.3</div><div class="vm-meta">运行中 · 2vCPU/2G</div></div></div>
+        <div class="vm-row" data-vm="win"><span class="vm-dot on"></span><div><div class="vm-name">win11-test</div><div class="vm-meta">运行中 · 4vCPU/8G</div></div></div>
+        <div class="vm-row" data-vm="ubuntu"><span class="vm-dot on"></span><div><div class="vm-name">ubuntu-dev</div><div class="vm-meta">运行中 · 2vCPU/4G</div></div></div>
+        <div class="vm-row" data-vm="off"><span class="vm-dot off"></span><div><div class="vm-name">centos7-labs</div><div class="vm-meta">已关机 · 2vCPU/2G</div></div></div>
+      </div>
+    </aside>
+
+    <!-- 右侧控制台 -->
+    <section class="console">
+      <!-- 真·多标签 -->
+      <div class="tabbar" id="tabbar">
+        <div class="tab active" data-tab="deepin"><span class="tdot on"></span><span class="tname">deepin25.3</span><span class="tclose" title="关闭画面（不影响虚拟机）"><svg class="ic" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></span></div>
+        <div class="tab" data-tab="win"><span class="tdot on"></span><span class="tname">win11-test</span><span class="tclose" title="关闭画面（不影响虚拟机）"><svg class="ic" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></span></div>
+        <div class="tab" data-tab="ubuntu"><span class="tdot on"></span><span class="tname">ubuntu-dev</span><span class="tclose" title="关闭画面（不影响虚拟机）"><svg class="ic" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></span></div>
+        <div class="tab-add" title="打开其他虚拟机的画面"><svg class="ic" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></div>
+        <div class="tab-hint"><svg class="ic" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2 6h12M5.5 9h1M8.5 9h1"/></svg>画面内嵌 · 关闭标签不影响虚拟机</div>
+      </div>
+
+      <!-- 画面 -->
+      <div class="screen-wrap">
+        <div class="screen">
+          <!-- deepin -->
+          <div class="guest g-deepin active" data-guest="deepin">
+            <div class="guest-topbar"><span class="gt-left">deepin 25.3</span><span>活动</span><span>应用程序</span><span class="gt-right">12:36　Wed Dec 16</span></div>
+            <div class="guest-win gw1"><div class="gw-bar"><i></i><i class="y"></i><i class="g"></i><span>文件管理器</span></div><div class="gw-body"><b>主目录</b><div class="gw-line"></div><div class="gw-line m"></div><div class="gw-line s"></div><div style="margin-top:14px"> Downloads　Documents　Pictures</div></div></div>
+            <div class="guest-win gw2"><div class="gw-bar"><i></i><i class="y"></i><i class="g"></i><span>终端</span></div><div class="gw-body" style="font-family:var(--mono)"><b>m4tes@deepin:~$</b> sudo apt install virt-viewer<br>Reading package lists... Done<br><span style="color:#0f7a3a">✓ 依赖已满足</span></div></div>
+            <div class="guest-dock"><span>⌘</span><span>📁</span><span>🌐</span><span>▤</span><span>⚙</span></div>
+            <div class="guest-cursor"></div>
+          </div>
+          <!-- win11 -->
+          <div class="guest g-win" data-guest="win">
+            <div class="guest-topbar"><span class="gt-left">Windows 11 Pro</span><span class="gt-right">12:36　2026/12/16</span></div>
+            <div class="guest-win gw1"><div class="gw-bar"><i></i><i class="y"></i><i class="g"></i><span>文件资源管理器</span></div><div class="gw-body"><b>此电脑</b><div class="gw-line"></div><div class="gw-line m"></div><div style="margin-top:14px">本地磁盘 (C:)　新加卷 (D:)</div></div></div>
+            <div class="guest-win gw2"><div class="gw-bar"><i></i><i class="y"></i><i class="g"></i><span>远程桌面</span></div><div class="gw-body"><b>已连接</b><div class="gw-line s"></div><div class="gw-line m"></div></div></div>
+            <div class="guest-dock" style="border-radius:0;width:100%;left:0;bottom:0;transform:none;justify-content:center;background:rgba(255,255,255,.12)"><span>⊞</span><span>🔍</span><span>▤</span><span>🌐</span><span>✉</span></div>
+            <div class="guest-cursor" style="left:40%;top:46%"></div>
+          </div>
+          <!-- ubuntu -->
+          <div class="guest g-ubuntu" data-guest="ubuntu">
+            <div class="guest-topbar"><span class="gt-left">Ubuntu 24.04</span><span class="gt-right">12:36　Wed Dec 16</span></div>
+            <div class="guest-win gw1"><div class="gw-bar"><i></i><i class="y"></i><i class="g"></i><span>终端 — bash</span></div><div class="gw-body" style="font-family:var(--mono)"><b>dev@ubuntu:~/proj$</b> git status<br>On branch main<br><span style="color:#0f7a3a">nothing to commit, working tree clean</span><div class="gw-line s" style="margin-top:10px"></div></div></div>
+            <div class="guest-win gw2"><div class="gw-bar"><i></i><i class="y"></i><i class="g"></i><span>文本编辑器</span></div><div class="gw-body"><div class="gw-line m"></div><div class="gw-line"></div><div class="gw-line s"></div></div></div>
+            <div class="guest-dock"><span>▤</span><span>📁</span><span>🌐</span><span>⚙</span></div>
+            <div class="guest-cursor" style="left:55%;top:63%"></div>
+          </div>
+
+          <div class="screen-badge"><span class="dot"></span>SPICE 已连接<span class="fps" id="fps">· 58 fps</span></div>
+
+          <!-- ISO 弹层 -->
+          <div class="iso-pop" id="isoPop">
+            <div class="ip-h">更换 ISO · deepin25.3</div>
+            <input class="ip-search" placeholder="搜索 ISO 镜像…" value="deepin">
+            <div class="iso-row" data-iso="deepin-25.3"><svg class="ic" viewBox="0 0 16 16"><ellipse cx="8" cy="8" rx="6" ry="2.4"/></svg>deepin-desktop-community-25.3.0-amd64.iso</div>
+            <div class="iso-row sel" data-iso="ubuntu-24"><svg class="ic" viewBox="0 0 16 16"><ellipse cx="8" cy="8" rx="6" ry="2.4"/></svg>ubuntu-24.04.1-desktop-amd64.iso</div>
+            <div class="iso-row" data-iso="win11"><svg class="ic" viewBox="0 0 16 16"><ellipse cx="8" cy="8" rx="6" ry="2.4"/></svg>Win11_23H2_Chinese_Simplified.iso</div>
+            <div class="ip-foot"><button class="tbtn" id="isoCancel">取消</button><button class="tbtn primary" id="isoMount">挂载</button></div>
+          </div>
+
+          <!-- 强制操作确认 -->
+          <div class="confirm" id="confirm">
+            <h4><svg class="ic" viewBox="0 0 16 16" style="color:var(--bad-ic)"><path d="M8 2l6 11H2z"/><path d="M8 6v3M8 11h.01"/></svg><span id="cfTitle">强制关机？</span></h4>
+            <p id="cfBody">将在宿主机层面对 <b>deepin25.3</b> 断电，客机未保存的数据可能丢失。仅建议在客机卡死时使用。</p>
+            <div class="cf-foot"><button class="tbtn" id="cfCancel">取消</button><button class="tbtn danger" id="cfOk">确认</button></div>
+          </div>
+
+          <div class="toast" id="toast"></div>
+        </div>
+      </div>
+
+      <!-- 状态栏 -->
+      <div class="statusbar">
+        <div class="sb-item"><span class="sb-dot"></span><span>显示后端：<b>内置 SPICE</b></span></div>
+        <div class="sb-item">连接：<b id="sbConn">spice://127.0.0.1:5900</b></div>
+        <div class="spacer"></div>
+        <div class="sb-item">CPU <b id="sbCpu">6%</b></div>
+        <div class="sb-item">内存 <b id="sbMem">1.1 / 2.0 GiB</b></div>
+        <div class="sb-item">缩放 <b>100%</b></div>
+      </div>
+    </section>
+  </div>
+
+</div>
+</div>
+
+<div class="notes">
+  <div class="note"><div class="nh"><span>1</span>真·多标签画面内嵌</div><p>多个 VM 画面以标签形式内嵌在同一窗口，点击即时切换；关闭标签只断 SPICE 连接，不影响虚拟机运行。取代 v1 的"置前独立窗口"伪标签。</p></div>
+  <div class="note"><div class="nh"><span>2</span>电源控制（下拉菜单）</div><p>工具栏「电源」下拉按钮，分组列出开机/关机/重启/暂停（常规）与强制关机/强制重启（危险）；按电源态自动门控，强制项二次确认。全部复用 LibvirtService 现成方法。</p></div>
+  <div class="note"><div class="nh"><span>3</span>更换 ISO</div><p>一键打开候选 ISO（带搜索），选中挂载；支持弹出光驱。复用 changeMedia/ejectMedia，无光驱 VM 自动禁用。列表页/详情页入口保留。</p></div>
+</div>
+
+<script>
+(function(){
+  var win=document.getElementById('win');
+  function setTheme(t){
+    win.setAttribute('data-theme',t);
+    document.getElementById('lightBtn').setAttribute('aria-pressed',t==='light');
+    document.getElementById('darkBtn').setAttribute('aria-pressed',t==='dark');
+  }
+  document.getElementById('lightBtn').onclick=function(){setTheme('light')};
+  document.getElementById('darkBtn').onclick=function(){setTheme('dark')};
+
+  var vmData={
+    deepin:{name:'deepin25.3',conn:'spice://127.0.0.1:5900',cpu:'6%',mem:'1.1 / 2.0 GiB',on:true},
+    win:{name:'win11-test',conn:'spice://127.0.0.1:5910',cpu:'23%',mem:'5.4 / 8.0 GiB',on:true},
+    ubuntu:{name:'ubuntu-dev',conn:'spice://127.0.0.1:5920',cpu:'11%',mem:'2.3 / 4.0 GiB',on:true},
+    off:{name:'centos7-labs',conn:'—（已关机）',cpu:'0%',mem:'0 / 2.0 GiB',on:false}
+  };
+  var toast=document.getElementById('toast'),tt;
+  function showToast(msg){toast.textContent=msg;toast.classList.add('show');clearTimeout(tt);tt=setTimeout(function(){toast.classList.remove('show')},2200)}
+  function select(key){
+    var d=vmData[key];
+    document.querySelectorAll('.tab').forEach(function(t){t.classList.toggle('active',t.getAttribute('data-tab')===key)});
+    document.querySelectorAll('.vm-row').forEach(function(r){r.classList.toggle('active',r.getAttribute('data-vm')===key)});
+    document.querySelectorAll('.guest').forEach(function(g){g.classList.toggle('active',g.getAttribute('data-guest')===key)});
+    document.getElementById('ctxName').textContent=d.name;
+    document.getElementById('sbConn').textContent=d.conn;
+    document.getElementById('sbCpu').textContent=d.cpu;
+    document.getElementById('sbMem').textContent=d.mem;
+    var fps=document.getElementById('fps');fps.textContent=d.on?'· 58 fps':'· 未连接';
+    // 电源菜单项门控：开机仅关机态可用；暂停仅运行态可用；强制项仅运行态可用
+    var gate={start:!d.on, shutdown:d.on, reboot:d.on, pause:d.on, forceoff:d.on, forcereboot:d.on};
+    document.querySelectorAll('.pm-item').forEach(function(it){
+      var k=it.getAttribute('data-power');
+      if(k in gate)it.disabled=!gate[k];
+    });
+    var cad=document.getElementById('btnCad');if(cad)cad.disabled=!d.on;
+  }
+  document.querySelectorAll('.tab').forEach(function(t){
+    t.addEventListener('click',function(e){
+      if(e.target.closest('.tclose')){
+        var k=t.getAttribute('data-tab');
+        showToast('已关闭 '+vmData[k].name+' 的画面（虚拟机仍在运行）');
+        t.querySelector('.tdot').classList.remove('on');
+        return;
+      }
+      select(t.getAttribute('data-tab'));
+    });
+  });
+  document.querySelectorAll('.vm-row').forEach(function(r){
+    r.addEventListener('click',function(){
+      var k=r.getAttribute('data-vm');
+      if(k==='off'){showToast('centos7-labs 已关机，点「启动」后即可打开画面');select('off');return}
+      if(!document.querySelector('.tab[data-tab="'+k+'"]')){showToast('将新建 '+vmData[k].name+' 的画面标签');}
+      select(k);
+    });
+  });
+
+  // 电源下拉：开关 + 点击外部关闭
+  var pwWrap=document.getElementById('powerWrap');
+  var pwBtn=document.getElementById('btnPower');
+  pwBtn.onclick=function(e){
+    e.stopPropagation();
+    var open=pwWrap.classList.toggle('open');
+    pwBtn.setAttribute('aria-expanded',open?'true':'false');
+  };
+  document.addEventListener('click',function(e){
+    if(!pwWrap.contains(e.target)){
+      pwWrap.classList.remove('open');
+      pwBtn.setAttribute('aria-expanded','false');
+    }
+  });
+
+  var confirm=document.getElementById('confirm');
+  var forceAction=null;
+  var powerMap={
+    start:function(){showToast('已发送开机指令（复用 LibvirtService::startDomain）')},
+    shutdown:function(){showToast('已发送正常关机（复用 shutdownDomain）')},
+    reboot:function(){showToast('已发送重启（复用 rebootDomain）')},
+    pause:function(){showToast('已暂停当前 VM（复用 pauseDomain）')},
+    forceoff:function(){askForce('强制关机？','将在宿主机层面对 <b>'+document.getElementById('ctxName').textContent+'</b> 断电，未保存数据可能丢失。','强制关机','forceOffDomain')},
+    forcereboot:function(){askForce('强制重启？','将强制重启 <b>'+document.getElementById('ctxName').textContent+'</b>（宿主机层面断电重启），未保存数据可能丢失。','强制重启','forceRebootDomain')}
+  };
+  function askForce(title,body,okLabel,api){
+    document.getElementById('cfTitle').textContent=title;
+    document.getElementById('cfBody').innerHTML=body;
+    document.getElementById('cfOk').textContent='确认'+okLabel;
+    forceAction=api;
+    pwWrap.classList.remove('open');pwBtn.setAttribute('aria-expanded','false');
+    confirm.classList.add('open');
+  }
+  document.querySelectorAll('.pm-item').forEach(function(it){
+    it.addEventListener('click',function(){
+      if(it.disabled)return;
+      var k=it.getAttribute('data-power');
+      pwWrap.classList.remove('open');pwBtn.setAttribute('aria-expanded','false');
+      if(powerMap[k])powerMap[k]();
+    });
+  });
+  document.getElementById('cfCancel').onclick=function(){confirm.classList.remove('open');forceAction=null};
+  document.getElementById('cfOk').onclick=function(){
+    confirm.classList.remove('open');
+    showToast('已执行'+(forceAction||'强制操作')+'（危险操作，需二次确认）');
+    forceAction=null;
+  };
+  document.getElementById('btnIso').onclick=function(){document.getElementById('isoPop').classList.toggle('open')};
+  document.getElementById('isoCancel').onclick=function(){document.getElementById('isoPop').classList.remove('open')};
+  document.querySelectorAll('.iso-row').forEach(function(r){r.onclick=function(){document.querySelectorAll('.iso-row').forEach(function(x){x.classList.remove('sel')});r.classList.add('sel')}});
+  document.getElementById('isoMount').onclick=function(){var sel=document.querySelector('.iso-row.sel');document.getElementById('isoPop').classList.remove('open');showToast('已挂载：'+(sel?sel.getAttribute('data-iso'):'ISO')+'（复用 changeMedia）')};
+  document.getElementById('btnEject').onclick=function(){showToast('已弹出光驱（复用 ejectMedia）')};
+  document.getElementById('btnShot').onclick=function(){showToast('已保存当前画面截图')};
+  document.getElementById('btnCad').onclick=function(){showToast('已发送 Ctrl+Alt+Del 到 guest')};
+  document.getElementById('btnFull').onclick=function(){showToast('已切换全屏显示')};
+
+  select('deepin');
+})();
+</script>
+</body>
+</html>

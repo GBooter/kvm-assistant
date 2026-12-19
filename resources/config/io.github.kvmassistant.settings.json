@@ -89,6 +89,72 @@
       "description[zh_CN]": "默认开启，把所有已打开的虚拟机显示集中到标签页中；关闭则每台虚拟机使用独立窗口。",
       "permissions": "readwrite",
       "visibility": "public"
+    },
+    "ui/language": {
+      "value": "system",
+      "serial": 0,
+      "flags": [],
+      "name": "UI language",
+      "name[zh_CN]": "界面语言",
+      "description": "Interface language: system (follow OS), zh_CN or en_US. Takes effect immediately without restart.",
+      "description[zh_CN]": "界面语言：system 跟随系统、zh_CN 简体中文、en_US 英文。切换即时生效无需重启。",
+      "permissions": "readwrite",
+      "visibility": "public"
+    },
+    "consoleBackend": {
+      "value": "builtin",
+      "serial": 0,
+      "flags": [],
+      "name": "Display backend",
+      "name[zh_CN]": "显示后端",
+      "description": "Console display backend: builtin (SPICE inside the app, default) or external (virt-viewer). Missing SPICE falls back to external automatically.",
+      "description[zh_CN]": "控制台显示后端：builtin 内置 SPICE 控制台（默认）、external 外部 virt-viewer；缺少 SPICE 组件时自动回退外部。",
+      "permissions": "readwrite",
+      "visibility": "public"
+    },
+    "viewerProgram": {
+      "value": "",
+      "serial": 0,
+      "flags": [],
+      "name": "External viewer program",
+      "name[zh_CN]": "外部查看器程序",
+      "description": "Optional path to the virt-viewer executable; empty uses virt-viewer from PATH.",
+      "description[zh_CN]": "外部查看器（virt-viewer）可执行文件路径；留空则从 PATH 查找 virt-viewer。",
+      "permissions": "readwrite",
+      "visibility": "public"
+    },
+    "themeMode": {
+      "value": "system",
+      "serial": 0,
+      "flags": [],
+      "name": "Theme mode",
+      "name[zh_CN]": "主题模式",
+      "description": "Theme override: system follows the desktop, light or dark forces the palette.",
+      "description[zh_CN]": "主题模式：system 跟随系统、light 强制亮色、dark 强制暗色。",
+      "permissions": "readwrite",
+      "visibility": "public"
+    },
+    "startupBehavior": {
+      "value": "home",
+      "serial": 0,
+      "flags": [],
+      "name": "Startup behavior",
+      "name[zh_CN]": "启动行为",
+      "description": "Startup workspace: home always opens the home tab, restore reopens tabs from the last session.",
+      "description[zh_CN]": "启动行为：home 总是显示主页、restore 恢复上次打开的标签。",
+      "permissions": "readwrite",
+      "visibility": "public"
+    },
+    "downloadDir": {
+      "value": "",
+      "serial": 0,
+      "flags": [],
+      "name": "Download directory",
+      "name[zh_CN]": "下载目录",
+      "description": "Directory for downloaded guest tools media; empty uses the default cache directory.",
+      "description[zh_CN]": "客机工具盘等下载文件的保存目录；留空使用默认缓存目录。",
+      "permissions": "readwrite",
+      "visibility": "public"
     }
   }
 }

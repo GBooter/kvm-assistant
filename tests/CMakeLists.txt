@@ -108,6 +108,37 @@ target_include_directories(kvm-assistant-test-viewersession PRIVATE ${CMAKE_SOUR
 target_link_libraries(kvm-assistant-test-viewersession PRIVATE Qt6::Core Qt6::Gui)
 add_test(NAME viewersession COMMAND kvm-assistant-test-viewersession)
 
+# ---- 1.5.0 阶段2：控制台纯逻辑（不依赖 spice-glib，默认构建即可跑） ----
+add_executable(kvm-assistant-test-console
+    test_console.cpp
+    ${CMAKE_SOURCE_DIR}/src/console/spicegraphics.cpp
+    ${CMAKE_SOURCE_DIR}/src/console/spiceframe.cpp
+    ${CMAKE_SOURCE_DIR}/src/console/consolesessions.cpp
+)
+target_include_directories(kvm-assistant-test-console PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-console PRIVATE Qt6::Core Qt6::Xml)
+add_test(NAME console COMMAND kvm-assistant-test-console)
+
+# 阶段 3：电源控制纯逻辑单测（无条件编译，不依赖 spice/libvirt/Widgets）。
+add_executable(kvm-assistant-test-powercontrol
+    test_powercontrol.cpp
+    ${CMAKE_SOURCE_DIR}/src/console/powercontrol.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/vmstate.cpp
+)
+target_include_directories(kvm-assistant-test-powercontrol PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-powercontrol PRIVATE Qt6::Core)
+add_test(NAME powercontrol COMMAND kvm-assistant-test-powercontrol)
+
+# 阶段 4：ISO 候选纯逻辑单测（无条件编译，不依赖 spice/libvirt/Widgets）。
+add_executable(kvm-assistant-test-isocontrol
+    test_isocontrol.cpp
+    ${CMAKE_SOURCE_DIR}/src/console/isocontrol.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/isolibrary.cpp
+)
+target_include_directories(kvm-assistant-test-isocontrol PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-isocontrol PRIVATE Qt6::Core)
+add_test(NAME isocontrol COMMAND kvm-assistant-test-isocontrol)
+
 add_executable(kvm-assistant-test-uitokens
     test_uitokens.cpp
     ${CMAKE_SOURCE_DIR}/src/base/uitokens.cpp
@@ -122,13 +153,6 @@ add_executable(kvm-assistant-test-startup-sequence
 target_include_directories(kvm-assistant-test-startup-sequence PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(kvm-assistant-test-startup-sequence PRIVATE Qt6::Core)
 add_test(NAME startup-sequence COMMAND kvm-assistant-test-startup-sequence)
-
-add_executable(kvm-assistant-test-storage-iso-view
-    test_storage_iso_view.cpp
-)
-target_include_directories(kvm-assistant-test-storage-iso-view PRIVATE ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(kvm-assistant-test-storage-iso-view PRIVATE Qt6::Core)
-add_test(NAME storage-iso-view COMMAND kvm-assistant-test-storage-iso-view)
 
 add_executable(kvm-assistant-test-sharelogic
     test_sharelogic.cpp
@@ -178,7 +202,7 @@ set_tests_properties(libvirtreader PROPERTIES TIMEOUT 30)
 
 add_executable(kvm-assistant-test-vmlistmodel
     test_vmlistmodel.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/vmlistmodel.cpp
+    ${CMAKE_SOURCE_DIR}/src/view/vmlistmodel.cpp
     ${CMAKE_SOURCE_DIR}/src/base/libvirttypes.cpp
     ${CMAKE_SOURCE_DIR}/src/base/vmstate.cpp
     ${CMAKE_SOURCE_DIR}/src/base/vmorganization.cpp
@@ -260,42 +284,6 @@ target_link_libraries(kvm-assistant-test-osidentity PRIVATE
 )
 add_test(NAME osidentity COMMAND kvm-assistant-test-osidentity)
 
-add_executable(kvm-assistant-test-createwizard
-    test_createwizard.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/wizard/createwizard.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/libvirtservice.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/libvirtworker.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/libvirtreader.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/libvirtwriter.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/libvirttypes.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/xmlbuilder.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/osidentity.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/viewerlauncher.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/uitokens.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/wizardlogic.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/vmstate.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/snapshotlogic.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/domaincopy.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/vmconfiglogic.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/isolibrary.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/appconfig.cpp
-)
-target_include_directories(kvm-assistant-test-createwizard PRIVATE ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(kvm-assistant-test-createwizard PRIVATE
-    Qt6::Core
-    Qt6::Gui
-    Qt6::Widgets
-    Qt6::Xml
-    Dtk6::Core
-    PkgConfig::LIBVIRT
-    PkgConfig::LIBOSINFO
-)
-add_test(NAME createwizard COMMAND kvm-assistant-test-createwizard)
-set_tests_properties(createwizard PROPERTIES
-    TIMEOUT 20
-    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-)
-
 # ---- M3a-D1/D2 新增测试 ----
 
 add_executable(kvm-assistant-test-snapshotlogic
@@ -310,7 +298,7 @@ add_test(NAME snapshotlogic COMMAND kvm-assistant-test-snapshotlogic)
 
 add_executable(kvm-assistant-test-configtransaction
     test_configtransaction.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/configtransaction.cpp
+    ${CMAKE_SOURCE_DIR}/src/view/configtransaction.cpp
 )
 target_include_directories(kvm-assistant-test-configtransaction PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(kvm-assistant-test-configtransaction PRIVATE Qt6::Core)
@@ -591,181 +579,219 @@ target_include_directories(kvm-assistant-test-prefetchlogic PRIVATE ${CMAKE_SOUR
 target_link_libraries(kvm-assistant-test-prefetchlogic PRIVATE Qt6::Core)
 add_test(NAME prefetchlogic COMMAND kvm-assistant-test-prefetchlogic)
 
-add_executable(kvm-assistant-test-ui-matrix
-    test_ui_matrix.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/mainwindow.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/envmanagerpage.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/vmdetailpage.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/configgrid.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/vmlistpage.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/vmconfigdialog.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/vmlistmodel.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/statebadgedelegate.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/vmrowdelegate.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/configtransaction.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/isolibrarypage.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/isodownloader.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/downloadlogic.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/aria2client.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/aria2engine.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/mirrorlogic.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/mirrorprobe.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/mirrorprobe.h
-    ${CMAKE_SOURCE_DIR}/src/base/envmanagerlogic.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/envdetector.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/setuporchestrator.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/setupstate.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/repairplan.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/packagekitservice.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/versioninfo.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/helperclient.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/prefetchlogic.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/libvirtservice.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/libvirtworker.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/libvirtreader.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/libvirtwriter.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/libvirttypes.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/xmlbuilder.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/capabilitytable.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/snapshotlogic.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/domaincopy.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/vmconfiglogic.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/isolibrary.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/errorl10n.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/vmstate.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/vmorganization.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/appconfig.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/settingsdialog.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/uitokens.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/viewerlauncher.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/viewersession.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/viewertabbar.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/sharelogic.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/wizardlogic.cpp
-)
-target_include_directories(kvm-assistant-test-ui-matrix PRIVATE ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(kvm-assistant-test-ui-matrix PRIVATE
-    Qt6::Core
-    Qt6::Gui
-    Qt6::Widgets
-    Qt6::Xml
-    Qt6::DBus
-    Qt6::Concurrent
-    Qt6::Network
-    Dtk6::Core
-    Dtk6::Gui
-    Dtk6::Widget
-    PkgConfig::LIBVIRT
-)
-add_executable(kvm-assistant-theme-probe
-    theme_probe.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/mainwindow.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/envmanagerpage.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/vmdetailpage.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/configgrid.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/vmlistpage.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/vmconfigdialog.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/vmlistmodel.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/statebadgedelegate.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/vmrowdelegate.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/configtransaction.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/mirrorlogic.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/mirrorprobe.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/mirrorprobe.h
-    ${CMAKE_SOURCE_DIR}/src/base/envmanagerlogic.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/envdetector.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/setuporchestrator.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/setupstate.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/repairplan.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/packagekitservice.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/versioninfo.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/helperclient.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/prefetchlogic.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/libvirtservice.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/libvirtworker.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/libvirtreader.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/libvirtwriter.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/libvirttypes.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/xmlbuilder.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/capabilitytable.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/snapshotlogic.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/domaincopy.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/vmconfiglogic.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/isolibrary.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/errorl10n.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/vmstate.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/vmorganization.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/appconfig.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/settingsdialog.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/uitokens.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/viewerlauncher.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/viewersession.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/viewertabbar.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/sharelogic.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/wizardlogic.cpp
-)
-target_include_directories(kvm-assistant-theme-probe PRIVATE ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(kvm-assistant-theme-probe PRIVATE
-    Qt6::Core
-    Qt6::Gui
-    Qt6::Widgets
-    Qt6::Xml
-    Qt6::DBus
-    Qt6::Concurrent
-    Qt6::Network
-    Dtk6::Core
-    Dtk6::Gui
-    Dtk6::Widget
-    PkgConfig::LIBVIRT
-)
+# 2.0.0 P2：QML 对象树断言矩阵（仅 qml 后端构建；覆盖【方案】§7.3 第 1~5 项）。
+if(TARGET kvm-assistant-core)
+    qt6_add_resources(QML_MATRIX_QRC ${CMAKE_SOURCE_DIR}/src/qml/qml.qrc)
+    add_executable(kvm-assistant-qml-matrix
+        test_qml_matrix.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/shellstate.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/powermodel.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/i18ncontroller.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/settingscontroller.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/vmlistmodel.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/vmcontroller.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/configtransaction.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/configcontroller.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/snapshotcontroller.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/storagecontroller.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/isocontroller.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/envcontroller.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/wizardcontroller.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/consolecontroller.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/spicedisplaysession.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/spicedisplayitem.cpp
+        ${QML_MATRIX_QRC}
+    )
+    target_include_directories(kvm-assistant-qml-matrix PRIVATE ${CMAKE_SOURCE_DIR}/src)
+    target_link_libraries(kvm-assistant-qml-matrix PRIVATE
+        kvm-assistant-core
+        Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Test Qt6::Network
+        Dtk6::Core Dtk6::Gui Dtk6::Declarative
+        PkgConfig::LIBVIRT PkgConfig::LIBOSINFO
+    )
+    if(SPICE_FOUND)
+        target_sources(kvm-assistant-qml-matrix PRIVATE
+            ${CMAKE_SOURCE_DIR}/src/console/glibeventbridge.cpp)
+        target_link_libraries(kvm-assistant-qml-matrix PRIVATE PkgConfig::SPICE)
+    endif()
+    add_test(NAME qml-matrix COMMAND kvm-assistant-qml-matrix)
+    set_tests_properties(qml-matrix PROPERTIES
+        TIMEOUT 90
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu:/lib/x86_64-linux-gnu;XDG_DATA_HOME=${CMAKE_BINARY_DIR}/tmp-xdg-data;XDG_CONFIG_HOME=${CMAKE_BINARY_DIR}/tmp-xdg-config"
+    )
 
-add_test(NAME ui-matrix COMMAND kvm-assistant-test-ui-matrix)
-set_tests_properties(ui-matrix PROPERTIES
-    TIMEOUT 30
-    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;XDG_DATA_HOME=${CMAKE_BINARY_DIR}/tmp-xdg-data;XDG_CONFIG_HOME=${CMAKE_BINARY_DIR}/tmp-xdg-config;M4_SCREENSHOT_DIR=${CMAKE_SOURCE_DIR}/evidence/M4/ui;P1_SCREENSHOT_DIR=${CMAKE_SOURCE_DIR}/evidence/P1/ui;M1_SCREENSHOT_DIR=${CMAKE_SOURCE_DIR}/evidence/M1/ui;M2_SCREENSHOT_DIR=${CMAKE_SOURCE_DIR}/evidence/M2/ui"
-)
-add_test(NAME ui-matrix-hidpi COMMAND kvm-assistant-test-ui-matrix)
-set_tests_properties(ui-matrix-hidpi PROPERTIES
-    TIMEOUT 30
-    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_SCALE_FACTOR=1.75;XDG_DATA_HOME=${CMAKE_BINARY_DIR}/tmp-xdg-data;XDG_CONFIG_HOME=${CMAKE_BINARY_DIR}/tmp-xdg-config;M4_SCREENSHOT_DIR=${CMAKE_SOURCE_DIR}/evidence/M4/ui;P1_SCREENSHOT_DIR=${CMAKE_SOURCE_DIR}/evidence/P1/ui;M1_SCREENSHOT_DIR=${CMAKE_SOURCE_DIR}/evidence/M1/ui;M2_SCREENSHOT_DIR=${CMAKE_SOURCE_DIR}/evidence/M2/ui"
-)
+    # 2.0.0 P3：配置/快照控制器逻辑测试（覆盖原 VmDetailPage 六分节语义）。
+    add_executable(kvm-assistant-test-configcontroller
+        test_configcontroller.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/configtransaction.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/configcontroller.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/snapshotcontroller.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/vmlistmodel.cpp
+    )
+    target_include_directories(kvm-assistant-test-configcontroller PRIVATE ${CMAKE_SOURCE_DIR}/src)
+    target_link_libraries(kvm-assistant-test-configcontroller PRIVATE
+        kvm-assistant-core
+        Qt6::Core Qt6::Test Qt6::Network
+        PkgConfig::LIBVIRT PkgConfig::LIBOSINFO
+    )
+    add_test(NAME configcontroller COMMAND kvm-assistant-test-configcontroller)
+    set_tests_properties(configcontroller PROPERTIES
+        TIMEOUT 60
+        ENVIRONMENT "XDG_DATA_HOME=${CMAKE_BINARY_DIR}/tmp-xdg-data;XDG_CONFIG_HOME=${CMAKE_BINARY_DIR}/tmp-xdg-config"
+    )
 
-add_executable(kvm-assistant-test-vmdetailpage
-    test_vmdetailpage.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/vmdetailpage.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/configgrid.cpp
-    ${CMAKE_SOURCE_DIR}/src/ui/configtransaction.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/libvirtservice.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/libvirtworker.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/libvirtreader.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/libvirtwriter.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/libvirttypes.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/xmlbuilder.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/capabilitytable.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/snapshotlogic.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/domaincopy.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/vmconfiglogic.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/isolibrary.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/errorl10n.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/vmstate.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/viewerlauncher.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/uitokens.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/wizardlogic.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/sharelogic.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/appconfig.cpp
-)
-target_include_directories(kvm-assistant-test-vmdetailpage PRIVATE ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(kvm-assistant-test-vmdetailpage PRIVATE
-    Qt6::Core
-    Qt6::Gui
-    Qt6::Widgets
-    Qt6::Xml
-    Qt6::Network
-    Dtk6::Core
-    PkgConfig::LIBVIRT
-)
-add_test(NAME vmdetailpage COMMAND kvm-assistant-test-vmdetailpage)
-set_tests_properties(vmdetailpage PROPERTIES
-    TIMEOUT 20
-    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-)
+    # 2.0.0 P4：存储池/ISO 镜像库控制器逻辑测试（覆盖旧 StoragePage/IsoLibraryPage 语义）。
+    add_executable(kvm-assistant-test-storagecontroller
+        test_storagecontroller.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/storagecontroller.cpp
+    )
+    target_include_directories(kvm-assistant-test-storagecontroller PRIVATE ${CMAKE_SOURCE_DIR}/src)
+    target_link_libraries(kvm-assistant-test-storagecontroller PRIVATE
+        kvm-assistant-core
+        Qt6::Core Qt6::Test
+        PkgConfig::LIBVIRT PkgConfig::LIBOSINFO
+    )
+    add_test(NAME storagecontroller COMMAND kvm-assistant-test-storagecontroller)
+    set_tests_properties(storagecontroller PROPERTIES
+        TIMEOUT 60
+        ENVIRONMENT "XDG_DATA_HOME=${CMAKE_BINARY_DIR}/tmp-xdg-data-storage;XDG_CONFIG_HOME=${CMAKE_BINARY_DIR}/tmp-xdg-config-storage"
+    )
+
+    add_executable(kvm-assistant-test-isocontroller
+        test_isocontroller.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/isocontroller.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/vmlistmodel.cpp
+    )
+    target_include_directories(kvm-assistant-test-isocontroller PRIVATE ${CMAKE_SOURCE_DIR}/src)
+    target_link_libraries(kvm-assistant-test-isocontroller PRIVATE
+        kvm-assistant-core
+        Qt6::Core Qt6::Test
+        PkgConfig::LIBVIRT PkgConfig::LIBOSINFO
+    )
+    add_test(NAME isocontroller COMMAND kvm-assistant-test-isocontroller)
+    set_tests_properties(isocontroller PROPERTIES
+        TIMEOUT 60
+        ENVIRONMENT "XDG_DATA_HOME=${CMAKE_BINARY_DIR}/tmp-xdg-data-iso;XDG_CONFIG_HOME=${CMAKE_BINARY_DIR}/tmp-xdg-config-iso"
+    )
+
+    # 2.0.0 P5：环境管家/新建向导控制器逻辑测试（覆盖旧 EnvManagerPage/CreateWizard 语义）。
+    add_executable(kvm-assistant-test-envcontroller
+        test_envcontroller.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/envcontroller.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/shellstate.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/powermodel.cpp
+    )
+    target_include_directories(kvm-assistant-test-envcontroller PRIVATE ${CMAKE_SOURCE_DIR}/src)
+    target_link_libraries(kvm-assistant-test-envcontroller PRIVATE
+        kvm-assistant-core
+        Qt6::Core Qt6::Test
+        PkgConfig::LIBVIRT PkgConfig::LIBOSINFO
+    )
+    add_test(NAME envcontroller COMMAND kvm-assistant-test-envcontroller)
+    set_tests_properties(envcontroller PROPERTIES
+        TIMEOUT 60
+        ENVIRONMENT "XDG_DATA_HOME=${CMAKE_BINARY_DIR}/tmp-xdg-data-env;XDG_CONFIG_HOME=${CMAKE_BINARY_DIR}/tmp-xdg-config-env"
+    )
+
+    add_executable(kvm-assistant-test-wizardcontroller
+        test_wizardcontroller.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/wizardcontroller.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/shellstate.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/powermodel.cpp
+    )
+    target_include_directories(kvm-assistant-test-wizardcontroller PRIVATE ${CMAKE_SOURCE_DIR}/src)
+    target_link_libraries(kvm-assistant-test-wizardcontroller PRIVATE
+        kvm-assistant-core
+        Qt6::Core Qt6::Test
+        PkgConfig::LIBVIRT PkgConfig::LIBOSINFO
+    )
+    add_test(NAME wizardcontroller COMMAND kvm-assistant-test-wizardcontroller)
+    set_tests_properties(wizardcontroller PROPERTIES
+        TIMEOUT 60
+        ENVIRONMENT "XDG_DATA_HOME=${CMAKE_BINARY_DIR}/tmp-xdg-data-wizard;XDG_CONFIG_HOME=${CMAKE_BINARY_DIR}/tmp-xdg-config-wizard"
+    )
+
+    # 2.0.0 P6：控制台会话控制器（SECURE XML 端点/多会话/只断显示/截图与输入意图）。
+    add_executable(kvm-assistant-test-consolecontroller
+        test_consolecontroller.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/consolecontroller.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/spicedisplaysession.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/shellstate.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/powermodel.cpp
+    )
+    target_include_directories(kvm-assistant-test-consolecontroller PRIVATE ${CMAKE_SOURCE_DIR}/src)
+    target_link_libraries(kvm-assistant-test-consolecontroller PRIVATE
+        kvm-assistant-core
+        Qt6::Core Qt6::Test
+        PkgConfig::LIBVIRT PkgConfig::LIBOSINFO
+    )
+    if(SPICE_FOUND)
+        target_sources(kvm-assistant-test-consolecontroller PRIVATE
+            ${CMAKE_SOURCE_DIR}/src/console/glibeventbridge.cpp)
+        target_link_libraries(kvm-assistant-test-consolecontroller PRIVATE PkgConfig::SPICE)
+    endif()
+    add_test(NAME consolecontroller COMMAND kvm-assistant-test-consolecontroller)
+    set_tests_properties(consolecontroller PROPERTIES
+        TIMEOUT 60
+        ENVIRONMENT "XDG_DATA_HOME=${CMAKE_BINARY_DIR}/tmp-xdg-data-console;XDG_CONFIG_HOME=${CMAKE_BINARY_DIR}/tmp-xdg-config-console"
+    )
+
+    # P6：控制台亮色截图探针（离屏 QQuickWindow::grabWindow）。
+    qt6_add_resources(PROBE_QRC ${CMAKE_SOURCE_DIR}/src/qml/qml.qrc)
+    add_executable(kvm-assistant-qml-theme-probe
+        qml_theme_probe.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/shellstate.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/powermodel.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/i18ncontroller.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/settingscontroller.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/vmlistmodel.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/vmcontroller.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/configtransaction.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/configcontroller.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/snapshotcontroller.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/storagecontroller.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/isocontroller.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/envcontroller.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/wizardcontroller.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/consolecontroller.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/spicedisplaysession.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/spicedisplayitem.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/appcontroller.cpp
+        ${PROBE_QRC}
+    )
+    target_include_directories(kvm-assistant-qml-theme-probe PRIVATE ${CMAKE_SOURCE_DIR}/src)
+    target_compile_definitions(kvm-assistant-qml-theme-probe PRIVATE
+        KVM_PROBE_OUTPUT_DIR="${CMAKE_SOURCE_DIR}/evidence/2.0.0/theme"
+        KVM_QM_DIR="${CMAKE_BINARY_DIR}/src/translations")
+    target_link_libraries(kvm-assistant-qml-theme-probe PRIVATE
+        kvm-assistant-core
+        Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Test Qt6::Network
+        Dtk6::Core Dtk6::Gui Dtk6::Declarative
+        PkgConfig::LIBVIRT PkgConfig::LIBOSINFO
+    )
+    if(SPICE_FOUND)
+        target_sources(kvm-assistant-qml-theme-probe PRIVATE
+            ${CMAKE_SOURCE_DIR}/src/console/glibeventbridge.cpp)
+        target_link_libraries(kvm-assistant-qml-theme-probe PRIVATE PkgConfig::SPICE)
+    endif()
+    add_test(NAME qml-theme-probe COMMAND kvm-assistant-qml-theme-probe)
+    set_tests_properties(qml-theme-probe PROPERTIES
+        TIMEOUT 90
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu:/lib/x86_64-linux-gnu;XDG_DATA_HOME=${CMAKE_BINARY_DIR}/tmp-xdg-data-probe;XDG_CONFIG_HOME=${CMAKE_BINARY_DIR}/tmp-xdg-config-probe"
+    )
+
+    # 2.0.0 真机端对：真实 SPICE 连接/认证/输入/截图（仅有 SPICE 开发包时构建；
+    # 未设置 KVM_SPICE_TEST_ENDPOINT / KVM_SPICE_TEST_AUTH_ENDPOINT 时自动 QSKIP）。
+    if(SPICE_FOUND)
+        add_executable(kvm-assistant-test-spice-real
+            test_spice_real.cpp
+            ${CMAKE_SOURCE_DIR}/src/view/spicedisplaysession.cpp
+            ${CMAKE_SOURCE_DIR}/src/console/glibeventbridge.cpp
+        )
+        target_include_directories(kvm-assistant-test-spice-real PRIVATE ${CMAKE_SOURCE_DIR}/src)
+        target_link_libraries(kvm-assistant-test-spice-real PRIVATE
+            kvm-assistant-core Qt6::Core Qt6::Gui Qt6::Test PkgConfig::SPICE)
+        add_test(NAME spice-real COMMAND kvm-assistant-test-spice-real)
+        set_tests_properties(spice-real PROPERTIES TIMEOUT 60)
+    endif()
+endif()

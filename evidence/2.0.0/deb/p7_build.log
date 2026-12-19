@@ -1,0 +1,197 @@
+[  1%] Built target kvm-assistant-core_autogen_timestamp_deps
+[  1%] Running qmlimportscanner for kvm-assistant
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/MenuSeparator.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/SwipeDelegate.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/LicenseDialog.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ButtonGroup.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/IpV4LineEdit.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/WarningButton.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/Switch.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/AlertToolTip.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/DialogButtonBox.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/Action.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ToolButton.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/AboutDialog.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/RecommandButton.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ScrollIndicator.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ControlBackground.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/WindowButton.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/TextField.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/Dial.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/Dialog.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ItemDelegate.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/GroupBox.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/PasswordEdit.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/BoxShadow.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ArrowShapePopup.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/IconButton.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ActionGroup.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/WaterProgressBar.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/BoxPanel.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/PopupWindow.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/PlaceholderText.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/KeySequenceEdit.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/RectangularShadow.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/Frame.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/StyledBehindWindowBlur.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/SliderHandle.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ApplicationWindow.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/PageIndicator.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/Label.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ArrowShapePopupWindow.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/TextArea.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/RadioButton.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/DragItemsImage.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/DialogTitleBar.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/BoxInsetShadow.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/CicleSpreadAnimation.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/RoundButton.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/AbstractButton.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/Control.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/WindowButtonGroup.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/DelayButton.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/TabBar.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ComboBox.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/CheckDelegate.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/FloatingButton.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ArrowListView.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/TipsSlider.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/AboutAction.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/Pane.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/OutsideBoxBorder.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/Slider.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/SearchEdit.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ToolTip.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/FloatingPanel.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/SpinBox.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ActionButton.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/SliderTipItem.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/DialogWindow.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ThemeMenu.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/Popup.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/SwipeView.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/Button.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/EmbeddedProgressBar.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/EditPanel.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ScrollBar.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/StyledArrowShapeWindow.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ButtonBox.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/SortFilterModel.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ControlGroupItem.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ListView.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/Drawer.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/FocusBoxBorder.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/MenuBar.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ControlGroup.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/LineEdit.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/QuitAction.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/CheckBox.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ButtonIndicator.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/PlusMinusSpinBox.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/MenuItem.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/HighlightPanel.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/FlowStyle.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ScrollView.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/Menu.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/SpinBoxIndicator.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/HelpAction.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/BusyIndicator.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/TitleBar.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/StackView.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/ProgressBar.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/InsideBoxBorder.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/Container.qml:No such file or directory
+Cannot open input file /usr/lib/x86_64-linux-gnu/qt6/qml/org/deepin/dtk/FloatingMessage.qml:No such file or directory
+[  1%] Built target kvm-assistant-helperguard_autogen_timestamp_deps
+[  2%] Automatic MOC for target kvm-assistant-core
+[  2%] Built target kvm-assistant_qmlimportscan
+[  3%] Automatic MOC for target kvm-assistant-helperguard
+[  3%] Built target kvm-assistant-helperguard_autogen
+[  4%] Building CXX object src/CMakeFiles/kvm-assistant-helperguard.dir/kvm-assistant-helperguard_autogen/mocs_compilation.cpp.o
+[  5%] Building CXX object src/CMakeFiles/kvm-assistant-helperguard.dir/helper/helperguard.cpp.o
+[  5%] Built target kvm-assistant-core_autogen
+[  7%] Building CXX object src/CMakeFiles/kvm-assistant-helperguard.dir/base/mirrorlogic.cpp.o
+[  8%] Building CXX object src/CMakeFiles/kvm-assistant-helperguard.dir/base/prefetchlogic.cpp.o
+[  9%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/kvm-assistant-core_autogen/mocs_compilation.cpp.o
+[ 10%] Linking CXX static library libkvm-assistant-helperguard.a
+[ 11%] Built target kvm-assistant-helperguard
+[ 13%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/base/appconfig.cpp.o
+[ 14%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/base/uitokens.cpp.o
+[ 15%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/base/envdetector.cpp.o
+[ 16%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/base/packagekitservice.cpp.o
+[ 17%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/base/prefetchlogic.cpp.o
+[ 17%] Built target kvm-assistant-setup-helper_autogen_timestamp_deps
+[ 19%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/base/versioninfo.cpp.o
+[ 20%] Automatic MOC for target kvm-assistant-setup-helper
+[ 20%] Built target kvm-assistant-setup-helper_autogen
+[ 21%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/base/helperclient.cpp.o
+[ 22%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/base/setupstate.cpp.o
+[ 23%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/base/setuporchestrator.cpp.o
+[ 25%] Building CXX object src/CMakeFiles/kvm-assistant-setup-helper.dir/kvm-assistant-setup-helper_autogen/mocs_compilation.cpp.o
+[ 26%] Building CXX object src/CMakeFiles/kvm-assistant-setup-helper.dir/helper/setup_helper.cpp.o
+[ 27%] Linking CXX executable setup-helper
+[ 28%] Built target kvm-assistant-setup-helper
+[ 29%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/base/repairplan.cpp.o
+[ 30%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/base/xmlbuilder.cpp.o
+[ 32%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/base/capabilitytable.cpp.o
+[ 33%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/base/viewerlauncher.cpp.o
+[ 34%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/base/viewersession.cpp.o
+[ 35%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/base/sharelogic.cpp.o
+[ 36%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/base/wizardlogic.cpp.o
+[ 38%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/base/vmstate.cpp.o
+[ 39%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/base/vmorganization.cpp.o
+[ 40%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/base/libvirttypes.cpp.o
+[ 41%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/base/libvirtreader.cpp.o
+[ 42%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/base/libvirtwriter.cpp.o
+[ 44%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/base/osidentity.cpp.o
+[ 45%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/base/libvirtworker.cpp.o
+[ 46%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/base/libvirtservice.cpp.o
+[ 47%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/base/snapshotlogic.cpp.o
+[ 48%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/base/domaincopy.cpp.o
+[ 50%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/base/vmconfiglogic.cpp.o
+[ 51%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/base/isolibrary.cpp.o
+[ 52%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/base/errorl10n.cpp.o
+[ 53%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/base/poolpolicy.cpp.o
+[ 54%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/base/envmanagerlogic.cpp.o
+[ 55%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/base/mirrorlogic.cpp.o
+[ 57%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/base/mirrorprobe.cpp.o
+[ 58%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/base/downloadlogic.cpp.o
+[ 59%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/base/aria2client.cpp.o
+[ 60%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/base/aria2engine.cpp.o
+[ 61%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/base/isodownloader.cpp.o
+[ 63%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/console/spicegraphics.cpp.o
+[ 64%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/console/spiceframe.cpp.o
+[ 65%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/console/consolesessions.cpp.o
+[ 66%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/console/powercontrol.cpp.o
+[ 67%] Building CXX object src/core/CMakeFiles/kvm-assistant-core.dir/__/console/isocontrol.cpp.o
+[ 69%] Linking CXX static library libkvm-assistant-core.a
+[ 70%] Built target kvm-assistant-core
+[ 70%] Built target kvm-assistant_autogen_timestamp_deps
+[ 71%] Automatic MOC for target kvm-assistant
+[ 71%] Built target kvm-assistant_autogen
+[ 73%] Generating qrc_qml.cpp
+[ 73%] Generating translations/kvm-assistant_zh_CN.qm
+Updating '/tmp/kvmdeb-2.0.0/obj-pkg/src/translations/kvm-assistant_zh_CN.qm'...
+    Generated 395 translation(s) (395 finished and 0 unfinished)
+[ 76%] Building CXX object src/CMakeFiles/kvm-assistant.dir/kvm-assistant_autogen/mocs_compilation.cpp.o
+[ 76%] Building CXX object src/CMakeFiles/kvm-assistant.dir/main_qml.cpp.o
+[ 77%] Building CXX object src/CMakeFiles/kvm-assistant.dir/view/shellstate.cpp.o
+[ 78%] Building CXX object src/CMakeFiles/kvm-assistant.dir/view/powermodel.cpp.o
+[ 79%] Building CXX object src/CMakeFiles/kvm-assistant.dir/view/i18ncontroller.cpp.o
+[ 80%] Building CXX object src/CMakeFiles/kvm-assistant.dir/view/settingscontroller.cpp.o
+[ 82%] Building CXX object src/CMakeFiles/kvm-assistant.dir/view/vmlistmodel.cpp.o
+[ 83%] Building CXX object src/CMakeFiles/kvm-assistant.dir/view/vmcontroller.cpp.o
+[ 84%] Building CXX object src/CMakeFiles/kvm-assistant.dir/view/configtransaction.cpp.o
+[ 85%] Building CXX object src/CMakeFiles/kvm-assistant.dir/view/configcontroller.cpp.o
+[ 86%] Building CXX object src/CMakeFiles/kvm-assistant.dir/view/snapshotcontroller.cpp.o
+[ 88%] Building CXX object src/CMakeFiles/kvm-assistant.dir/view/storagecontroller.cpp.o
+[ 89%] Building CXX object src/CMakeFiles/kvm-assistant.dir/view/isocontroller.cpp.o
+[ 90%] Building CXX object src/CMakeFiles/kvm-assistant.dir/view/envcontroller.cpp.o
+[ 91%] Building CXX object src/CMakeFiles/kvm-assistant.dir/view/wizardcontroller.cpp.o
+[ 92%] Building CXX object src/CMakeFiles/kvm-assistant.dir/view/spicedisplaysession.cpp.o
+[ 94%] Building CXX object src/CMakeFiles/kvm-assistant.dir/view/spicedisplayitem.cpp.o
+[ 95%] Building CXX object src/CMakeFiles/kvm-assistant.dir/view/consolecontroller.cpp.o
+[ 96%] Building CXX object src/CMakeFiles/kvm-assistant.dir/view/appcontroller.cpp.o
+[ 97%] Building CXX object src/CMakeFiles/kvm-assistant.dir/qrc_qml.cpp.o
+[ 98%] Linking CXX executable kvm-assistant
+[100%] Built target kvm-assistant

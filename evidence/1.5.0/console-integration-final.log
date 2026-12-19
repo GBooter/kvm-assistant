@@ -1,0 +1,3 @@
+vm1 frame=720x400 connected=1
+vm2 frame=720x400 connected=1
+console integration: 23 checks, 0 failures

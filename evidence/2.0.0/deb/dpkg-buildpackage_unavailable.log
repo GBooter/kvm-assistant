@@ -1,0 +1,11 @@
+dpkg-buildpackage: info: source package kvm-assistant
+dpkg-buildpackage: info: source version 2.0.0-1
+dpkg-buildpackage: info: source distribution unstable
+dpkg-buildpackage: info: source changed by KVM Assistant Maintainers <maintainers@example.invalid>
+ dpkg-source --before-build .
+dpkg-buildpackage: info: host architecture amd64
+ debian/rules clean
+dh clean --buildsystem=cmake
+make: dh: 没有那个文件或目录
+make: *** [debian/rules:8：clean] 错误 127
+dpkg-buildpackage: error: debian/rules clean subprocess returned exit status 2

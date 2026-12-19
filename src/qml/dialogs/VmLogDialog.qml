@@ -1,0 +1,86 @@
+// 虚拟机日志对话框（库右键 › 查看日志；【分配】§2.3/§3.12）。
+// 经 VmController::readVmLog → HelperClient(read-vm-log, pkexec) 读取 /var/log/libvirt/qemu/<domain>.log。
+import QtQuick 2.15
+import QtQuick.Controls 2.15
+import QtQuick.Layouts 1.15
+import org.deepin.dtk 1.0 as D
+import "../components"
+
+D.DialogWindow {
+    id: root
+    objectName: "vmLogDialog"
+    visible: false
+    width: 760; height: 520
+    modality: Qt.ApplicationModal
+    title: qsTr("虚拟机日志 - %1").arg(root.domain)
+
+    property string domain: ""
+
+    function openFor(dom) {
+        domain = dom
+        visible = true
+        if (typeof Vm !== "undefined" && Vm)
+            Vm.readVmLog(dom)
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        anchors.margins: Tokens.spacing(4)
+        spacing: Tokens.spacing(2)
+
+        PageHeader {
+            title: qsTr("虚拟机日志")
+            subtitle: qsTr("读取 /var/log/libvirt/qemu/%1.log 需要系统授权（polkit）。").arg(root.domain)
+        }
+
+        Text {
+            objectName: "vmLogLoading"
+            Layout.fillWidth: true
+            visible: (typeof Vm !== "undefined" && Vm) ? Vm.logLoading : false
+            text: qsTr("正在读取日志…（可能需要授权）")
+            color: Tokens.textSecondary
+            font.pixelSize: 12
+        }
+        Text {
+            objectName: "vmLogError"
+            Layout.fillWidth: true
+            visible: text !== ""
+            text: (typeof Vm !== "undefined" && Vm) ? Vm.logError : ""
+            color: Tokens.danger
+            font.pixelSize: 12
+            wrapMode: Text.Wrap
+        }
+
+        ScrollView {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
+            TextArea {
+                objectName: "vmLogText"
+                readOnly: true
+                text: (typeof Vm !== "undefined" && Vm) ? Vm.logText : ""
+                color: Tokens.textPrimary
+                font.pixelSize: 12
+                wrapMode: TextArea.Wrap
+                placeholderText: qsTr("暂无日志内容")
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Tokens.spacing(2)
+            D.Button {
+                objectName: "vmLogRefresh"
+                text: qsTr("刷新")
+                onClicked: if (typeof Vm !== "undefined" && Vm) Vm.readVmLog(root.domain)
+            }
+            Item { Layout.fillWidth: true }
+            D.Button {
+                objectName: "vmLogClose"
+                text: qsTr("关闭")
+                highlighted: true
+                onClicked: root.visible = false
+            }
+        }
+    }
+}
