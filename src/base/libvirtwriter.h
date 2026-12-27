@@ -139,6 +139,8 @@ bool ejectMedia(const QString &domainName, QString *error);
 bool probeSnapshot(const QString &domainName, QString *error);
 
 // ---- 场景化网络（M3b / T-38）----
+// 主机当前占用的 IPv4 网段（排除回环与 libvirt 自建 virbr*），供网络编辑器提示冲突。
+QStringList hostNetworkCidrs();
 // M1-⑦b：default 网络缺失时按标准 NAT 定义，存在则仅启动并设自启。
 // note（可选）：成功时的附加说明（如网段冲突与备用网段），失败时不写。
 bool ensureDefaultNetwork(QString *error, QString *note = nullptr);
@@ -153,6 +155,17 @@ bool connectNat(const QString &domainName, QString *error, QString *note = nullp
 bool ensureHostOnlyNetwork(QString *error, QString *note = nullptr);
 // 确保 hostonly0 就绪；域无 hostonly0 网卡时自动添加一块 virtio 网卡。
 bool connectHostOnly(const QString &domainName, QString *error, QString *note = nullptr);
+
+// ---- 网络编辑器（2.0.21）----
+// 修改已有网络（default / hostonly0 / 私有网络）的 IPv4 网段：校验与主机/其它网络冲突，
+// 运行中的虚拟机会先热摘网卡、重建网络后再热挂回；失败尽量回滚。
+bool updateNetworkSubnet(const QString &name, const QString &cidr, QString *error,
+                         QString *note = nullptr);
+// 新建私有网络（forward mode='none'）：仅接入同一网络的虚拟机之间互通，不能访问外网。
+bool createPrivateNetwork(const QString &name, const QString &cidr, QString *error,
+                          QString *note = nullptr);
+// 删除私有网络；内置网络（default / hostonly0）与正被虚拟机使用的网络拒绝删除。
+bool deleteNetwork(const QString &name, QString *error, QString *note = nullptr);
 
 // 修改指定 MAC 网卡的连接方式（<source network>），而非新增网卡。
 // 这是「每块网卡就地切换连接方式」的底层能力：关机态写 CONFIG；运行态优先热替换

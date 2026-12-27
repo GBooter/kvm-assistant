@@ -34,6 +34,7 @@ Item {
             { id: "quit",      label: withShortcut(qsTr("退出"), "Ctrl+Q") } ] },
         { key: "edit",   label: qsTr("编辑"),   items: [
             { id: "preferences", label: qsTr("首选项…") },
+            { id: "networkEditor", label: qsTr("网络编辑器…") },
             { sep: true },
             { id: "settings",    label: withShortcut(qsTr("虚拟机设置…"), "Ctrl+G"), needsVm: true },
             { id: "rename",      label: qsTr("重命名…"), needsVm: true },
@@ -223,6 +224,7 @@ Item {
             return;
         if (id === "toggleLibrary") { if (Shell) Shell.toggleLibrary(); return; }
         if (id === "preferences")   { if (Shell) Shell.preferencesRequested(); return; }
+        if (id === "networkEditor") { if (Shell) Shell.requestNetworkEditor(); return; }
         if (id === "settings")      { if (Shell) Shell.configRequested(); return; }
         if (id === "rename" || id === "note" || id === "clone"
             || id === "export" || id === "delete") {

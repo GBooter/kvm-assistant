@@ -119,6 +119,11 @@ void ShellState::requestPreferences(const QString &section)
     emit preferencesRequested();
 }
 
+void ShellState::requestNetworkEditor()
+{
+    emit networkEditorRequested();
+}
+
 void ShellState::setTabs(const QVariantList &value)
 {
     m_tabs = value;

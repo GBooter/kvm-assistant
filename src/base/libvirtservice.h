@@ -93,7 +93,13 @@ public slots:
     void connectHostOnly(const QString &domainName);
     // M1-⑦b：确保 default NAT 网络 / 目录池存在、活动、自启（幂等）。
     void ensureDefaultNetwork();
+    // 确保 hostonly0 仅主机网络存在/活动/自启，并在旧默认网段时迁移。
+    void ensureHostOnlyNetwork();
     void ensureDefaultPool();
+    // 网络编辑器：新建私有网络、修改已有网络网段、删除私有网络。
+    void createPrivateNetwork(const QString &name, const QString &cidr);
+    void updateNetworkSubnet(const QString &name, const QString &cidr);
+    void deleteNetwork(const QString &name);
 
 signals:
     void snapshotReady(libvirtdata::Snapshot snapshot);

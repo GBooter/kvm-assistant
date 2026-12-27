@@ -202,6 +202,8 @@ void WizardController::reloadNetworks()
         map.insert(QStringLiteral("name"), net.name);
         map.insert(QStringLiteral("active"), net.active);
         map.insert(QStringLiteral("autostart"), net.autostart);
+        map.insert(QStringLiteral("kind"), net.kind);
+        map.insert(QStringLiteral("cidr"), net.cidr);
         m_networks << map;
     }
     // 未取得 libvirt 网络列表时保留默认 NAT 网络，保证离线/首次启动仍可创建。

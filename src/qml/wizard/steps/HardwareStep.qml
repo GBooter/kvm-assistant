@@ -37,7 +37,13 @@ Item {
         var out = [];
         for (var i = 0; i < list.length; ++i) {
             var name = list[i].name || "";
-            var label = name === "default" ? qsTr("default（NAT）") : name;
+            var label = name;
+            if (list[i].kind === "nat" || name === "default")
+                label = qsTr("default（NAT）");
+            else if (list[i].kind === "hostonly" || name === "hostonly0")
+                label = qsTr("hostonly0（仅主机）");
+            else if (list[i].kind === "private")
+                label = qsTr("私有网络 %1（%2）").arg(name).arg(list[i].cidr || "");
             if (list[i].active === false)
                 label += qsTr("（未激活）");
             out.push({ name: name, label: label });

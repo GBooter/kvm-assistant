@@ -40,6 +40,8 @@ struct NetworkInfo {
     QString name;
     bool active = false;
     bool autostart = false;
+    QString cidr; // IPv4 网段（如 192.168.122.0/24），无法解析时为空
+    QString kind; // nat / hostonly / private / other（见 netlogic::networkKindFromXml）
 };
 
 struct Snapshot {

@@ -486,9 +486,42 @@ void LibvirtService::ensureDefaultNetwork()
     m_worker->postWrite(value);
 }
 
+void LibvirtService::ensureHostOnlyNetwork()
+{
+    LibvirtWorker::WriteRequest value;
+    value.type = LibvirtWorker::WriteRequest::EnsureHostOnlyNetwork;
+    m_worker->postWrite(value);
+}
+
 void LibvirtService::ensureDefaultPool()
 {
     LibvirtWorker::WriteRequest value;
     value.type = LibvirtWorker::WriteRequest::EnsureDefaultPool;
+    m_worker->postWrite(value);
+}
+
+void LibvirtService::createPrivateNetwork(const QString &name, const QString &cidr)
+{
+    LibvirtWorker::WriteRequest value;
+    value.type = LibvirtWorker::WriteRequest::CreatePrivateNetwork;
+    value.name = name;
+    value.arg = cidr;
+    m_worker->postWrite(value);
+}
+
+void LibvirtService::updateNetworkSubnet(const QString &name, const QString &cidr)
+{
+    LibvirtWorker::WriteRequest value;
+    value.type = LibvirtWorker::WriteRequest::UpdateNetworkSubnet;
+    value.name = name;
+    value.arg = cidr;
+    m_worker->postWrite(value);
+}
+
+void LibvirtService::deleteNetwork(const QString &name)
+{
+    LibvirtWorker::WriteRequest value;
+    value.type = LibvirtWorker::WriteRequest::DeleteNetwork;
+    value.name = name;
     m_worker->postWrite(value);
 }

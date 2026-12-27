@@ -305,7 +305,7 @@ D.DialogWindow {
                                 Text {
                                     objectName: "aboutHomepage"
                                     Layout.fillWidth: true
-                                    text: "https://github.com/kvmassistant/kvm-assistant"
+                                    text: "https://github.com/GBooter/kvm-assistant"
                                     color: Tokens.brandText
                                     // 12px 粗体保证完整 URL 单行显示；字号放大导致仍放不下时省略而不是折行。
                                     font.pixelSize: Tokens.fontSmall
@@ -326,7 +326,7 @@ D.DialogWindow {
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: Qt.openUrlExternally("https://github.com/kvmassistant/kvm-assistant")
+                                onClicked: Qt.openUrlExternally("https://github.com/GBooter/kvm-assistant")
                             }
                         }
                     }

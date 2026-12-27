@@ -86,6 +86,8 @@ public slots:
     Q_INVOKABLE void requestIsoImport();
     // 打开首选项并定位到指定分类（"iso" = ISO 库与下载）；空分类按常规打开。
     Q_INVOKABLE void requestPreferences(const QString &section = QString());
+    // 打开网络编辑器（NAT / 仅主机网段与私有网络管理）。
+    Q_INVOKABLE void requestNetworkEditor();
     // 打开 VM 标签：同 VM 最多一个标签（幂等），并同步选中该 VM（【方案】§4.7 标签规则）。
     Q_INVOKABLE void openVmTab(const QString &domain);
     // 直接打开当前虚拟机的设置窗口并定位到「选项 › 客户机工具」，供控制台安装引导使用。
@@ -127,6 +129,7 @@ signals:
 
     // QML 以函数形式调用（Shell.xxxRequested()）：信号即命令请求，AppController 连接处理。
     void preferencesRequested();
+    void networkEditorRequested();
     void configRequested();
     void configToolsRequested();
     void snapshotRequested();

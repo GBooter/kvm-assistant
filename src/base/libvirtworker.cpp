@@ -445,11 +445,39 @@ void LibvirtWorker::executeWrite(const WriteRequest &request)
             message = note.isEmpty() ? QStringLiteral("默认网络已就绪") : note;
         break;
     }
+    case WriteRequest::EnsureHostOnlyNetwork: {
+        QString note;
+        ok = libvirtwrite::ensureHostOnlyNetwork(&error, &note);
+        if (ok)
+            message = note.isEmpty() ? QStringLiteral("仅主机网络已就绪") : note;
+        break;
+    }
     case WriteRequest::EnsureDefaultPool:
         ok = libvirtwrite::ensureDefaultPool(&error);
         if (ok)
             message = QStringLiteral("默认存储池已就绪");
         break;
+    case WriteRequest::CreatePrivateNetwork: {
+        QString note;
+        ok = libvirtwrite::createPrivateNetwork(request.name, request.arg, &error, &note);
+        if (ok)
+            message = note.isEmpty() ? QStringLiteral("已创建私有网络：%1").arg(request.name) : note;
+        break;
+    }
+    case WriteRequest::UpdateNetworkSubnet: {
+        QString note;
+        ok = libvirtwrite::updateNetworkSubnet(request.name, request.arg, &error, &note);
+        if (ok)
+            message = note.isEmpty() ? QStringLiteral("网络「%1」网段已更新").arg(request.name) : note;
+        break;
+    }
+    case WriteRequest::DeleteNetwork: {
+        QString note;
+        ok = libvirtwrite::deleteNetwork(request.name, &error, &note);
+        if (ok)
+            message = note.isEmpty() ? QStringLiteral("已删除私有网络：%1").arg(request.name) : note;
+        break;
+    }
     case WriteRequest::ExportDisks: {
         m_cancelCopy.store(false);
         const auto progress = [this](int percent, const QString &progressMessage) {

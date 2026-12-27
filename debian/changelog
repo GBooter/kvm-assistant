@@ -1,3 +1,23 @@
+kvm-assistant (2.0.21-1) unstable; urgency=medium
+
+  * 新增网络编辑器（编辑 › 网络编辑器…，虚拟机设置 › 网络适配器页亦可进入）：
+    可修改 NAT（default）与仅主机（hostonly0）网络网段，创建/删除私有网络
+    （forward mode='none'，仅接入同一网络的虚拟机之间互通、不能访问外部网络）；
+    虚拟机设置与新建向导可直接选择已创建的私有网络。
+  * NAT 默认建议网段 192.168.1.0/24、仅主机默认建议网段 192.168.10.0/24；
+    修改网段前校验与主机网卡及其它虚拟网络的冲突并阻止冲突配置，自动选择时
+    遇冲突会回退到不冲突候选网段并提示；既有 hostonly0 的旧默认网段
+    192.168.150.0/24 自动迁移到 192.168.10.0/24。
+  * 修复 NAT 网络无法上网：default 网络自动迁移到不与主机/虚拟机内部 libvirt
+    默认网络冲突的网段；修改网段时安全热摘除并重挂运行中虚拟机的网卡，失败回滚。
+  * 新增网络编辑器亮/暗、中/英主题截图；英文翻译同步，kvm-assistant_en.ts
+    1282 条全部完成；版本同步 CMakeLists.txt VERSION 2.0.21、
+    resources/man/kvm-assistant.1 .TH 2.0.21、store/发布说明_2.0.21.md。
+  * 关于 / 首选项 / 主菜单主页链接、polkit 策略与打包元数据统一指向实际项目
+    仓库 https://github.com/GBooter/kvm-assistant；新增中英文 README 与界面截图。
+
+ -- KVM Assistant Maintainers <maintainers@example.invalid>  Sun, 27 Dec 2026 20:58:00 +0800
+
 kvm-assistant (2.0.20-1) unstable; urgency=medium
 
   * 更换全新应用图标：采用新的插画图标并生成圆角透明边角，覆盖 hicolor

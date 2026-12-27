@@ -11,6 +11,7 @@
 #include "view/envcontroller.h"
 #include "view/i18ncontroller.h"
 #include "view/isocontroller.h"
+#include "view/networkcontroller.h"
 #include "view/serialconsolecontroller.h"
 #include "view/settingscontroller.h"
 #include "view/shellstate.h"
@@ -263,6 +264,7 @@ int main(int argc, char *argv[])
     vmController.setConfig(&config);
     ConfigController configController(&libvirt, &shell);
     configController.setConfig(&config);
+    NetworkController networkController(&libvirt, &shell);
     SnapshotController snapshotController(&libvirt, &shell);
     StorageController storageController(&libvirt, &config);
     IsoController isoController(&libvirt, &config);
@@ -302,6 +304,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("ViewerInstall"), &viewerInstall);
     engine.rootContext()->setContextProperty(QStringLiteral("Vm"), &vmController);
     engine.rootContext()->setContextProperty(QStringLiteral("ConfigCtl"), &configController);
+    engine.rootContext()->setContextProperty(QStringLiteral("NetworkCtl"), &networkController);
     engine.rootContext()->setContextProperty(QStringLiteral("SnapshotCtl"), &snapshotController);
     engine.rootContext()->setContextProperty(QStringLiteral("StorageCtl"), &storageController);
     engine.rootContext()->setContextProperty(QStringLiteral("IsoCtl"), &isoController);
@@ -391,6 +394,53 @@ int main(int argc, char *argv[])
                          ensureDefaultPoolReady();
                      });
     ensureDefaultPoolReady();
+
+    // default NAT 网络宿主机重启后应自动激活；若未激活/未设自启，或仍使用 libvirt 默认
+    // 网段 192.168.122.0/24（嵌套 libvirt 时会与虚拟机内部默认网络冲突，导致无法解析域名），
+    // 首次快照到达时自动补齐/迁移。
+    auto natChecked = std::make_shared<bool>(false);
+    auto ensureDefaultNatReady = [&libvirt, natChecked]() {
+        if (*natChecked || !libvirt.hasSnapshot())
+            return;
+        *natChecked = true;
+        for (const libvirtdata::NetworkInfo &network : libvirt.snapshot().networks) {
+            if (network.name == QLatin1String("default")) {
+                if (!network.active || !network.autostart
+                    || network.cidr == QLatin1String("192.168.122.0/24")) {
+                    libvirt.ensureDefaultNetwork();
+                }
+                break;
+            }
+        }
+    };
+    QObject::connect(&libvirt, &LibvirtService::snapshotReady, &app,
+                     [ensureDefaultNatReady](const libvirtdata::Snapshot &) {
+                         ensureDefaultNatReady();
+                     });
+    ensureDefaultNatReady();
+
+    // hostonly0 若仍是旧默认网段 192.168.150.0/24（或未激活/未自启），首次快照到达时
+    // 自动迁移到新的默认建议网段 192.168.10.0/24 并补齐活动/自启；不存在时不主动创建。
+    auto hostOnlyChecked = std::make_shared<bool>(false);
+    auto ensureHostOnlyReady = [&libvirt, hostOnlyChecked]() {
+        if (*hostOnlyChecked || !libvirt.hasSnapshot())
+            return;
+        *hostOnlyChecked = true;
+        for (const libvirtdata::NetworkInfo &network : libvirt.snapshot().networks) {
+            if (network.name == QLatin1String("hostonly0")) {
+                if (!network.active || !network.autostart
+                    || network.cidr == QStringLiteral("192.168.150.0/24")) {
+                    libvirt.ensureHostOnlyNetwork();
+                }
+                break;
+            }
+        }
+    };
+    QObject::connect(&libvirt, &LibvirtService::snapshotReady, &app,
+                     [ensureHostOnlyReady](const libvirtdata::Snapshot &) {
+                         ensureHostOnlyReady();
+                     });
+    ensureHostOnlyReady();
 
     if (config.autoResumeSetup())
         envController.resume();

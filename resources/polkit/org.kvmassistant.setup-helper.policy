@@ -4,7 +4,7 @@
  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
 <policyconfig>
   <vendor>KVM Assistant</vendor>
-  <vendor_url>https://github.com/kvmassistant/kvm-assistant</vendor_url>
+  <vendor_url>https://github.com/GBooter/kvm-assistant</vendor_url>
 
   <action id="org.kvmassistant.setup-helper.exec">
     <description>Run KVM Assistant setup helper</description>

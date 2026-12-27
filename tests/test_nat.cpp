@@ -1,5 +1,6 @@
 #include "base/libvirtreader.h"
 #include "base/libvirtwriter.h"
+#include "base/netlogic.h"
 
 #include <libvirt/libvirt.h>
 #include <libvirt/virterror.h>
@@ -24,6 +25,7 @@ int checks = 0;
 bool hostOnlyPreexisting = false;
 
 constexpr char HOSTONLY_NETWORK[] = "hostonly0";
+constexpr char PRIVATE_NETWORK[] = "m3-test-private";
 
 void check(bool ok, const char *what)
 {
@@ -90,6 +92,15 @@ void cleanupAll()
                 virDomainDestroy(domain);
             virDomainUndefineFlags(domain, VIR_DOMAIN_UNDEFINE_MANAGED_SAVE);
             virDomainFree(domain);
+        }
+
+        // 清理测试自己创建的私有网络（无论测试是否中途失败）。
+        virNetworkPtr privateNet = virNetworkLookupByName(conn, PRIVATE_NETWORK);
+        if (privateNet) {
+            if (virNetworkIsActive(privateNet) == 1)
+                virNetworkDestroy(privateNet);
+            virNetworkUndefine(privateNet);
+            virNetworkFree(privateNet);
         }
 
         // 只清理测试自己创建的 hostonly0，避免影响宿主已有网络。
@@ -205,6 +216,24 @@ libvirtdata::DomainDetail readDetail(QString *error)
     return detail;
 }
 
+QString readNetworkXml(const char *name)
+{
+    virConnectPtr conn = virConnectOpenReadOnly("qemu:///system");
+    if (!conn)
+        return QString();
+    QString result;
+    virNetworkPtr network = virNetworkLookupByName(conn, name);
+    if (network) {
+        if (char *xml = virNetworkGetXMLDesc(network, 0)) {
+            result = QString::fromUtf8(xml);
+            free(xml);
+        }
+        virNetworkFree(network);
+    }
+    virConnectClose(conn);
+    return result;
+}
+
 } // namespace
 
 int main(int argc, char *argv[])
@@ -297,6 +326,93 @@ int main(int argc, char *argv[])
     check(detail.nics.size() == 2, "still two nics after second host-only connect");
 
     check(detail.ip.isEmpty(), "shutoff domain has no ip");
+
+    // ---- 网络编辑器：私有网络创建 / 改网段 / 冲突校验 / 删除保护 ----
+    {
+        QString privateError;
+        QString privateNote;
+        check(libvirtwrite::createPrivateNetwork(QLatin1String(PRIVATE_NETWORK),
+                                                 QStringLiteral("192.168.77.0/24"),
+                                                 &privateError, &privateNote),
+              "create private network");
+        check(privateNote.contains(QStringLiteral("私有网络")), "create private network note");
+        const QString privateXml = readNetworkXml(PRIVATE_NETWORK);
+        check(!privateXml.isEmpty(), "private network xml readable");
+        check(netlogic::networkKindFromXml(QLatin1String(PRIVATE_NETWORK), privateXml)
+                  == QStringLiteral("private"), "private network kind");
+        check(netlogic::networkIpv4CidrFromXml(privateXml) == QStringLiteral("192.168.77.0/24"),
+              "private network cidr");
+        {
+            virConnectPtr conn = virConnectOpenReadOnly("qemu:///system");
+            virNetworkPtr network = virNetworkLookupByName(conn, PRIVATE_NETWORK);
+            check(network != nullptr, "private network exists");
+            if (network) {
+                check(virNetworkIsActive(network) == 1, "private network active");
+                int autostart = 0;
+                check(virNetworkGetAutostart(network, &autostart) == 0 && autostart == 1,
+                      "private network autostart");
+                virNetworkFree(network);
+            }
+            virConnectClose(conn);
+        }
+        check(!libvirtwrite::createPrivateNetwork(QStringLiteral("default"),
+                                                  QStringLiteral("192.168.78.0/24"), &privateError),
+              "reject reserved private network name");
+        check(!libvirtwrite::createPrivateNetwork(QLatin1String(PRIVATE_NETWORK),
+                                                  QStringLiteral("192.168.78.0/24"), &privateError),
+              "reject duplicate private network name");
+        check(!libvirtwrite::createPrivateNetwork(QStringLiteral("bad name"),
+                                                  QStringLiteral("192.168.78.0/24"), &privateError),
+              "reject invalid private network name");
+        check(!libvirtwrite::createPrivateNetwork(QStringLiteral("m3-test-badcidr"),
+                                                  QStringLiteral("10.0.0.0/8"), &privateError),
+              "reject invalid private network prefix");
+        const QString defaultCidr = netlogic::networkIpv4CidrFromXml(readNetworkXml("default"));
+        check(!defaultCidr.isEmpty(), "default network cidr readable");
+        check(!libvirtwrite::updateNetworkSubnet(QLatin1String(PRIVATE_NETWORK), defaultCidr,
+                                                 &privateError),
+              "reject subnet conflict with existing network");
+        const QStringList hostCidrs = libvirtwrite::hostNetworkCidrs();
+        if (!hostCidrs.isEmpty()) {
+            check(!libvirtwrite::updateNetworkSubnet(QLatin1String(PRIVATE_NETWORK),
+                                                     hostCidrs.first(), &privateError),
+                  "reject subnet conflict with host network");
+        }
+        check(libvirtwrite::updateNetworkSubnet(QLatin1String(PRIVATE_NETWORK),
+                                                QStringLiteral("192.168.78.0/24"),
+                                                &privateError, &privateNote),
+              "update private network subnet");
+        check(netlogic::networkIpv4CidrFromXml(readNetworkXml(PRIVATE_NETWORK))
+                  == QStringLiteral("192.168.78.0/24"), "private network subnet changed");
+        check(libvirtwrite::updateNetworkSubnet(QLatin1String(PRIVATE_NETWORK),
+                                                QStringLiteral("192.168.78.0/24"), &privateError),
+              "update private network subnet idempotent");
+        check(!libvirtwrite::deleteNetwork(QStringLiteral("default"), &privateError),
+              "refuse deleting default network");
+        check(!libvirtwrite::deleteNetwork(QLatin1String(HOSTONLY_NETWORK), &privateError),
+              "refuse deleting hostonly network");
+        // 虚拟机接入私有网络后应拒绝删除，移除该网卡后才允许删除
+        check(libvirtwrite::addNic(QLatin1String(DOMAIN), QStringLiteral("virtio"), QString(),
+                                   QLatin1String(PRIVATE_NETWORK), &privateError),
+              "attach nic to private network");
+        QString privateMac;
+        detail = readDetail(&privateError);
+        for (const libvirtdata::NicInfo &nic : detail.nics) {
+            if (nic.source == QLatin1String(PRIVATE_NETWORK)) {
+                privateMac = nic.mac;
+                break;
+            }
+        }
+        check(!privateMac.isEmpty(), "private network nic present");
+        check(!libvirtwrite::deleteNetwork(QLatin1String(PRIVATE_NETWORK), &privateError),
+              "refuse deleting private network in use");
+        if (!privateMac.isEmpty())
+            check(libvirtwrite::removeNic(QLatin1String(DOMAIN), privateMac, &privateError),
+                  "remove private network nic");
+        check(libvirtwrite::deleteNetwork(QLatin1String(PRIVATE_NETWORK), &privateError,
+                                          &privateNote), "delete private network");
+        check(readNetworkXml(PRIVATE_NETWORK).isEmpty(), "private network removed");
+    }
 
     if (libvirtwrite::startDomain(QLatin1String(DOMAIN), &error)
         && waitActive(DOMAIN, true, 8000)) {

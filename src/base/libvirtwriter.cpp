@@ -24,6 +24,7 @@
 #include <QStorageInfo>
 #include <QTemporaryFile>
 #include <QTextStream>
+#include <QVector>
 
 #include <cstdlib>
 #include <ifaddrs.h>
@@ -694,14 +695,28 @@ bool attachNicDevice(virDomainPtr domain, const QString &deviceXml, const QStrin
     return true;
 }
 
-// 在给定连接上确保 hostonly0 存在、活动并自启；已存在时不改网段。
+QString networkIpv4Cidr(virNetworkPtr network);
+QStringList otherNetworkCidrs(virConnectPtr conn, const QString &excludeName);
+bool migrateNetworkSubnetOn(virConnectPtr conn, const QString &networkName,
+                            const QString &newCidr, const QString &kind, QString *error,
+                            QString *note);
+
+// 在给定连接上确保 hostonly0 存在、活动并自启。
+// 新创建时使用默认建议网段 192.168.10.0/24（与主机冲突则自动换候选）；
+// 既有 hostonly0 若仍是旧默认网段 192.168.150.0/24，会迁移到新的默认建议网段。
 bool ensureHostOnlyNetworkOn(virConnectPtr conn, QString *error, QString *note)
 {
     const QString name = QStringLiteral("hostonly0");
+    const QStringList hostCidrs = hostIpv4Cidrs();
+    const QStringList otherNetworks = otherNetworkCidrs(conn, name);
+    QStringList usedCidrs = hostCidrs;
+    usedCidrs += otherNetworks;
+    const QString preferred = netlogic::pickSubnetAvoiding(
+        netlogic::hostOnlySubnetCandidates(), usedCidrs, netlogic::pickHostOnlySubnet(hostCidrs));
     virResetLastError();
     virNetworkPtr network = virNetworkLookupByName(conn, name.toUtf8().constData());
     if (!network) {
-        const QString cidr = netlogic::pickHostOnlySubnet(hostIpv4Cidrs());
+        const QString cidr = preferred;
         const QString xml = netlogic::hostOnlyNetworkXml(name, cidr);
         network = virNetworkDefineXML(conn, xml.toUtf8().constData());
         if (!network)
@@ -710,6 +725,41 @@ bool ensureHostOnlyNetworkOn(virConnectPtr conn, QString *error, QString *note)
         if (note) {
             *note = QStringLiteral("已创建仅主机网络 %1（%2，仅本机互通，不能上外网）。")
                         .arg(name, cidr);
+        }
+    } else {
+        const QString currentCidr = networkIpv4Cidr(network);
+        if (currentCidr == netlogic::legacyHostOnlySubnet() && preferred != currentCidr) {
+            const QString validation = netlogic::subnetValidationError(
+                preferred, hostCidrs, otherNetworks);
+            if (validation.isEmpty()) {
+                virNetworkFree(network);
+                network = nullptr;
+                QString migrateNote;
+                QString migrateError;
+                if (migrateNetworkSubnetOn(conn, name, preferred, QStringLiteral("hostonly"),
+                                           &migrateError, &migrateNote)) {
+                    if (note)
+                        *note = migrateNote;
+                    virResetLastError();
+                    network = virNetworkLookupByName(conn, name.toUtf8().constData());
+                    if (!network)
+                        return fail(error, QStringLiteral("迁移后查找仅主机网络失败：%1")
+                                               .arg(libvirtdata::lastErrorText()));
+                } else {
+                    // 迁移失败且已回滚：保留旧网段，避免阻断虚拟机启动
+                    virResetLastError();
+                    network = virNetworkLookupByName(conn, name.toUtf8().constData());
+                    if (!network)
+                        return fail(error, QStringLiteral("仅主机网络迁移失败且无法恢复：%1")
+                                               .arg(migrateError));
+                    if (error)
+                        error->clear();
+                    if (note) {
+                        *note = QStringLiteral("仅主机网络迁移到 %1 失败，已保留原网段 %2：%3")
+                                    .arg(preferred, currentCidr, migrateError);
+                    }
+                }
+            }
         }
     }
     if (virNetworkIsActive(network) != 1) {
@@ -725,13 +775,285 @@ bool ensureHostOnlyNetworkOn(virConnectPtr conn, QString *error, QString *note)
     return true;
 }
 
+QString networkIpv4Cidr(virNetworkPtr network)
+{
+    if (!network)
+        return QString();
+    char *xml = virNetworkGetXMLDesc(network, 0);
+    if (!xml)
+        return QString();
+    const QString result = netlogic::networkIpv4CidrFromXml(QString::fromUtf8(xml));
+    free(xml);
+    return result;
+}
+
+// 收集除 excludeName 外所有已定义 libvirt 网络的 IPv4 网段，用于冲突校验。
+QStringList otherNetworkCidrs(virConnectPtr conn, const QString &excludeName)
+{
+    QStringList cidrs;
+    virNetworkPtr *networks = nullptr;
+    const int count = virConnectListAllNetworks(
+        conn, &networks,
+        VIR_CONNECT_LIST_NETWORKS_ACTIVE | VIR_CONNECT_LIST_NETWORKS_INACTIVE);
+    if (count < 0) {
+        virResetLastError();
+        return cidrs;
+    }
+    for (int i = 0; i < count; ++i) {
+        virNetworkPtr network = networks[i];
+        if (!network)
+            continue;
+        const char *rawName = virNetworkGetName(network);
+        const QString name = rawName ? QString::fromUtf8(rawName) : QString();
+        if (name != excludeName) {
+            const QString cidr = networkIpv4Cidr(network);
+            if (!cidr.isEmpty())
+                cidrs << cidr;
+        }
+        virNetworkFree(network);
+    }
+    free(networks);
+    return cidrs;
+}
+
+// 校验网段是否可用于指定网络（排除自身）；返回空串表示可用。
+QString validateNetworkSubnetOn(virConnectPtr conn, const QString &networkName,
+                                const QString &cidr)
+{
+    return netlogic::subnetValidationError(cidr, hostIpv4Cidrs(),
+                                           otherNetworkCidrs(conn, networkName));
+}
+
+struct DetachedNic {
+    QString domainName;
+    QString mac;
+    QString deviceXml;
+};
+
+QString elementXml(const QDomElement &element)
+{
+    QString xml;
+    QTextStream stream(&xml);
+    element.save(stream, 4);
+    return xml;
+}
+
+bool waitDomainNicGone(virDomainPtr domain, const QString &mac, int timeoutMs)
+{
+    if (mac.isEmpty())
+        return true;
+    for (int waited = 0; waited <= timeoutMs; waited += 100) {
+        const QString liveXml = domainXml(domain, 0);
+        if (liveXml.isEmpty() || !liveXml.contains(mac, Qt::CaseInsensitive))
+            return true;
+        usleep(100000);
+    }
+    return false;
+}
+
+void restoreNetwork(virConnectPtr conn, const QString &name, const QString &xml)
+{
+    virResetLastError();
+    virNetworkPtr network = virNetworkLookupByName(conn, name.toUtf8().constData());
+    if (!network)
+        network = virNetworkDefineXML(conn, xml.toUtf8().constData());
+    if (!network)
+        return;
+    if (virNetworkIsActive(network) != 1)
+        virNetworkCreate(network);
+    virNetworkSetAutostart(network, 1);
+    virNetworkFree(network);
+}
+
+void reattachDetachedNics(virConnectPtr conn, const QVector<DetachedNic> &detached,
+                          QStringList *failures)
+{
+    for (const DetachedNic &nic : detached) {
+        QString lookupError;
+        DomainGuard domain{lookup(conn, nic.domainName, &lookupError)};
+        if (!domain.domain) {
+            if (failures) {
+                *failures << QStringLiteral("%1（查找虚拟机失败：%2）")
+                                 .arg(nic.domainName, lookupError);
+            }
+            continue;
+        }
+        virResetLastError();
+        if (virDomainAttachDeviceFlags(domain.domain, nic.deviceXml.toUtf8().constData(),
+                                       VIR_DOMAIN_DEVICE_MODIFY_LIVE) < 0) {
+            if (failures) {
+                *failures << QStringLiteral("%1（%2）")
+                                 .arg(nic.domainName, libvirtdata::lastErrorText());
+            }
+        }
+    }
+}
+
+// 将已有网络迁移到新网段（NAT / 仅主机 / 私有网络通用）。
+// 运行中的虚拟机先热摘除使用该网络的网卡，重建网络后再热挂回，避免网络被占用而迁移失败；
+// 任一步失败都会尽量恢复旧网络与原网卡。
+bool migrateNetworkSubnetOn(virConnectPtr conn, const QString &networkName,
+                            const QString &newCidr, const QString &kind, QString *error,
+                            QString *note)
+{
+    // 1. 收集并热摘除所有运行中虚拟机上使用该网络的网卡
+    virResetLastError();
+    virDomainPtr *domains = nullptr;
+    const int domainCount =
+        virConnectListAllDomains(conn, &domains, VIR_CONNECT_LIST_DOMAINS_ACTIVE);
+    if (domainCount < 0) {
+        return fail(error, QStringLiteral("读取运行中虚拟机失败：%1")
+                               .arg(libvirtdata::lastErrorText()));
+    }
+
+    QVector<DetachedNic> detached;
+    QString detachError;
+    for (int i = 0; i < domainCount && detachError.isEmpty(); ++i) {
+        virDomainPtr domain = domains[i];
+        if (!domain)
+            continue;
+        const QString name = QString::fromUtf8(virDomainGetName(domain));
+        const QString xml = domainXml(domain, VIR_DOMAIN_XML_INACTIVE);
+        QDomDocument doc;
+        if (xml.isEmpty() || !doc.setContent(xml)) {
+            detachError = QStringLiteral("读取虚拟机「%1」配置失败").arg(name);
+            break;
+        }
+        const QDomNodeList interfaces = doc.elementsByTagName(QStringLiteral("interface"));
+        for (int j = 0; j < interfaces.size(); ++j) {
+            const QDomElement interface = interfaces.at(j).toElement();
+            if (interface.attribute(QStringLiteral("type")) != QLatin1String("network"))
+                continue;
+            const QDomElement source = interface.firstChildElement(QStringLiteral("source"));
+            if (source.attribute(QStringLiteral("network")) != networkName)
+                continue;
+            const QString mac = interface.firstChildElement(QStringLiteral("mac"))
+                                    .attribute(QStringLiteral("address")).trimmed();
+            const QString deviceXml = elementXml(interface);
+            virResetLastError();
+            if (virDomainDetachDeviceFlags(domain, deviceXml.toUtf8().constData(),
+                                           VIR_DOMAIN_DEVICE_MODIFY_LIVE) < 0) {
+                detachError = QStringLiteral("迁移网络「%1」前摘除虚拟机「%2」的网卡失败：%3")
+                                  .arg(networkName, name, libvirtdata::lastErrorText());
+                break;
+            }
+            detached.append({name, mac, deviceXml});
+            if (!waitDomainNicGone(domain, mac, 3000)) {
+                detachError = QStringLiteral("等待虚拟机「%1」网卡摘除超时").arg(name);
+                break;
+            }
+        }
+    }
+    if (domains) {
+        for (int i = 0; i < domainCount; ++i) {
+            if (domains[i])
+                virDomainFree(domains[i]);
+        }
+        free(domains);
+    }
+    if (!detachError.isEmpty()) {
+        QStringList failures;
+        reattachDetachedNics(conn, detached, &failures);
+        if (!failures.isEmpty()) {
+            detachError += QStringLiteral("；恢复网卡失败：%1")
+                               .arg(failures.join(QStringLiteral("；")));
+        }
+        return fail(error, detachError);
+    }
+
+    // 2. 保存旧网络 XML，销毁并删除旧网络，按新网段重建
+    virResetLastError();
+    virNetworkPtr oldNetwork = virNetworkLookupByName(conn, networkName.toUtf8().constData());
+    if (!oldNetwork) {
+        const QString detail = libvirtdata::lastErrorText();
+        QStringList failures;
+        reattachDetachedNics(conn, detached, &failures);
+        return fail(error, QStringLiteral("读取网络「%1」失败：%2").arg(networkName, detail));
+    }
+    const bool wasActive = virNetworkIsActive(oldNetwork) == 1;
+    char *oldXmlRaw = virNetworkGetXMLDesc(oldNetwork, wasActive ? VIR_NETWORK_XML_INACTIVE : 0);
+    const QString oldXml = oldXmlRaw ? QString::fromUtf8(oldXmlRaw) : QString();
+    free(oldXmlRaw);
+    if (oldXml.isEmpty()) {
+        const QString detail = libvirtdata::lastErrorText();
+        virNetworkFree(oldNetwork);
+        QStringList failures;
+        reattachDetachedNics(conn, detached, &failures);
+        return fail(error, QStringLiteral("读取网络「%1」配置失败：%2").arg(networkName, detail));
+    }
+    const QString oldCidr = netlogic::networkIpv4CidrFromXml(oldXml);
+
+    if (wasActive) {
+        virResetLastError();
+        if (virNetworkDestroy(oldNetwork) < 0) {
+            const QString detail = libvirtdata::lastErrorText();
+            virNetworkFree(oldNetwork);
+            QStringList failures;
+            reattachDetachedNics(conn, detached, &failures);
+            return fail(error, QStringLiteral("停止旧网络「%1」失败：%2").arg(networkName, detail));
+        }
+    }
+    virResetLastError();
+    if (virNetworkUndefine(oldNetwork) < 0) {
+        const QString detail = libvirtdata::lastErrorText();
+        virNetworkFree(oldNetwork);
+        restoreNetwork(conn, networkName, oldXml);
+        QStringList failures;
+        reattachDetachedNics(conn, detached, &failures);
+        return fail(error, QStringLiteral("删除旧网络「%1」配置失败：%2").arg(networkName, detail));
+    }
+    virNetworkFree(oldNetwork);
+
+    const QString newXml = netlogic::networkXml(networkName, newCidr, kind);
+    virNetworkPtr newNetwork = virNetworkDefineXML(conn, newXml.toUtf8().constData());
+    bool started = false;
+    if (newNetwork) {
+        virResetLastError();
+        started = virNetworkCreate(newNetwork) == 0;
+    }
+    if (!newNetwork || !started) {
+        const QString detail = libvirtdata::lastErrorText();
+        if (newNetwork) {
+            virNetworkUndefine(newNetwork);
+            virNetworkFree(newNetwork);
+        }
+        restoreNetwork(conn, networkName, oldXml);
+        QStringList failures;
+        reattachDetachedNics(conn, detached, &failures);
+        return fail(error, QStringLiteral("按新网段重建网络「%1」失败：%2").arg(networkName, detail));
+    }
+    virNetworkSetAutostart(newNetwork, 1);
+    virNetworkFree(newNetwork);
+
+    // 3. 热挂回原网卡
+    QStringList failures;
+    reattachDetachedNics(conn, detached, &failures);
+    if (note) {
+        if (networkName == QLatin1String("default") && kind == QLatin1String("nat")) {
+            *note = QStringLiteral("default 网络已从 %1 切换到 %2，避免与虚拟机内部 libvirt 默认网络冲突。")
+                        .arg(netlogic::libvirtDefaultNatSubnet(), newCidr);
+        } else {
+            *note = QStringLiteral("网络「%1」的网段已从 %2 切换到 %3。")
+                        .arg(networkName, oldCidr.isEmpty() ? QStringLiteral("未知") : oldCidr,
+                             newCidr);
+        }
+        if (!failures.isEmpty()) {
+            *note += QStringLiteral("部分网卡未能热挂回（%1），重启对应虚拟机后恢复。")
+                         .arg(failures.join(QStringLiteral("；")));
+        }
+    }
+    return true;
+}
+
 // 在给定连接上确保 default NAT 网络存在、活动并自启。
 // 干净系统可能未预置 default（libvirt-daemon-config-network 未装）；若主机已占用
 // 192.168.122.0/24 则选第一个不冲突的备用网段，避免虚拟机无法联网。
+// 既有 default 若仍使用 libvirt 默认网段 192.168.122.0/24，也会迁移到安全网段：
+// 虚拟机内部若嵌套安装 libvirt / KVM 助手，其默认网络同样占用该网段，会抢走 NAT 网关与 DNS 路由。
 bool ensureNatNetworkOn(virConnectPtr conn, QString *error, QString *note)
 {
     const QStringList hostCidrs = hostIpv4Cidrs();
-    const QString standard = QStringLiteral("192.168.122.0/24");
+    const QString standard = netlogic::libvirtDefaultNatSubnet();
     bool standardConflict = false;
     for (const QString &host : hostCidrs) {
         if (netlogic::cidrOverlaps(standard, host)) {
@@ -739,25 +1061,71 @@ bool ensureNatNetworkOn(virConnectPtr conn, QString *error, QString *note)
             break;
         }
     }
+    const QStringList otherNetworks = otherNetworkCidrs(conn, QStringLiteral("default"));
+    QStringList usedCidrs = hostCidrs;
+    usedCidrs += otherNetworks;
+    const QString preferred = netlogic::pickSubnetAvoiding(
+        netlogic::natSubnetCandidates(), usedCidrs, netlogic::pickNatSubnet(hostCidrs));
+    const bool preferredConflict =
+        !netlogic::subnetValidationError(preferred, hostCidrs, otherNetworks).isEmpty();
 
     virResetLastError();
     virNetworkPtr network = virNetworkLookupByName(conn, "default");
     if (!network) {
-        const QString cidr = netlogic::pickNatSubnet(hostCidrs);
+        const QString cidr = preferred;
         const QString xml = netlogic::natNetworkXml(QStringLiteral("default"), cidr);
         network = virNetworkDefineXML(conn, xml.toUtf8().constData());
         if (!network)
             return fail(error, QStringLiteral("定义默认网络 default 失败：%1")
                                    .arg(libvirtdata::lastErrorText()));
         if (note) {
-            *note = cidr != standard
-                ? QStringLiteral("检测到 %1 与主机网段冲突，default 网络已改用备用网段 %2。")
-                      .arg(standard, cidr)
-                : QStringLiteral("已自动创建默认 NAT 网络 default（%1）。").arg(cidr);
+            if (cidr == standard)
+                *note = QStringLiteral("已自动创建默认 NAT 网络 default（%1）。").arg(cidr);
+            else if (preferredConflict)
+                *note = QStringLiteral("默认建议网段 %1 与主机网段冲突，已自动创建默认 NAT 网络 default（%2）。")
+                            .arg(netlogic::defaultNatSubnet(), cidr);
+            else
+                *note = QStringLiteral("已自动创建默认 NAT 网络 default（%1，避开 libvirt 默认网段 %2）。")
+                            .arg(cidr, standard);
         }
-    } else if (note && standardConflict) {
-        *note = QStringLiteral("default 网络使用 192.168.122.0/24，与主机网段冲突："
-                               "虚拟机可能无法联网；可删除并按备用网段重建 default 网络。");
+    } else {
+        const QString currentCidr = networkIpv4Cidr(network);
+        bool migrated = false;
+        if (currentCidr == standard && preferred != standard && !preferredConflict) {
+            virNetworkFree(network);
+            network = nullptr;
+            QString migrateNote;
+            QString migrateError;
+            if (migrateNetworkSubnetOn(conn, QStringLiteral("default"), preferred,
+                                       QStringLiteral("nat"), &migrateError, &migrateNote)) {
+                migrated = true;
+                if (note)
+                    *note = migrateNote;
+                virResetLastError();
+                network = virNetworkLookupByName(conn, "default");
+                if (!network) {
+                    return fail(error, QStringLiteral("迁移后查找 default 网络失败：%1")
+                                           .arg(libvirtdata::lastErrorText()));
+                }
+            } else {
+                // 迁移失败且已回滚：继续使用旧网络，避免直接阻断虚拟机启动
+                virResetLastError();
+                network = virNetworkLookupByName(conn, "default");
+                if (!network)
+                    return fail(error, QStringLiteral("默认网络迁移失败且无法恢复：%1")
+                                           .arg(migrateError));
+                if (error)
+                    error->clear();
+                if (note) {
+                    *note = QStringLiteral("default 网络迁移到新网段失败，已保留原配置：%1")
+                                .arg(migrateError);
+                }
+            }
+        }
+        if (!migrated && note && standardConflict) {
+            *note = QStringLiteral("default 网络使用 192.168.122.0/24，与主机网段冲突："
+                                   "虚拟机可能无法联网；可删除并按备用网段重建 default 网络。");
+        }
     }
     if (virNetworkIsActive(network) != 1) {
         virResetLastError();
@@ -783,7 +1151,8 @@ bool ensureNetworkReadyOn(virConnectPtr conn, const QString &name, QString *erro
     virResetLastError();
     virNetworkPtr network = virNetworkLookupByName(conn, name.toUtf8().constData());
     if (!network)
-        return fail(error, QStringLiteral("虚拟机引用的虚拟网络「%1」不存在：请先创建该网络，"
+        return fail(error, QStringLiteral("虚拟机引用的虚拟网络「%1」不存在：请先在"
+                                          "「编辑 › 网络编辑器」中创建该网络，"
                                           "或在 设置 › 网络适配器 中改用 NAT / 仅主机。")
                                .arg(name));
     if (virNetworkIsActive(network) != 1) {
@@ -849,6 +1218,191 @@ QString nicModelForDomain(const QDomDocument &doc)
 }
 
 } // namespace
+
+QStringList hostNetworkCidrs()
+{
+    return hostIpv4Cidrs();
+}
+
+bool updateNetworkSubnet(const QString &name, const QString &cidr, QString *error, QString *note)
+{
+    const QString networkName = name.trimmed();
+    if (networkName.isEmpty())
+        return fail(error, QStringLiteral("网络名称不能为空。"));
+    const QString normalized = netlogic::normalizeCidr(cidr);
+    if (normalized.isEmpty())
+        return fail(error, QStringLiteral("网段格式不正确，请按「192.168.10.0/24」的格式填写。"));
+
+    ConnectionGuard conn;
+    if (!openRw(conn, error))
+        return false;
+    virResetLastError();
+    virNetworkPtr network = virNetworkLookupByName(conn.conn, networkName.toUtf8().constData());
+    if (!network)
+        return fail(error, QStringLiteral("网络「%1」不存在：%2")
+                               .arg(networkName, libvirtdata::lastErrorText()));
+    char *xmlRaw = virNetworkGetXMLDesc(network, VIR_NETWORK_XML_INACTIVE);
+    if (!xmlRaw) {
+        virResetLastError();
+        xmlRaw = virNetworkGetXMLDesc(network, 0);
+    }
+    const QString xml = xmlRaw ? QString::fromUtf8(xmlRaw) : QString();
+    free(xmlRaw);
+    virNetworkFree(network);
+    if (xml.isEmpty())
+        return fail(error, QStringLiteral("读取网络「%1」配置失败：%2")
+                               .arg(networkName, libvirtdata::lastErrorText()));
+
+    const QString kind = netlogic::networkKindFromXml(networkName, xml);
+    if (kind == QLatin1String("other"))
+        return fail(error, QStringLiteral("网络「%1」不是 NAT / 仅主机 / 私有网络，暂不支持修改网段。")
+                               .arg(networkName));
+    const QString currentCidr = netlogic::networkIpv4CidrFromXml(xml);
+    if (currentCidr == normalized)
+        return true; // 幂等：网段未变化
+
+    const QString validation = validateNetworkSubnetOn(conn.conn, networkName, normalized);
+    if (!validation.isEmpty())
+        return fail(error, validation);
+    return migrateNetworkSubnetOn(conn.conn, networkName, normalized, kind, error, note);
+}
+
+bool createPrivateNetwork(const QString &name, const QString &cidr, QString *error, QString *note)
+{
+    const QString networkName = name.trimmed();
+    if (!netlogic::isValidNetworkName(networkName))
+        return fail(error, QStringLiteral("网络名称只能包含字母、数字、下划线、短横线和点，"
+                                          "以字母或数字开头，最长 32 个字符。"));
+    if (networkName == QLatin1String("default") || networkName == QLatin1String("hostonly0"))
+        return fail(error, QStringLiteral("「%1」是内置网络名称，请换一个名称。").arg(networkName));
+    const QString normalized = netlogic::normalizeCidr(cidr);
+    if (normalized.isEmpty())
+        return fail(error, QStringLiteral("网段格式不正确，请按「192.168.20.0/24」的格式填写。"));
+
+    ConnectionGuard conn;
+    if (!openRw(conn, error))
+        return false;
+    virResetLastError();
+    virNetworkPtr existing = virNetworkLookupByName(conn.conn, networkName.toUtf8().constData());
+    if (existing) {
+        virNetworkFree(existing);
+        return fail(error, QStringLiteral("网络「%1」已存在，请换一个名称。").arg(networkName));
+    }
+    virResetLastError();
+    const QString validation = validateNetworkSubnetOn(conn.conn, QString(), normalized);
+    if (!validation.isEmpty())
+        return fail(error, validation);
+
+    const QString xml = netlogic::isolatedNetworkXml(networkName, normalized);
+    if (xml.isEmpty())
+        return fail(error, QStringLiteral("生成网络配置失败，请检查网段。"));
+    virResetLastError();
+    virNetworkPtr network = virNetworkDefineXML(conn.conn, xml.toUtf8().constData());
+    if (!network)
+        return fail(error, QStringLiteral("创建私有网络「%1」失败：%2")
+                               .arg(networkName, libvirtdata::lastErrorText()));
+    virResetLastError();
+    if (virNetworkCreate(network) < 0) {
+        const QString detail = libvirtdata::lastErrorText();
+        virNetworkUndefine(network);
+        virNetworkFree(network);
+        return fail(error, QStringLiteral("启动私有网络「%1」失败：%2").arg(networkName, detail));
+    }
+    virNetworkSetAutostart(network, 1);
+    virNetworkFree(network);
+    if (note) {
+        *note = QStringLiteral("已创建私有网络「%1」（%2）：接入该网络的虚拟机之间可互相通信，"
+                               "不能访问外部网络。")
+                    .arg(networkName, normalized);
+    }
+    return true;
+}
+
+bool deleteNetwork(const QString &name, QString *error, QString *note)
+{
+    const QString networkName = name.trimmed();
+    if (networkName == QLatin1String("default") || networkName == QLatin1String("hostonly0"))
+        return fail(error, QStringLiteral("内置网络「%1」不能删除，只能修改网段。").arg(networkName));
+    if (networkName.isEmpty())
+        return fail(error, QStringLiteral("网络名称不能为空。"));
+
+    ConnectionGuard conn;
+    if (!openRw(conn, error))
+        return false;
+    virResetLastError();
+    virNetworkPtr network = virNetworkLookupByName(conn.conn, networkName.toUtf8().constData());
+    if (!network)
+        return fail(error, QStringLiteral("网络「%1」不存在：%2")
+                               .arg(networkName, libvirtdata::lastErrorText()));
+    char *xmlRaw = virNetworkGetXMLDesc(network, 0);
+    const QString xml = xmlRaw ? QString::fromUtf8(xmlRaw) : QString();
+    free(xmlRaw);
+    if (netlogic::networkKindFromXml(networkName, xml) != QLatin1String("private")) {
+        virNetworkFree(network);
+        return fail(error, QStringLiteral("只能删除私有网络；网络「%1」不是可删除的私有网络。")
+                               .arg(networkName));
+    }
+
+    // 被任何虚拟机引用时拒绝删除，避免虚拟机下次启动无网络。
+    QStringList users;
+    virDomainPtr *domains = nullptr;
+    const int domainCount = virConnectListAllDomains(
+        conn.conn, &domains,
+        VIR_CONNECT_LIST_DOMAINS_ACTIVE | VIR_CONNECT_LIST_DOMAINS_INACTIVE);
+    if (domainCount < 0) {
+        const QString detail = libvirtdata::lastErrorText();
+        virNetworkFree(network);
+        return fail(error, QStringLiteral("读取虚拟机列表失败：%1").arg(detail));
+    }
+    for (int i = 0; i < domainCount; ++i) {
+        virDomainPtr domain = domains[i];
+        if (!domain)
+            continue;
+        const QString domainName = QString::fromUtf8(virDomainGetName(domain));
+        const QString domainXmlText = domainXml(domain, VIR_DOMAIN_XML_INACTIVE);
+        QDomDocument doc;
+        if (doc.setContent(domainXmlText)) {
+            const QDomNodeList interfaces = doc.elementsByTagName(QStringLiteral("interface"));
+            for (int j = 0; j < interfaces.size(); ++j) {
+                const QDomElement interface = interfaces.at(j).toElement();
+                if (interface.attribute(QStringLiteral("type")) != QLatin1String("network"))
+                    continue;
+                if (interface.firstChildElement(QStringLiteral("source"))
+                        .attribute(QStringLiteral("network")) == networkName) {
+                    users << domainName;
+                    break;
+                }
+            }
+        }
+        virDomainFree(domain);
+    }
+    free(domains);
+    if (!users.isEmpty()) {
+        virNetworkFree(network);
+        return fail(error, QStringLiteral("网络「%1」正在被虚拟机 %2 使用，请先在这些虚拟机的"
+                                          "网络设置中切换连接方式后再删除。")
+                               .arg(networkName, users.join(QStringLiteral("、"))));
+    }
+
+    if (virNetworkIsActive(network) == 1) {
+        virResetLastError();
+        if (virNetworkDestroy(network) < 0) {
+            const QString detail = libvirtdata::lastErrorText();
+            virNetworkFree(network);
+            return fail(error, QStringLiteral("停止私有网络「%1」失败：%2").arg(networkName, detail));
+        }
+    }
+    virResetLastError();
+    if (virNetworkUndefine(network) < 0) {
+        const QString detail = libvirtdata::lastErrorText();
+        virNetworkFree(network);
+        return fail(error, QStringLiteral("删除私有网络「%1」失败：%2").arg(networkName, detail));
+    }
+    virNetworkFree(network);
+    if (note)
+        *note = QStringLiteral("已删除私有网络「%1」。").arg(networkName);
+    return true;
+}
 
 QVector<uint> keyCodesFor(const QString &combo, QString *error)
 {

@@ -76,7 +76,11 @@ public:
             ConnectNat,
             ConnectHostOnly,
             EnsureDefaultNetwork,
+            EnsureHostOnlyNetwork,
             EnsureDefaultPool,
+            CreatePrivateNetwork,
+            UpdateNetworkSubnet,
+            DeleteNetwork,
             ExportDisks,
             ImportBackup,
         };

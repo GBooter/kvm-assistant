@@ -17,7 +17,7 @@ Build-Depends: debhelper-compat (= 13),
                libosinfo-1.0-dev,
                libspice-client-glib-2.0-dev
 Standards-Version: 4.7.0
-Homepage: https://github.com/kvmassistant/kvm-assistant
+Homepage: https://github.com/GBooter/kvm-assistant
 Rules-Requires-Root: no
 
 Package: kvm-assistant

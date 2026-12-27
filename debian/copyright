@@ -1,6 +1,6 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: kvm-assistant
-Source: https://github.com/kvmassistant/kvm-assistant
+Source: https://github.com/GBooter/kvm-assistant
 
 Files: *
 Copyright: 2026 KVM Assistant Dev <kvmassistant@users.noreply.github.com>

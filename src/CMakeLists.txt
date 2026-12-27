@@ -19,6 +19,8 @@ set(VIEW_SOURCES
     view/configtransaction.h
     view/configcontroller.cpp
     view/configcontroller.h
+    view/networkcontroller.cpp
+    view/networkcontroller.h
     view/systemfiledialog.cpp
     view/systemfiledialog.h
     view/snapshotcontroller.cpp

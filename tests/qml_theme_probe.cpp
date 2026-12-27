@@ -12,6 +12,7 @@
 #include "view/envcontroller.h"
 #include "view/i18ncontroller.h"
 #include "view/isocontroller.h"
+#include "view/networkcontroller.h"
 #include "view/settingscontroller.h"
 #include "view/shellstate.h"
 #include "view/snapshotcontroller.h"
@@ -61,6 +62,7 @@ const Scene kScenes[] = {
     {"08_wizard", nullptr, "createWizardHost"},
     {"09_preferences", nullptr, "preferencesDialogHost"},
     {"10_about", nullptr, "aboutDialogHost"},
+    {"11_network_editor", nullptr, "networkEditorDialogHost"},
 };
 
 double averageBrightness(const QImage &image)
@@ -143,6 +145,7 @@ void TestQmlThemeProbe::test_themeMatrixGrab()
     SettingsController settings(&config, &shell);
     VmController vmController(&shell, &libvirt, &shell);
     ConfigController configController(&libvirt, &shell);
+    NetworkController networkController(&libvirt, &shell);
     SnapshotController snapshotController(&libvirt, &shell);
     StorageController storageController(&libvirt, &config);
     IsoController isoController(&libvirt, &config);
@@ -244,6 +247,28 @@ void TestQmlThemeProbe::test_themeMatrixGrab()
     detail.spiceListen = QStringLiteral("127.0.0.1");
     detail.spicePort = 5900;
     libvirt.domainDetailReady(vm.name, detail);
+    {
+        // 网络编辑器截图数据：NAT / 仅主机 / 一个用户创建的私有网络。
+        libvirtdata::NetworkInfo nat;
+        nat.name = QStringLiteral("default");
+        nat.kind = QStringLiteral("nat");
+        nat.cidr = QStringLiteral("10.0.122.0/24");
+        nat.active = true;
+        nat.autostart = true;
+        libvirtdata::NetworkInfo hostOnly;
+        hostOnly.name = QStringLiteral("hostonly0");
+        hostOnly.kind = QStringLiteral("hostonly");
+        hostOnly.cidr = QStringLiteral("192.168.10.0/24");
+        hostOnly.active = true;
+        hostOnly.autostart = true;
+        libvirtdata::NetworkInfo privateNet;
+        privateNet.name = QStringLiteral("lab-net");
+        privateNet.kind = QStringLiteral("private");
+        privateNet.cidr = QStringLiteral("192.168.20.0/24");
+        privateNet.active = true;
+        privateNet.autostart = true;
+        networkController.applyNetworks({nat, hostOnly, privateNet});
+    }
     shell.selectDomain(vm.name);
     shell.setActiveVmPowerState(QStringLiteral("running"));
     consoleController.openConsole(vm.name,
@@ -259,6 +284,7 @@ void TestQmlThemeProbe::test_themeMatrixGrab()
     engine->rootContext()->setContextProperty(QStringLiteral("Settings"), &settings);
     engine->rootContext()->setContextProperty(QStringLiteral("Vm"), &vmController);
     engine->rootContext()->setContextProperty(QStringLiteral("ConfigCtl"), &configController);
+    engine->rootContext()->setContextProperty(QStringLiteral("NetworkCtl"), &networkController);
     engine->rootContext()->setContextProperty(QStringLiteral("SnapshotCtl"), &snapshotController);
     engine->rootContext()->setContextProperty(QStringLiteral("StorageCtl"), &storageController);
     engine->rootContext()->setContextProperty(QStringLiteral("IsoCtl"), &isoController);
@@ -303,7 +329,11 @@ void TestQmlThemeProbe::test_themeMatrixGrab()
                 signal = "wizardRequested";
             else if (qstrcmp(scene.dialogHost, "aboutDialogHost") == 0)
                 signal = "aboutRequested";
-            QVERIFY(QMetaObject::invokeMethod(&shell, signal));
+            if (qstrcmp(scene.dialogHost, "networkEditorDialogHost") == 0) {
+                QVERIFY(QMetaObject::invokeMethod(&shell, "requestNetworkEditor"));
+            } else {
+                QVERIFY(QMetaObject::invokeMethod(&shell, signal));
+            }
             QTest::qWait(120);
             if (qstrcmp(scene.dialogHost, "configDialogHost") == 0) {
                 libvirt.domainDetailReady(QStringLiteral("probe-vm"), detail);
@@ -326,6 +356,8 @@ void TestQmlThemeProbe::test_themeMatrixGrab()
                 want = QSize(860, 480);
             else if (qstrcmp(scene.dialogHost, "aboutDialogHost") == 0)
                 want = QSize(520, 440);
+            else if (qstrcmp(scene.dialogHost, "networkEditorDialogHost") == 0)
+                want = QSize(780, 680);
             if (want.isValid()) {
                 for (QWindow *w : QGuiApplication::topLevelWindows()) {
                     auto *qw = qobject_cast<QQuickWindow *>(w);

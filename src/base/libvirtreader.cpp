@@ -1,5 +1,6 @@
 #include "libvirtreader.h"
 
+#include "base/netlogic.h"
 #include "libvirtwriter.h" // isUefiXml：重命名预置灰只需关机态判断
 
 #include <libvirt/virterror.h>
@@ -240,6 +241,15 @@ QVector<NetworkInfo> listNetworks(virConnectPtr conn, QString *error)
         int autostart = 0;
         if (virNetworkGetAutostart(network, &autostart) == 0)
             info.autostart = autostart != 0;
+
+        if (char *xml = virNetworkGetXMLDesc(network, 0)) {
+            const QString xmlText = QString::fromUtf8(xml);
+            info.cidr = netlogic::networkIpv4CidrFromXml(xmlText);
+            info.kind = netlogic::networkKindFromXml(info.name, xmlText);
+            free(xml);
+        } else {
+            info.kind = netlogic::networkKindFromXml(info.name, QString());
+        }
 
         result.append(info);
         virNetworkFree(network);

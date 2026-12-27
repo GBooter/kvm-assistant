@@ -38,8 +38,10 @@ bool sameSnapshot(const Snapshot &left, const Snapshot &right)
     for (int i = 0; i < left.networks.size(); ++i) {
         const NetworkInfo &a = left.networks.at(i);
         const NetworkInfo &b = right.networks.at(i);
-        if (a.name != b.name || a.active != b.active || a.autostart != b.autostart)
+        if (a.name != b.name || a.active != b.active || a.autostart != b.autostart
+            || a.cidr != b.cidr || a.kind != b.kind) {
             return false;
+        }
     }
     return true;
 }

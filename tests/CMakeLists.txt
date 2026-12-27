@@ -723,6 +723,7 @@ if(TARGET kvm-assistant-core)
         ${CMAKE_SOURCE_DIR}/src/view/vmcontroller.cpp
         ${CMAKE_SOURCE_DIR}/src/view/configtransaction.cpp
         ${CMAKE_SOURCE_DIR}/src/view/configcontroller.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/networkcontroller.cpp
         ${CMAKE_SOURCE_DIR}/src/view/systemfiledialog.cpp
         ${CMAKE_SOURCE_DIR}/src/view/snapshotcontroller.cpp
         ${CMAKE_SOURCE_DIR}/src/view/storagecontroller.cpp

@@ -137,6 +137,12 @@ D.ApplicationWindow {
         onLoaded: { item.objectName = "preferencesDialogHost"; item.transientParent = app; }
     }
     Loader {
+        id: networkEditorLoader
+        active: false
+        source: "dialogs/NetworkEditorDialog.qml"
+        onLoaded: { item.objectName = "networkEditorDialogHost"; item.transientParent = app; }
+    }
+    Loader {
         id: configLoader
         active: false
         source: "dialogs/ConfigDialog.qml"
@@ -198,6 +204,10 @@ D.ApplicationWindow {
                 Shell.preferencesSection = "";
             var d = loadDialog(prefsLoader);
             if (d) d.open(section);
+        }
+        function onNetworkEditorRequested() {
+            var d = loadDialog(networkEditorLoader);
+            if (d) d.open();
         }
         function onConfigRequested() {
             var d = loadDialog(configLoader);
@@ -487,7 +497,7 @@ D.ApplicationWindow {
             }
             break;
         case "helpDocs":
-            Qt.openUrlExternally("https://github.com/kvmassistant/kvm-assistant");
+            Qt.openUrlExternally("https://github.com/GBooter/kvm-assistant");
             break;
         default:
             if (typeof id === "string" && id.indexOf("resolution:") === 0) {

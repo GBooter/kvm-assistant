@@ -24,11 +24,26 @@ ScrollView {
     property string localStatus: ""
 
     // 网络选项：value 为 libvirt 虚拟网络名，label 为用户能懂的用途描述。
-    readonly property var networkOptions: [
-        { value: "default",   label: "正常上网（NAT）· 能上网",        short: "正常上网" },
-        { value: "hostonly0", label: "只和这台电脑互通（仅主机）· 不能上外网", short: "只和本机互通" },
-        { value: "bridge",    label: "加入本地局域网（桥接）· 暂未开放", short: "加入局域网" }
-    ]
+    // 私有网络由「网络编辑器」创建，创建后自动出现在这里供每块网卡选择。
+    readonly property var networkOptions: {
+        var opts = [
+            { value: "default",   label: "正常上网（NAT）· 能上网",        short: "正常上网" },
+            { value: "hostonly0", label: "只和这台电脑互通（仅主机）· 不能上外网", short: "只和本机互通" }
+        ]
+        var list = (typeof NetworkCtl !== "undefined" && NetworkCtl) ? NetworkCtl.networks : []
+        for (var i = 0; i < list.length; ++i) {
+            if (list[i].kind === "private") {
+                opts.push({
+                    value: list[i].name,
+                    label: qsTr("私有网络 %1（%2）· 仅虚拟机之间互通，不能上外网")
+                               .arg(list[i].name).arg(list[i].cidr || ""),
+                    short: qsTr("私有网络")
+                })
+            }
+        }
+        opts.push({ value: "bridge", label: "加入本地局域网（桥接）· 暂未开放", short: "加入局域网" })
+        return opts
+    }
 
     function optionIndex(source) {
         for (var i = 0; i < networkOptions.length; ++i) {
@@ -328,16 +343,27 @@ ScrollView {
         // ---- 上网方式说明（纯科普，轻层级，不承载操作）----
         Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Tokens.border }
 
-        Text {
-            text: qsTr("上网方式说明")
-            color: Tokens.textSecondary
-            font.pixelSize: Tokens.fontBody
-            font.bold: true
+        RowLayout {
             Layout.fillWidth: true
+            spacing: Tokens.spacing(2)
+            Text {
+                text: qsTr("上网方式说明")
+                color: Tokens.textSecondary
+                font.pixelSize: Tokens.fontBody
+                font.bold: true
+                Layout.fillWidth: true
+            }
+            D.Button {
+                objectName: "openNetworkEditorButton"
+                text: qsTr("管理网络…")
+                flat: true
+                showAccent: false
+                onClicked: if (typeof Shell !== "undefined" && Shell) Shell.requestNetworkEditor()
+            }
         }
         Text {
             Layout.fillWidth: true
-            text: qsTr("这里只解释每种网络是什么意思，供给上方网卡选连接方式时参考，不需要在这里设置。")
+            text: qsTr("这里只解释每种网络是什么意思，供给上方网卡选连接方式时参考；网段和私有网络请在「管理网络…」中设置。")
             color: Tokens.textTertiary
             font.pixelSize: Tokens.fontSmall
             wrapMode: Text.Wrap

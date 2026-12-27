@@ -1010,6 +1010,52 @@ M.update({
     "串口控制台": "Serial Console",
     "输入命令后回车发送到客户机串口…":
         "Type a command and press Enter to send it to the guest serial port…",
+    # 2.0.21 网络编辑器与私有网络
+    "hostonly0（仅主机）": "hostonly0 (Host-Only)",
+    "私有网络 %1（%2）": "Private network %1 (%2)",
+    "网络编辑器…": "Network Editor…",
+    "网络编辑器": "Network Editor",
+    "NAT 网络（正常上网）": "NAT Network (Internet access)",
+    "仅主机网络（只和本机互通）": "Host-Only Network (host only)",
+    "私有网络 · %1": "Private Network · %1",
+    "其它网络 · %1": "Other Network · %1",
+    "虚拟机通过主机共享上网，可访问互联网，外部设备访问不到虚拟机。默认建议 192.168.1.0/24；若与主机网络冲突会自动改用不冲突网段。":
+        "The virtual machine shares the host's internet connection and can access the internet; external devices cannot reach it. Default suggestion: 192.168.1.0/24; if it conflicts with a host network, a non-conflicting subnet is used automatically.",
+    "虚拟机只能和这台电脑互通，不能访问外网。默认建议 192.168.10.0/24。":
+        "The virtual machine can communicate only with this computer and cannot access the internet. Default suggestion: 192.168.10.0/24.",
+    "接入同一私有网络的虚拟机之间可互相通信，不能访问外部网络，也不能被局域网其它设备访问。":
+        "Virtual machines connected to the same private network can communicate with each other, but cannot access external networks or be reached by other devices on the LAN.",
+    "不是 KVM 助手管理的网络，仅展示，不可修改。":
+        "This network is not managed by KVM Assistant; it is shown for reference only and cannot be modified.",
+    "尚未创建": "Not Created",
+    "未激活": "Inactive",
+    "未设自启": "Autostart Off",
+    "删除私有网络「%1」后，接入该网络的虚拟机将无法互相通信。确定删除吗？":
+        "After deleting private network \"%1\", virtual machines connected to it will no longer be able to communicate with each other. Delete it?",
+    "在这里设置 NAT 与仅主机网络的网段，也可以创建只供虚拟机之间互相通信的私有网络。修改后立即生效，正在运行的虚拟机网卡会自动重连。":
+        "Configure the subnets of the NAT and Host-Only networks here, or create private networks that only let virtual machines communicate with each other. Changes take effect immediately; adapters of running virtual machines reconnect automatically.",
+    "建议网段：%1": "Suggested subnet: %1",
+    "网段": "Subnet",
+    "%1 的网段": "Subnet for %1",
+    "例如 192.168.10.0/24": "e.g. 192.168.10.0/24",
+    "内置网络不可删除；如需恢复默认建议网段，请把网段改为建议值后点「保存」。":
+        "Built-in networks cannot be deleted; to restore the suggested default subnet, change the subnet to the suggested value and click \"Save\".",
+    "新建私有网络": "New Private Network",
+    "私有网络不能访问外网，只用于多台虚拟机之间互相通信；创建后可在每台虚拟机的「设置 › 网络适配器」中把网卡连接到这个网络。":
+        "Private networks cannot access the internet and are only used for communication between virtual machines. After creating one, connect a virtual machine's adapter to it in Settings › Network Adapters.",
+    "私有网络名称": "Private network name",
+    "例如：lab-net": "e.g. lab-net",
+    "私有网络网段": "Private network subnet",
+    "例如：192.168.20.0/24": "e.g. 192.168.20.0/24",
+    "建议网段": "Suggest Subnet",
+    "创建私有网络": "Create Private Network",
+    "删除私有网络": "Delete Private Network",
+    "私有网络 %1（%2）· 仅虚拟机之间互通，不能上外网":
+        "Private network %1 (%2) · VM-to-VM only, no internet access",
+    "私有网络": "Private Network",
+    "管理网络…": "Manage Networks…",
+    "这里只解释每种网络是什么意思，供给上方网卡选连接方式时参考；网段和私有网络请在「管理网络…」中设置。":
+        "This section explains what each network type means for choosing an adapter connection mode above; configure subnets and private networks in \"Manage Networks…\".",
 })
 
 text = TS.read_text(encoding="utf-8")

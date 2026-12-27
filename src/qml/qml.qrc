@@ -53,6 +53,7 @@
         <file>pages/HomeView.qml</file>
         <file>pages/VmTabView.qml</file>
         <file>dialogs/PreferencesDialog.qml</file>
+        <file>dialogs/NetworkEditorDialog.qml</file>
         <file>dialogs/ImportDialog.qml</file>
         <file>dialogs/AboutDialog.qml</file>
         <file>dialogs/VmActionDialog.qml</file>

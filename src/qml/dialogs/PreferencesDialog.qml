@@ -1243,7 +1243,7 @@ D.DialogWindow {
                         label: qsTr("主页")
                         Text {
                             objectName: "prefAboutHomepage"
-                            text: "https://github.com/kvmassistant/kvm-assistant"
+                            text: "https://github.com/GBooter/kvm-assistant"
                             color: Tokens.textSecondary
                             font.pixelSize: Tokens.fontLabel
                             Layout.fillWidth: true

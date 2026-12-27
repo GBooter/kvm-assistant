@@ -1,9 +1,9 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(kvm-assistant
-    VERSION 2.0.20
+    VERSION 2.0.21
     DESCRIPTION "KVM assistant for deepin 25"
-    HOMEPAGE_URL "https://github.com/kvmassistant/kvm-assistant"
+    HOMEPAGE_URL "https://github.com/GBooter/kvm-assistant"
     LANGUAGES CXX
 )
 
