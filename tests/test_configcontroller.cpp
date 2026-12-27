@@ -27,6 +27,7 @@ private slots:
     void test_configDetailAndTransaction();
     void test_configImmediateActions();
     void test_guestToolsDownloadDir();
+    void test_guestToolsIsoBuildIsAsync();
     void test_snapshotController();
 };
 
@@ -318,6 +319,37 @@ void TestConfigController::test_configImmediateActions()
     QCOMPARE(cfg.insertMedia(QStringLiteral("/iso/a.iso")), QString());
     QCOMPARE(cfg.ejectMedia(), QString());
 
+    // 本地 ISO 元信息：供 CD/DVD 页「准备挂载」条与手动路径校验使用（只读文件属性，不挂载）。
+    {
+        QTemporaryDir isoInfoDir;
+        QVERIFY(isoInfoDir.isValid());
+        const QString isoInfoPath = isoInfoDir.filePath(QStringLiteral("unit-test.iso"));
+        const QString txtInfoPath = isoInfoDir.filePath(QStringLiteral("not-iso.txt"));
+        {
+            QFile iso(isoInfoPath);
+            QVERIFY(iso.open(QIODevice::WriteOnly));
+            iso.write(QByteArray(4096, 'i'));
+        }
+        {
+            QFile txt(txtInfoPath);
+            QVERIFY(txt.open(QIODevice::WriteOnly));
+            txt.write("text");
+        }
+        const QVariantMap isoMap = cfg.isoFileInfo(isoInfoPath);
+        QCOMPARE(isoMap.value(QStringLiteral("exists")).toBool(), true);
+        QCOMPARE(isoMap.value(QStringLiteral("isIso")).toBool(), true);
+        QCOMPARE(isoMap.value(QStringLiteral("fileName")).toString(), QStringLiteral("unit-test.iso"));
+        QCOMPARE(isoMap.value(QStringLiteral("sizeBytes")).toLongLong(), 4096LL);
+        QVERIFY(!isoMap.value(QStringLiteral("sizeText")).toString().isEmpty());
+        const QVariantMap txtMap = cfg.isoFileInfo(txtInfoPath);
+        QCOMPARE(txtMap.value(QStringLiteral("exists")).toBool(), true);
+        QCOMPARE(txtMap.value(QStringLiteral("isIso")).toBool(), false);
+        const QVariantMap missingMap = cfg.isoFileInfo(isoInfoDir.filePath(QStringLiteral("missing.iso")));
+        QCOMPARE(missingMap.value(QStringLiteral("exists")).toBool(), false);
+        QCOMPARE(missingMap.value(QStringLiteral("isIso")).toBool(), false);
+        QCOMPARE(cfg.isoFileInfo(QString()).value(QStringLiteral("exists")).toBool(), false);
+    }
+
     // 网卡：型号校验来自 vmconfiglogic。
     QVERIFY(cfg.addNic(QStringLiteral("badmodel"), QString(), QStringLiteral("default"))
                 .contains(QStringLiteral("不支持")));
@@ -415,6 +447,17 @@ void TestConfigController::test_guestToolsDownloadDir()
     QVERIFY(cfg.checkGuestToolsUpdate().contains(QStringLiteral("没有下载记录")));
 
     config.setDownloadDir(origDownloadDir);
+}
+
+void TestConfigController::test_guestToolsIsoBuildIsAsync()
+{
+    QFile source(QStringLiteral(KVM_ASSISTANT_SOURCE_DIR "/src/view/configcontroller.cpp"));
+    QVERIFY(source.open(QIODevice::ReadOnly | QIODevice::Text));
+    const QString text = QString::fromUtf8(source.readAll());
+    QVERIFY2(!text.contains(QStringLiteral("waitForFinished(60000)")),
+             "工具盘 ISO 生成不得在 GUI 线程同步等待 60 秒");
+    QVERIFY(text.contains(QStringLiteral("&QProcess::finished")));
+    QVERIFY(text.contains(QStringLiteral("startGuestToolsIsoBuild")));
 }
 
 void TestConfigController::test_snapshotController()

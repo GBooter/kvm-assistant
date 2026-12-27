@@ -260,6 +260,14 @@ void LibvirtService::deletePool(const QString &poolName, bool deleteVolumes)
     m_worker->postWrite(value);
 }
 
+void LibvirtService::ensurePoolRunningAutostart(const QString &poolName)
+{
+    LibvirtWorker::WriteRequest value;
+    value.type = LibvirtWorker::WriteRequest::PoolEnsureRunning;
+    value.name = poolName;
+    m_worker->postWrite(value);
+}
+
 void LibvirtService::resizeDisk(const QString &domainName, const QString &diskTarget,
                                 qint64 newCapacityBytes)
 {
@@ -441,6 +449,17 @@ void LibvirtService::probeSnapshot(const QString &domainName)
     LibvirtWorker::WriteRequest value;
     value.type = LibvirtWorker::WriteRequest::ProbeSnapshot;
     value.name = domainName;
+    m_worker->postWrite(value);
+}
+
+void LibvirtService::setNicNetwork(const QString &domainName, const QString &mac,
+                                   const QString &network)
+{
+    LibvirtWorker::WriteRequest value;
+    value.type = LibvirtWorker::WriteRequest::SetNicNetwork;
+    value.name = domainName;
+    value.mac = mac;
+    value.description = network;
     m_worker->postWrite(value);
 }
 

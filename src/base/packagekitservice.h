@@ -62,6 +62,8 @@ public:
     static QStringList whitelist();
     // 事务看门狗超时（毫秒）：方法调用成功但守护进程崩溃不发 Finished 时，兜底释放 busy。
     static int transactionTimeoutMs();
+    // 按事务类型分级：Resolve/GetUpdates 较短，Install/Remove/Repair 允许更久。
+    static int transactionTimeoutMs(Method method);
     // 信号归属判定（纯函数）：仅当前事务对象路径的信号才处理。
     // 当前路径为空（事务已结束/已超时）或路径不匹配（旧事务晚到）→ 丢弃，避免串扰与二次 finished。
     static bool isSignalForTransaction(const QString &currentTxPath, const QString &signalPath);

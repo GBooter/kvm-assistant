@@ -1,0 +1,1037 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KVM 助手 · 存储池目录选择交互设计稿</title>
+<style>
+:root{
+  --page-bg:#e9edf1; --border:#dde3ea; --border-strong:#c7d0da;
+  --text:#1b232c; --text2:#46535f; --text3:#65727f;
+  --brand:#0081ff; --brand-strong:#0068d6; --brand-weak:#e5f2ff; --brand-text:#0064cc;
+  --success:#1c9a54; --success-bg:#e6f6ed; --warning:#b97c0a; --warning-bg:#fdf2dd;
+  --danger:#d14444; --danger-bg:#fdeaea;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans SC","Source Han Sans SC","Microsoft YaHei",sans-serif;
+  color:var(--text); background:linear-gradient(180deg,#dfe7f0 0,#e9edf1 320px,#edf0f4 100%);
+  min-height:100vh; font-size:13px; -webkit-font-smoothing:antialiased;
+}
+button,input{font-family:inherit}
+button{cursor:pointer}
+svg.ic{width:16px;height:16px;flex:none;display:inline-block;vertical-align:middle;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+svg.ic.sm{width:14px;height:14px}
+svg.ic.lg{width:22px;height:22px;stroke-width:1.7}
+
+/* top demo bar */
+.topbar{height:54px;background:linear-gradient(90deg,#0b2848 0,#10457b 55%,#1273c9 100%);color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 28px}
+.topbar .brand{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:700;letter-spacing:.3px}
+.kmark{width:24px;height:24px;border-radius:6px;background:#0081ff;display:grid;place-items:center;font-size:13px;font-weight:800;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+.topbar .meta{font-size:12px;color:rgba(255,255,255,.82);display:flex;gap:16px;align-items:center}
+.topbar .meta .dot{width:6px;height:6px;border-radius:50%;background:#7fe0a3;display:inline-block;margin-right:5px}
+
+.wrap{max-width:1320px;margin:0 auto;padding:26px 24px 46px}
+.hero{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;margin-bottom:18px;flex-wrap:wrap}
+.hero h1{margin:0 0 8px;font-size:25px;letter-spacing:.2px;font-weight:800}
+.hero p{margin:0;color:var(--text2);font-size:13.5px;line-height:1.75;max-width:820px}
+.hero .badges{display:flex;gap:8px;flex-wrap:wrap}
+.badge{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;padding:4px 9px;border-radius:999px;background:rgba(255,255,255,.85);border:1px solid var(--border);color:var(--text2);white-space:nowrap}
+.badge.blue{background:var(--brand-weak);border-color:#c9e2ff;color:var(--brand-text)}
+.badge.green{background:var(--success-bg);border-color:#c6ead4;color:var(--success)}
+
+.workspace{display:grid;grid-template-columns:minmax(0,1fr) 306px;gap:18px;align-items:start}
+.stage-col{min-width:0}
+
+/* app window mock */
+.app-mock{
+  --mw-bg:#f4f6f8; --msurface:#ffffff; --msurface2:#f7f9fb; --msidebar:#eef1f5; --mchrome:#f2f4f7;
+  --mborder:#dde3ea; --mborder-strong:#c7d0da; --mtext:#1b232c; --mtext2:#46535f; --mtext3:#65727f;
+  --mbrand:#0081ff; --mbrand-strong:#0068d6; --mbrand-weak:#e5f2ff; --mbrand-text:#0064cc;
+  --msuccess:#1c9a54; --msuccess-bg:#e6f6ed; --mdanger:#d14444; --mdanger-bg:#fdeaea;
+  --mwarning:#b97c0a; --mwarning-bg:#fdf2dd; --mhover:rgba(0,0,0,.045);
+  --mshadow-blue:rgba(0,129,255,.22);
+  position:relative; height:664px; border-radius:14px; overflow:hidden;
+  background:var(--mw-bg); border:1px solid #c4ced9;
+  box-shadow:0 22px 55px rgba(18,38,63,.16),0 2px 6px rgba(18,38,63,.06);
+  color:var(--mtext);
+}
+.app-mock.dark{
+  --mw-bg:#1b1f25; --msurface:#232930; --msurface2:#2a3038; --msidebar:#171a1f; --mchrome:#1f242b;
+  --mborder:#333b46; --mborder-strong:#44505e; --mtext:#e8edf3; --mtext2:#b6c2cf; --mtext3:#93a1af;
+  --mbrand:#3d9bff; --mbrand-strong:#2a86ec; --mbrand-weak:#2a3a4d; --mbrand-text:#7dbaff;
+  --msuccess:#4cc27f; --msuccess-bg:#1e3a2c; --mdanger:#f06a6a; --mdanger-bg:#3d2222;
+  --mwarning:#e0aa3e; --mwarning-bg:#3a2e1a; --mhover:rgba(255,255,255,.07);
+  --mshadow-blue:rgba(61,155,255,.24); border-color:#3a4350;
+}
+.win-title{height:38px;background:var(--msurface2);border-bottom:1px solid var(--mborder);display:flex;align-items:center;justify-content:space-between;padding:0 12px;position:relative}
+.win-title .t-left{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mtext2);font-weight:600}
+.app-mark{width:20px;height:20px;border-radius:5px;background:var(--mbrand);color:#fff;display:grid;place-items:center;font-size:11px;font-weight:800;letter-spacing:-.5px}
+.win-title .t-center{position:absolute;left:50%;transform:translateX(-50%);font-size:12.5px;font-weight:700;color:var(--mtext)}
+.win-title .t-btns{display:flex;gap:2px;align-items:center}
+.win-title .tb{width:26px;height:24px;border:0;background:transparent;border-radius:5px;display:grid;place-items:center;color:var(--mtext2)}
+.win-title .tb:hover{background:var(--mhover)}
+.win-menubar{height:28px;background:var(--mchrome);border-bottom:1px solid var(--mborder);display:flex;align-items:center;gap:2px;padding:0 10px;font-size:12px;color:var(--mtext2)}
+.win-menubar span{padding:3px 9px;border-radius:4px}
+.win-menubar span:hover{background:var(--mhover)}
+.win-toolbar{height:42px;background:var(--msurface);border-bottom:1px solid var(--mborder);display:flex;align-items:center;gap:8px;padding:0 12px}
+.fake-power{height:28px;border-radius:6px;background:var(--mbrand);color:#fff;font-size:12px;display:inline-flex;align-items:center;gap:6px;padding:0 12px;font-weight:600}
+.fake-tool{height:28px;border-radius:6px;padding:0 9px;display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--mtext2);border:1px solid transparent;background:transparent}
+.fake-tool:hover{background:var(--msurface2);border-color:var(--mborder)}
+.fake-tool.disabled{opacity:.45}
+.fake-spacer{flex:1}
+.fake-env{font-size:11.5px;color:var(--mwarning);font-weight:600;border:1px solid rgba(185,124,10,.35);background:var(--mwarning-bg);padding:3px 8px;border-radius:999px}
+
+.mock-body{display:flex;height:calc(100% - 108px);background:var(--mw-bg)}
+.mock-side{width:168px;flex:none;background:var(--msidebar);border-right:1px solid var(--mborder);padding:12px 8px;display:flex;flex-direction:column;gap:2px}
+.side-head{display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:700;color:var(--mtext2);padding:0 6px 6px}
+.side-head small{font-size:9px;color:var(--mtext3);letter-spacing:.5px}
+.side-search{height:27px;border:1px solid var(--mborder);border-radius:5px;background:var(--msurface);display:flex;align-items:center;gap:5px;padding:0 7px;color:var(--mtext3);font-size:11px;margin-bottom:6px}
+.side-row{height:26px;display:flex;align-items:center;gap:6px;padding:0 6px;border-radius:5px;color:var(--mtext2);font-size:11.5px}
+.side-row.indent{padding-left:20px}
+.side-row .cnt{margin-left:auto;font-size:10px;color:var(--mtext3)}
+.side-tools{margin-top:auto;border-top:1px solid var(--mborder);padding-top:8px;font-size:11px;color:var(--mtext3)}
+.side-tools div{height:24px;display:flex;align-items:center;gap:6px;padding:0 6px}
+.side-tools .ok{color:var(--msuccess);font-weight:600}
+
+.mock-main{flex:1;min-width:0;display:flex;flex-direction:column;padding:12px 14px 14px;gap:10px;background:linear-gradient(180deg,rgba(0,0,0,.02),transparent 120px)}
+.tabs-row{display:flex;align-items:center;gap:2px;border-bottom:1px solid var(--mborder);margin:-12px -14px 0;padding:6px 10px 0;background:var(--mw-bg)}
+.tab{height:30px;display:inline-flex;align-items:center;gap:6px;padding:0 12px;font-size:12px;color:var(--mtext2);border-bottom:2px solid transparent;border-radius:5px 5px 0 0}
+.tab.active{color:var(--mbrand-text);font-weight:700;border-bottom-color:var(--mbrand);background:var(--msurface)}
+.page-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding-top:2px}
+.page-head h2{margin:0 0 3px;font-size:17px;font-weight:800;letter-spacing:.1px}
+.page-head p{margin:0;color:var(--mtext2);font-size:11.5px}
+.page-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:flex-end}
+.mini-btn{height:28px;padding:0 10px;border-radius:6px;border:1px solid var(--mborder-strong);background:var(--msurface);color:var(--mtext);font-size:11.5px;font-weight:600;display:inline-flex;align-items:center;gap:5px}
+.mini-btn:hover{border-color:var(--mbrand);color:var(--mbrand-text)}
+.mini-btn.primary{background:var(--mbrand);border-color:var(--mbrand);color:#fff;box-shadow:0 3px 10px var(--mshadow-blue)}
+.mini-btn.primary:hover{background:var(--mbrand-strong);border-color:var(--mbrand-strong);color:#fff}
+.mini-pill{height:26px;padding:0 9px;border-radius:999px;background:var(--msurface2);border:1px solid var(--mborder);display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--mtext2);font-weight:600}
+.mini-pill .dot{width:6px;height:6px;border-radius:50%;background:var(--msuccess)}
+
+.pool-toolbar{display:flex;gap:8px;align-items:center}
+.pool-search{height:30px;flex:1;max-width:310px;border:1px solid var(--mborder);border-radius:6px;background:var(--msurface);display:flex;align-items:center;gap:6px;padding:0 9px;color:var(--mtext3);font-size:11.5px}
+.pool-sort{height:30px;padding:0 10px;border-radius:6px;border:1px solid var(--mborder);background:var(--msurface);color:var(--mtext2);font-size:11.5px;display:inline-flex;align-items:center;gap:6px}
+.pool-list{display:flex;flex-direction:column;gap:8px;overflow:auto;min-height:0;padding-right:2px}
+.pool-card{border:1px solid var(--mborder);border-radius:10px;background:var(--msurface);padding:11px 12px;display:flex;align-items:center;gap:11px}
+.pool-card.new-flash{animation:flashRow 1.2s ease}
+@keyframes flashRow{0%{box-shadow:0 0 0 3px rgba(0,129,255,.22);border-color:var(--mbrand)}100%{box-shadow:none;border-color:var(--mborder)}}
+.pool-ic{width:34px;height:34px;border-radius:9px;background:var(--mbrand-weak);color:var(--mbrand);display:grid;place-items:center;flex:none}
+.pool-info{flex:1;min-width:0}
+.pool-name{font-size:12.5px;font-weight:700;display:flex;align-items:center;gap:7px}
+.pool-path{font-size:11px;color:var(--mtext3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.pool-tag{font-size:10px;font-weight:700;padding:2px 6px;border-radius:999px;background:var(--msuccess-bg);color:var(--msuccess)}
+.pool-tag.off{background:var(--mwarning-bg);color:var(--mwarning)}
+.pool-meter{width:130px;flex:none}
+.meter-bar{height:4px;border-radius:999px;background:var(--msurface2);overflow:hidden;border:1px solid var(--mborder)}
+.meter-fill{height:100%;background:var(--mbrand);border-radius:999px}
+.meter-text{font-size:10.5px;color:var(--mtext3);margin-top:4px;text-align:right}
+.pool-detail-btn{height:26px;padding:0 9px;border-radius:5px;border:1px solid var(--mborder);background:var(--msurface2);color:var(--mtext2);font-size:11px;flex:none}
+
+/* overlay + dialog */
+.modal-mask{position:absolute;inset:0;background:rgba(11,18,28,.42);backdrop-filter:blur(2.5px);display:none;align-items:center;justify-content:center;padding:20px;z-index:30}
+.modal-mask.show{display:flex}
+.pool-dialog{
+  width:min(548px,100%);background:var(--msurface);border-radius:16px;border:1px solid var(--mborder);
+  box-shadow:0 30px 80px rgba(8,22,40,.34),0 2px 8px rgba(8,22,40,.08);
+  overflow:hidden; position:relative;
+}
+.dlg-head{display:flex;align-items:flex-start;gap:12px;padding:20px 20px 15px 22px;border-bottom:1px solid var(--mborder);background:linear-gradient(180deg,var(--msurface),var(--msurface))}
+.dlg-icon{width:38px;height:38px;border-radius:11px;background:var(--mbrand-weak);color:var(--mbrand);display:grid;place-items:center;flex:none}
+.dlg-title-wrap{flex:1;min-width:0;padding-top:1px}
+.dlg-title{margin:0;font-size:16px;font-weight:800;letter-spacing:.1px}
+.dlg-sub{margin:4px 0 0;font-size:11.5px;color:var(--mtext2);line-height:1.5}
+.dlg-close{width:28px;height:28px;border:0;background:transparent;border-radius:7px;color:var(--mtext2);display:grid;place-items:center;flex:none}
+.dlg-close:hover{background:var(--mhover);color:var(--mtext)}
+
+.dlg-body{padding:18px 22px 16px;display:flex;flex-direction:column;gap:15px}
+.field{display:flex;flex-direction:column;gap:6px}
+.field-label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;font-weight:700;color:var(--mtext)}
+.field-label .opt{font-weight:500;font-size:11px;color:var(--mtext3)}
+.input-shell{
+  height:38px;border:1px solid var(--mborder-strong);border-radius:8px;background:var(--msurface);
+  display:flex;align-items:center;padding:0 10px;gap:8px;transition:border-color .15s,box-shadow .15s;
+}
+.input-shell:focus-within{border-color:var(--mbrand);box-shadow:0 0 0 3px rgba(0,129,255,.14)}
+.input-shell.invalid{border-color:var(--mdanger);box-shadow:0 0 0 3px rgba(209,68,68,.10)}
+.input-shell .lead{color:var(--mtext3);display:flex;align-items:center;flex:none}
+.input-shell input{
+  border:0;outline:0;background:transparent;color:var(--mtext);font-size:12.5px;font-family:inherit;
+  flex:1;min-width:0;height:100%;
+}
+.input-shell input::placeholder{color:var(--mtext3)}
+.input-shell.path-shell{padding-right:4px}
+.path-input{font-family:ui-monospace,SFMono-Regular,Menlo,"Noto Sans Mono",monospace !important;font-size:12px !important}
+.browse-btn{
+  height:30px;padding:0 11px;border-radius:6px;border:1px solid var(--mborder-strong);
+  background:var(--msurface2);color:var(--mtext);font-size:12px;font-weight:700;
+  display:inline-flex;align-items:center;gap:6px;flex:none;transition:.14s;
+}
+.browse-btn:hover{border-color:var(--mbrand);color:var(--mbrand-text);background:var(--mbrand-weak)}
+.browse-btn:active{transform:translateY(1px)}
+.browse-btn svg{color:var(--mbrand)}
+
+.field-hint{display:flex;align-items:flex-start;gap:6px;font-size:11.5px;line-height:1.5;color:var(--mtext2)}
+.field-hint svg{margin-top:1px;color:var(--mtext3)}
+.field-error{display:none;align-items:flex-start;gap:6px;font-size:11.5px;line-height:1.5;color:var(--mdanger)}
+.field-error.show{display:flex}
+.field-error svg{margin-top:1px;flex:none}
+
+/* selected folder summary */
+.folder-summary{
+  display:none;align-items:center;gap:10px;padding:10px 11px;border-radius:9px;
+  border:1px solid rgba(0,129,255,.26);background:linear-gradient(180deg,rgba(0,129,255,.07),rgba(0,129,255,.035));
+}
+.folder-summary.show{display:flex}
+.folder-summary .fs-ic{width:32px;height:32px;border-radius:8px;background:var(--mbrand-weak);color:var(--mbrand);display:grid;place-items:center;flex:none}
+.folder-summary .fs-main{flex:1;min-width:0}
+.folder-summary .fs-name{font-size:12px;font-weight:700;display:flex;align-items:center;gap:6px}
+.folder-summary .fs-path{font-size:10.5px;color:var(--mtext2);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.folder-summary .fs-meta{display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex:none;font-size:10.5px;color:var(--mtext2)}
+.fs-chip{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;border-radius:999px;background:var(--msuccess-bg);color:var(--msuccess);font-size:10px;font-weight:700}
+.fs-chip .d{width:5px;height:5px;border-radius:50%;background:currentColor}
+
+.info-note{
+  display:flex;gap:8px;align-items:flex-start;padding:9px 11px;border-radius:8px;
+  background:var(--msurface2);border:1px solid var(--mborder);font-size:11px;line-height:1.6;color:var(--mtext2);
+}
+.info-note svg{color:var(--mbrand-text);margin-top:1px}
+.info-note b{color:var(--mtext);font-weight:600}
+
+.dlg-foot{display:flex;align-items:center;gap:8px;padding:13px 20px;border-top:1px solid var(--mborder);background:var(--msurface2)}
+.dlg-foot .foot-note{font-size:11px;color:var(--mtext3);display:flex;align-items:center;gap:5px;flex:1;min-width:0}
+.dlg-foot .foot-note svg{color:var(--msuccess)}
+.btn{height:34px;padding:0 16px;border-radius:7px;border:1px solid var(--mborder-strong);background:var(--msurface);color:var(--mtext);font-size:12.5px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:.14s}
+.btn:hover{background:var(--msurface2)}
+.btn.primary{background:var(--mbrand);border-color:var(--mbrand);color:#fff;box-shadow:0 4px 12px var(--mshadow-blue)}
+.btn.primary:hover{background:var(--mbrand-strong);border-color:var(--mbrand-strong)}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--mtext2)}
+.btn.ghost:hover{background:var(--mhover)}
+
+/* simulated folder picker */
+.fm-mask{position:absolute;inset:0;background:rgba(11,18,28,.48);backdrop-filter:blur(3px);display:none;align-items:center;justify-content:center;padding:18px;z-index:50}
+.fm-mask.show{display:flex}
+.fm-card{width:min(650px,100%);height:min(478px,100%);background:var(--msurface);border-radius:12px;border:1px solid var(--mborder-strong);box-shadow:0 30px 80px rgba(8,22,40,.42);display:flex;flex-direction:column;overflow:hidden}
+.fm-head{height:42px;flex:none;background:var(--msurface2);border-bottom:1px solid var(--mborder);display:flex;align-items:center;gap:8px;padding:0 10px 0 14px}
+.fm-head .fm-title{font-size:12.5px;font-weight:800;color:var(--mtext);flex:1;display:flex;align-items:center;gap:7px}
+.fm-head .fm-title svg{color:var(--mbrand)}
+.fm-toolbar{height:38px;flex:none;display:flex;align-items:center;gap:6px;padding:0 12px;border-bottom:1px solid var(--mborder);background:var(--msurface)}
+.fm-nav-btn{width:28px;height:26px;border-radius:6px;border:1px solid var(--mborder);background:var(--msurface);color:var(--mtext2);display:grid;place-items:center;flex:none}
+.fm-nav-btn:hover{border-color:var(--mbrand);color:var(--mbrand-text)}
+.fm-crumbs{
+  flex:1;height:28px;border:1px solid var(--mborder);border-radius:6px;background:var(--msurface2);
+  display:flex;align-items:center;gap:1px;padding:0 6px;font-size:11px;color:var(--mtext2);overflow:hidden;min-width:0;
+}
+.fm-crumb{border:0;background:transparent;padding:2px 5px;border-radius:4px;font-size:11px;color:var(--mtext2);white-space:nowrap;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.fm-crumb:hover{background:var(--mhover);color:var(--mtext)}
+.fm-crumb.cur{color:var(--mtext);font-weight:700}
+.fm-crumb-sep{color:var(--mtext3);font-size:10px;flex:none}
+.fm-main{flex:1;min-height:0;display:flex}
+.fm-side{width:148px;flex:none;background:var(--msurface2);border-right:1px solid var(--mborder);padding:8px 6px;display:flex;flex-direction:column;gap:1px;overflow:auto}
+.fm-side-title{font-size:10px;color:var(--mtext3);font-weight:700;padding:4px 7px 4px;letter-spacing:.3px}
+.fm-place{height:27px;border:0;background:transparent;border-radius:5px;display:flex;align-items:center;gap:6px;padding:0 7px;font-size:11.5px;color:var(--mtext2);text-align:left;width:100%}
+.fm-place:hover{background:var(--mhover)}
+.fm-place.on{background:var(--mbrand-weak);color:var(--mbrand-text);font-weight:700}
+.fm-place svg{color:var(--mtext3)}
+.fm-place.on svg{color:var(--mbrand)}
+.fm-list{flex:1;min-width:0;overflow:auto;padding:7px;display:flex;flex-direction:column;gap:1px}
+.fm-row{
+  width:100%;border:0;background:transparent;display:flex;align-items:center;gap:9px;
+  padding:7px 9px;border-radius:7px;text-align:left;color:var(--mtext);
+}
+.fm-row:hover{background:var(--mhover)}
+.fm-row.sel{background:var(--mbrand-weak)}
+.fm-row .fr-ic{width:28px;height:28px;border-radius:7px;background:var(--msurface2);color:var(--mbrand);display:grid;place-items:center;flex:none;border:1px solid var(--mborder)}
+.fm-row.sel .fr-ic{background:var(--msurface);border-color:rgba(0,129,255,.25)}
+.fm-row .fr-name{font-size:12px;font-weight:600;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fm-row .fr-meta{font-size:10.5px;color:var(--mtext3);flex:none}
+.fm-row .fr-check{color:var(--mbrand);display:none;flex:none}
+.fm-row.sel .fr-check{display:inline-flex}
+.fm-empty{padding:26px 12px;text-align:center;color:var(--mtext3);font-size:11.5px}
+.fm-foot{height:48px;flex:none;border-top:1px solid var(--mborder);background:var(--msurface2);display:flex;align-items:center;gap:8px;padding:0 12px}
+.fm-preview{flex:1;min-width:0;display:flex;align-items:center;gap:7px;font-size:11px;color:var(--mtext2)}
+.fm-preview .fp-path{color:var(--mtext);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fm-preview svg{color:var(--mbrand);flex:none}
+
+.toast{position:absolute;left:50%;bottom:22px;transform:translateX(-50%) translateY(10px);background:#1b2633;color:#fff;font-size:12px;padding:9px 15px;border-radius:8px;box-shadow:0 12px 30px rgba(0,0,0,.25);opacity:0;pointer-events:none;transition:.22s;z-index:70;max-width:90%;white-space:nowrap}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.toast.ok{background:#1b7a47}
+.toast.err{background:#b53131}
+.app-mock.dark .toast{background:#0f141a;border:1px solid #3a4350}
+
+.stage-caption{color:var(--text3);font-size:11.5px;margin:9px 4px 0;display:flex;justify-content:space-between;gap:8px}
+.stage-caption code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;background:rgba(255,255,255,.65);border:1px solid var(--border);border-radius:4px;padding:1px 5px;color:var(--text2)}
+
+/* right demo panel */
+.demo-panel{background:#fff;border:1px solid var(--border);border-radius:12px;padding:14px;box-shadow:0 10px 28px rgba(18,38,63,.08);display:flex;flex-direction:column;gap:12px}
+.demo-panel h3{margin:0;font-size:13px;font-weight:800}
+.demo-sec{border-top:1px solid var(--border);padding-top:11px;display:flex;flex-direction:column;gap:7px}
+.demo-sec:first-of-type{border-top:0;padding-top:0}
+.demo-sec .label{font-size:11px;font-weight:700;color:var(--text3);letter-spacing:.4px}
+.seg{display:flex;background:#f4f6f8;border:1px solid var(--border);border-radius:7px;padding:2px;gap:2px}
+.seg button{flex:1;border:0;background:transparent;border-radius:5px;padding:6px 4px;font-size:11.5px;color:var(--text2);font-weight:600}
+.seg button.on{background:#fff;color:var(--brand-text);box-shadow:0 1px 3px rgba(18,38,63,.15)}
+.demo-btn{width:100%;justify-content:flex-start;height:31px;font-size:12px}
+.step-list{display:flex;flex-direction:column;gap:7px;margin:0;padding:0;list-style:none}
+.step-list li{display:flex;align-items:flex-start;gap:8px;font-size:11.5px;line-height:1.55;color:var(--text2)}
+.step-list .n{width:18px;height:18px;border-radius:50%;background:var(--brand-weak);color:var(--brand-text);display:grid;place-items:center;font-size:10px;font-weight:800;flex:none;margin-top:1px}
+.step-list b{color:var(--text);font-weight:700}
+.tips{font-size:11.5px;color:var(--text2);line-height:1.7;margin:0;padding-left:16px}
+.tips li{margin:2px 0}
+
+/* notes */
+.notes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:18px}
+.note{background:rgba(255,255,255,.88);border:1px solid var(--border);border-radius:11px;padding:14px}
+.note h4{margin:0 0 6px;font-size:12.5px;display:flex;align-items:center;gap:7px}
+.note h4 .n{width:20px;height:20px;border-radius:6px;background:var(--brand-weak);color:var(--brand-text);display:grid;place-items:center;font-size:11px;font-weight:800;flex:none}
+.note p{margin:0;font-size:12px;line-height:1.72;color:var(--text2)}
+.note code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;background:#eef2f6;border-radius:4px;padding:1px 4px;color:#2c3a48}
+
+@media(max-width:1120px){
+  .workspace{grid-template-columns:1fr}
+  .notes{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .demo-panel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+  .demo-panel > .demo-sec{border-top:0;padding-top:0}
+}
+@media(max-width:760px){
+  .wrap{padding:16px 12px 32px}
+  .hero h1{font-size:20px}
+  .mock-side{display:none}
+  .notes{grid-template-columns:1fr}
+  .demo-panel{grid-template-columns:1fr}
+  .app-mock{height:620px}
+  .pool-meter{display:none}
+  .fm-side{display:none}
+  .dlg-body{padding:14px 16px}
+  .dlg-head{padding:16px 16px 12px}
+  .dlg-foot{padding:11px 16px;flex-wrap:wrap}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-folder-open" viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h3.6l2 2H19a2 2 0 0 1 2 2v1H6.2a2 2 0 0 0-1.9 1.4L3 19z"/><path d="M5.8 12h17l-2.1 6.1a2 2 0 0 1-1.9 1.4H4.2a1.5 1.5 0 0 1-1.4-1.9z"/></symbol>
+    <symbol id="i-folder-plus" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 11v6M9 14h6"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5h.01"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.2"/><path d="M20 5v6h-6"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+    <symbol id="i-drive" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 15h18M7 11h.01M11 11h.01"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7"/><path d="M6 10v9h12v-9"/></symbol>
+    <symbol id="i-desktop" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol>
+    <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h5"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M4 20h16"/></symbol>
+    <symbol id="i-disk" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2"/><path d="M12 3.5V7"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 4l9 5-9 5-9-5z"/><path d="M3 14l9 5 9-5"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 19h16M7 16V9M12 16V5M17 16v-4"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3 1a7 7 0 0 0-2-1.2L14.2 3h-4.4l-.4 2.7a7 7 0 0 0-2 1.2l-2.3-1-2 3.4 2 1.5A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-1a7 7 0 0 0 2 1.2l.4 2.7h4.4l.4-2.7a7 7 0 0 0 2-1.2l2.3 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+    <symbol id="i-square" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1.5"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="4"/><path d="M8 6l1-2h6l1 2"/></symbol>
+    <symbol id="i-disc" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.6"/></symbol>
+    <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></symbol>
+    <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+  </defs>
+</svg>
+
+<header class="topbar">
+  <div class="brand"><span class="kmark">K</span>KVM 助手 · 交互设计稿</div>
+  <div class="meta"><span><span class="dot"></span>存储池 · 目录选择</span><span>可直接点击右侧“浏览…”体验演示</span></div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <div>
+      <h1>存储池目录选择 · 界面重设计</h1>
+      <p>新建目录池时，存储目录不再只能手动输入完整路径：在路径输入框右侧增加直观的“浏览…”按钮，点击即可通过图形化文件夹选择器挑选目录；同时保留手动输入与粘贴路径的能力，并补充目录状态、空间信息与实时校验，让操作更直观、更不容易出错。</p>
+    </div>
+    <div class="badges">
+      <span class="badge blue"><svg class="ic sm"><use href="#i-folder-open"/></svg> 图形化选择目录</span>
+      <span class="badge green"><svg class="ic sm"><use href="#i-check"/></svg> 保留手动输入</span>
+      <span class="badge"><svg class="ic sm"><use href="#i-info"/></svg> 实时校验与状态反馈</span>
+    </div>
+  </section>
+
+  <section class="workspace">
+    <div class="stage-col">
+      <div class="app-mock" id="appMock">
+        <!-- title bar -->
+        <div class="win-title">
+          <div class="t-left"><span class="app-mark">K</span><span>KVM 助手</span></div>
+          <div class="t-center">KVM 助手</div>
+          <div class="t-btns">
+            <button class="tb" title="最小化"><svg class="ic sm"><use href="#i-minus"/></svg></button>
+            <button class="tb" title="最大化"><svg class="ic sm"><use href="#i-square"/></svg></button>
+            <button class="tb" title="关闭"><svg class="ic sm"><use href="#i-x"/></svg></button>
+          </div>
+        </div>
+        <div class="win-menubar"><span>文件</span><span>编辑</span><span>查看</span><span>虚拟机</span><span>帮助</span></div>
+        <div class="win-toolbar">
+          <span class="fake-power"><svg class="ic sm"><use href="#i-play"/></svg> 启动</span>
+          <span class="fake-tool disabled"><svg class="ic sm"><use href="#i-camera"/></svg> 快照</span>
+          <span class="fake-tool disabled"><svg class="ic sm"><use href="#i-disc"/></svg> 更换 ISO</span>
+          <span class="fake-tool disabled"><svg class="ic sm"><use href="#i-keyboard"/></svg> Ctrl+Alt+Del</span>
+          <span class="fake-spacer"></span>
+          <span class="fake-tool">适应窗口</span>
+          <span class="fake-tool"><svg class="ic sm"><use href="#i-full"/></svg> 全屏</span>
+          <span class="fake-env">环境缺失 1 项</span>
+          <span class="fake-tool"><svg class="ic sm"><use href="#i-gear"/></svg></span>
+        </div>
+
+        <div class="mock-body">
+          <aside class="mock-side">
+            <div class="side-head">库 <small>LIBRARY</small></div>
+            <div class="side-search"><svg class="ic sm"><use href="#i-search"/></svg> 搜索虚拟机…</div>
+            <div class="side-row"><svg class="ic sm"><use href="#i-chev"/></svg> 本机</div>
+            <div class="side-row indent"><svg class="ic sm"><use href="#i-folder"/></svg> 全部虚拟机</div>
+            <div class="side-row indent"><svg class="ic sm"><use href="#i-folder"/></svg> menu-folder-1797671493…</div>
+            <div class="side-row indent" style="color:var(--mtext3)">暂无虚拟机</div>
+            <div class="side-row indent"><svg class="ic sm"><use href="#i-folder"/></svg> 未分类</div>
+            <div class="side-row indent" style="color:var(--mtext3)">暂无虚拟机</div>
+            <div class="side-tools">
+              <div>工具</div>
+              <div class="ok"><svg class="ic sm"><use href="#i-check"/></svg> 环境管家（8/9）</div>
+              <div><svg class="ic sm"><use href="#i-disc"/></svg> ISO 库</div>
+              <div style="color:var(--mbrand-text);font-weight:700"><svg class="ic sm"><use href="#i-drive"/></svg> 存储池</div>
+            </div>
+          </aside>
+
+          <section class="mock-main">
+            <div class="tabs-row">
+              <div class="tab">主页</div>
+              <div class="tab"><svg class="ic sm"><use href="#i-check"/></svg> 环境管家</div>
+              <div class="tab active"><svg class="ic sm"><use href="#i-drive"/></svg> 存储池</div>
+            </div>
+            <div class="page-head">
+              <div>
+                <h2>存储池</h2>
+                <p>管理 libvirt 存储池与卷；新建虚拟机的磁盘默认落在「默认池」</p>
+              </div>
+              <div class="page-actions">
+                <span class="mini-pill"><span class="dot"></span> 默认池：default</span>
+                <button class="mini-btn primary" id="openCreateBtn"><svg class="ic sm"><use href="#i-plus"/></svg> 新建存储池…</button>
+                <button class="mini-btn"><svg class="ic sm"><use href="#i-refresh"/></svg> 刷新</button>
+              </div>
+            </div>
+            <div class="pool-toolbar">
+              <div class="pool-search"><svg class="ic sm"><use href="#i-search"/></svg> 搜索存储池名称或路径…</div>
+              <div class="pool-sort"><svg class="ic sm"><use href="#i-layers"/></svg> 按名称</div>
+            </div>
+            <div class="pool-list" id="poolList"></div>
+          </section>
+        </div>
+
+        <!-- redrawn modal -->
+        <div class="modal-mask show" id="dialogMask">
+          <div class="pool-dialog" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
+            <div class="dlg-head">
+              <div class="dlg-icon"><svg class="ic lg"><use href="#i-folder-plus"/></svg></div>
+              <div class="dlg-title-wrap">
+                <h3 class="dlg-title" id="dlgTitle">新建目录池</h3>
+                <p class="dlg-sub">创建一个本地目录存储池，用于存放虚拟机磁盘镜像文件</p>
+              </div>
+              <button class="dlg-close" id="dlgCloseBtn" title="关闭"><svg class="ic"><use href="#i-x"/></svg></button>
+            </div>
+
+            <div class="dlg-body">
+              <div class="field">
+                <div class="field-label"><span>名称</span><span class="opt">必填</span></div>
+                <div class="input-shell" id="nameShell">
+                  <span class="lead"><svg class="ic sm"><use href="#i-drive"/></svg></span>
+                  <input id="nameInput" type="text" placeholder="例如：data" autocomplete="off" spellcheck="false">
+                </div>
+                <div class="field-error" id="nameError"><svg class="ic sm"><use href="#i-alert"/></svg><span id="nameErrorText"></span></div>
+                <div class="field-hint" id="nameHint"><svg class="ic sm"><use href="#i-info"/></svg><span>用于在存储池列表中识别，名称不能包含斜杠或空格</span></div>
+              </div>
+
+              <div class="field">
+                <div class="field-label"><span>存储目录</span><span class="opt">可直接输入绝对路径，或点击右侧按钮选择</span></div>
+                <div class="input-shell path-shell" id="pathShell">
+                  <span class="lead"><svg class="ic sm"><use href="#i-folder"/></svg></span>
+                  <input id="pathInput" class="path-input" type="text" placeholder="/var/lib/libvirt/images" autocomplete="off" spellcheck="false">
+                  <button class="browse-btn" id="browseBtn" type="button"><svg class="ic sm"><use href="#i-folder-open"/></svg> 浏览…</button>
+                </div>
+                <div class="field-error" id="pathError"><svg class="ic sm"><use href="#i-alert"/></svg><span id="pathErrorText"></span></div>
+                <div class="field-hint" id="pathHint"><svg class="ic sm"><use href="#i-info"/></svg><span>建议选择空间充足、对 libvirt 服务可读写的目录；目录不存在时创建会自动新建</span></div>
+
+                <div class="folder-summary" id="folderSummary">
+                  <div class="fs-ic"><svg class="ic"><use href="#i-folder-open"/></svg></div>
+                  <div class="fs-main">
+                    <div class="fs-name"><span id="fsName">data-pool</span><span class="fs-chip"><span class="d"></span> 可写</span></div>
+                    <div class="fs-path" id="fsPath">/home/Nano/虚拟机/data-pool</div>
+                  </div>
+                  <div class="fs-meta">
+                    <span id="fsFree">可用 182.4 GiB</span>
+                    <span id="fsHint">已通过文件夹选择器选中</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="info-note">
+                <svg class="ic sm"><use href="#i-info"/></svg>
+                <span>存储池会直接使用该目录存放磁盘镜像（qcow2/raw），<b>不会移动或删除目录中已有的文件</b>；创建后可在列表中查看容量与卷信息。</span>
+              </div>
+            </div>
+
+            <div class="dlg-foot">
+              <div class="foot-note"><svg class="ic sm"><use href="#i-check"/></svg><span>创建后可随时在存储池中管理卷</span></div>
+              <button class="btn" id="dialogCancelBtn" type="button">取消</button>
+              <button class="btn primary" id="dialogCreateBtn" type="button"><svg class="ic sm"><use href="#i-plus"/></svg> 创建</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- simulated file manager -->
+        <div class="fm-mask" id="pickerMask">
+          <div class="fm-card" role="dialog" aria-modal="true" aria-labelledby="fmTitle">
+            <div class="fm-head">
+              <div class="fm-title" id="fmTitle"><svg class="ic"><use href="#i-folder-open"/></svg> 选择存储目录</div>
+              <button class="dlg-close" id="fmCloseBtn" title="关闭"><svg class="ic"><use href="#i-x"/></svg></button>
+            </div>
+            <div class="fm-toolbar">
+              <button class="fm-nav-btn" id="fmUpBtn" title="上一级"><svg class="ic sm"><use href="#i-up"/></svg></button>
+              <div class="fm-crumbs" id="fmCrumbs"></div>
+            </div>
+            <div class="fm-main">
+              <div class="fm-side" id="fmSide"></div>
+              <div class="fm-list" id="fmList"></div>
+            </div>
+            <div class="fm-foot">
+              <div class="fm-preview">
+                <svg class="ic"><use href="#i-folder"/></svg>
+                <span>将选择：</span><span class="fp-path" id="fmSelectedPath">—</span>
+              </div>
+              <button class="btn" id="fmCancelBtn" type="button">取消</button>
+              <button class="btn primary" id="fmChooseBtn" type="button">选择此文件夹</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="toast" id="toast"></div>
+      </div>
+      <div class="stage-caption">
+        <span>交互演示：点击输入框右侧 <code>浏览…</code> 打开文件夹选择器；也可直接输入路径测试校验</span>
+        <span>示意界面 · 亮/暗主题可在右侧切换</span>
+      </div>
+    </div>
+
+    <aside class="demo-panel">
+      <div class="demo-sec">
+        <h3>交互演示</h3>
+        <div class="seg" id="themeSeg">
+          <button class="on" data-theme="light">亮色</button>
+          <button data-theme="dark">暗色</button>
+        </div>
+        <button class="btn primary demo-btn" id="demoOpenBtn"><svg class="ic sm"><use href="#i-plus"/></svg> 打开“新建目录池”</button>
+        <button class="btn demo-btn" id="demoBrowseBtn"><svg class="ic sm"><use href="#i-folder-open"/></svg> 直达“选择文件夹”</button>
+        <button class="btn ghost demo-btn" id="demoResetBtn"><svg class="ic sm"><use href="#i-refresh"/></svg> 重置演示</button>
+      </div>
+      <div class="demo-sec">
+        <div class="label">操作流程</div>
+        <ol class="step-list">
+          <li><span class="n">1</span><span>填写存储池<b>名称</b>（实时校验空值、斜杠、空格与重名）。</span></li>
+          <li><span class="n">2</span><span>点击存储目录右侧<b>“浏览…”</b>，在系统文件夹选择器中进入目标目录。</span></li>
+          <li><span class="n">3</span><span>点击<b>“选择此文件夹”</b>后自动回填完整路径，并展示<b>目录状态、可写标记与可用空间</b>。</span></li>
+          <li><span class="n">4</span><span>点击<b>“创建”</b>完成；空值、相对路径、重复目录都会在字段下方就地提示。</span></li>
+        </ol>
+      </div>
+      <div class="demo-sec">
+        <div class="label">可测试的校验状态</div>
+        <ul class="tips">
+          <li>直接输入 <code>/home/Nano/虚拟机/data-pool</code> 或相对路径 <code>vm-data</code></li>
+          <li>使用已存在的池路径 <code>/var/lib/libvirt/images</code> 查看重复提示</li>
+          <li>名称输入 <code>default</code> 查看重名提示；输入空格查看非法字符提示</li>
+        </ul>
+      </div>
+    </aside>
+  </section>
+
+  <section class="notes">
+    <div class="note">
+      <h4><span class="n">1</span>浏览与输入一体</h4>
+      <p>路径输入框右侧内嵌固定的“浏览…”按钮，图标与文字明确；用户既可以从图形界面选择文件夹，也可以直接输入或粘贴绝对路径，两种方式共用同一个校验与状态展示。</p>
+    </div>
+    <div class="note">
+      <h4><span class="n">2</span>图形化文件夹选择器</h4>
+      <p>点击“浏览…”调起系统文件夹选择窗口，支持快捷位置、面包屑路径、进入子目录和新建文件夹；选中目录后回填完整路径，不需要用户记忆或手敲目录结构。</p>
+    </div>
+    <div class="note">
+      <h4><span class="n">3</span>目录状态可视化</h4>
+      <p>选中后下方展示紧凑的目录摘要卡：文件夹名称、完整路径、<b>可写状态</b>与<b>可用空间</b>，让用户在点击创建前就能确认选对了目录。</p>
+    </div>
+    <div class="note">
+      <h4><span class="n">4</span>就地校验与容错</h4>
+      <p>空值、非绝对路径、重复目录、重名/非法字符均在对应输入框下方实时提示；目录不存在时明确说明创建会自动新建，并提示不会移动或删除已有文件。</p>
+    </div>
+  </section>
+</main>
+
+<script>
+(function(){
+  const appMock = document.getElementById('appMock');
+  const dialogMask = document.getElementById('dialogMask');
+  const pickerMask = document.getElementById('pickerMask');
+  const nameInput = document.getElementById('nameInput');
+  const pathInput = document.getElementById('pathInput');
+  const nameShell = document.getElementById('nameShell');
+  const pathShell = document.getElementById('pathShell');
+  const nameError = document.getElementById('nameError');
+  const nameErrorText = document.getElementById('nameErrorText');
+  const pathError = document.getElementById('pathError');
+  const pathErrorText = document.getElementById('pathErrorText');
+  const nameHint = document.getElementById('nameHint');
+  const pathHint = document.getElementById('pathHint');
+  const folderSummary = document.getElementById('folderSummary');
+  const fsName = document.getElementById('fsName');
+  const fsPath = document.getElementById('fsPath');
+  const fsFree = document.getElementById('fsFree');
+  const fsHint = document.getElementById('fsHint');
+  const poolList = document.getElementById('poolList');
+  const toast = document.getElementById('toast');
+  let toastTimer = null;
+
+  const initialPools = [
+    { name:'default', path:'/var/lib/libvirt/images', state:'活动', active:true, cap:'200 GiB', free:'182 GiB', used:9 },
+    { name:'iso-pool', path:'/home/Nano/虚拟机/iso', state:'活动', active:true, cap:'120 GiB', free:'96 GiB', used:20 }
+  ];
+  let pools = initialPools.map(p => Object.assign({}, p));
+
+  // mock filesystem
+  const FS = {
+    '/': { dirs:[
+      { name:'home', path:'/home' },
+      { name:'var', path:'/var' }
+    ]},
+    '/home': { dirs:[ { name:'Nano', path:'/home/Nano' } ] },
+    '/home/Nano': { dirs:[
+      { name:'桌面', path:'/home/Nano/桌面' },
+      { name:'文档', path:'/home/Nano/文档' },
+      { name:'下载', path:'/home/Nano/下载' },
+      { name:'虚拟机', path:'/home/Nano/虚拟机' }
+    ]},
+    '/home/Nano/桌面': { dirs:[ { name:'工作资料', path:'/home/Nano/桌面/工作资料' } ] },
+    '/home/Nano/文档': { dirs:[ { name:'项目备份', path:'/home/Nano/文档/项目备份' } ] },
+    '/home/Nano/下载': { dirs:[] },
+    '/home/Nano/虚拟机': { dirs:[
+      { name:'data-pool', path:'/home/Nano/虚拟机/data-pool' },
+      { name:'iso', path:'/home/Nano/虚拟机/iso' },
+      { name:'win11', path:'/home/Nano/虚拟机/win11' },
+      { name:'ubuntu', path:'/home/Nano/虚拟机/ubuntu' }
+    ]},
+    '/home/Nano/虚拟机/data-pool': { dirs:[] },
+    '/home/Nano/虚拟机/iso': { dirs:[] },
+    '/home/Nano/虚拟机/win11': { dirs:[] },
+    '/home/Nano/虚拟机/ubuntu': { dirs:[] },
+    '/var': { dirs:[ { name:'lib', path:'/var/lib' } ] },
+    '/var/lib': { dirs:[ { name:'libvirt', path:'/var/lib/libvirt' } ] },
+    '/var/lib/libvirt': { dirs:[ { name:'images', path:'/var/lib/libvirt/images' } ] },
+    '/var/lib/libvirt/images': { dirs:[] }
+  };
+  const SPACE = {
+    '/home/Nano': '412 GiB',
+    '/home/Nano/虚拟机': '182.4 GiB',
+    '/home/Nano/虚拟机/data-pool': '182.4 GiB',
+    '/home/Nano/虚拟机/iso': '96 GiB',
+    '/home/Nano/虚拟机/win11': '182.4 GiB',
+    '/home/Nano/虚拟机/ubuntu': '182.4 GiB',
+    '/home/Nano/桌面': '412 GiB',
+    '/home/Nano/桌面/工作资料': '412 GiB',
+    '/home/Nano/文档': '412 GiB',
+    '/home/Nano/文档/项目备份': '412 GiB',
+    '/home/Nano/下载': '412 GiB',
+    '/var/lib/libvirt/images': '182 GiB'
+  };
+  const PLACES = [
+    { label:'主目录', path:'/home/Nano', icon:'i-home' },
+    { label:'虚拟机', path:'/home/Nano/虚拟机', icon:'i-folder' },
+    { label:'桌面', path:'/home/Nano/桌面', icon:'i-desktop' },
+    { label:'文档', path:'/home/Nano/文档', icon:'i-doc' },
+    { label:'下载', path:'/home/Nano/下载', icon:'i-download' },
+    { label:'其他位置', path:'/', icon:'i-disk' }
+  ];
+
+  let state = {
+    modalOpen: true,
+    pickerOpen: false,
+    currentPath: '/home/Nano/虚拟机',
+    selectedPath: '/home/Nano/虚拟机',
+    picked: null,
+    nameTouched: false,
+    pathTouched: false
+  };
+
+  function basename(p){
+    if (p === '/') return '/';
+    const parts = p.replace(/\/+$/,'').split('/');
+    return parts[parts.length - 1] || '/';
+  }
+  function normalizePath(p){
+    if (!p) return '';
+    let s = p.trim().replace(/\/+/g,'/');
+    if (s.length > 1) s = s.replace(/\/+$/,'');
+    return s;
+  }
+  function parentPath(p){
+    const n = normalizePath(p);
+    if (n === '/') return '/';
+    const idx = n.lastIndexOf('/');
+    return idx <= 0 ? '/' : n.slice(0, idx);
+  }
+  function isExistingPath(p){ return FS[normalizePath(p)] !== undefined; }
+
+  function showToast(msg, kind){
+    toast.textContent = msg;
+    toast.className = 'toast show ' + (kind || '');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toast.className = 'toast ' + (kind || ''); }, 2400);
+  }
+
+  function renderPools(newName){
+    poolList.innerHTML = '';
+    pools.forEach(p => {
+      const card = document.createElement('div');
+      card.className = 'pool-card' + (p.name === newName ? ' new-flash' : '');
+      const capNum = parseInt(p.cap, 10) || 1;
+      const freeNum = parseInt(p.free, 10) || 0;
+      const usedPct = Math.max(2, Math.min(100, Math.round((1 - freeNum / capNum) * 100)));
+      card.innerHTML =
+        '<div class="pool-ic"><svg class="ic"><use href="#i-drive"/></svg></div>' +
+        '<div class="pool-info"><div class="pool-name"><span>' + escapeHtml(p.name) + '</span>' +
+        '<span class="pool-tag' + (p.active ? '' : ' off') + '">' + escapeHtml(p.state) + '</span></div>' +
+        '<div class="pool-path">' + escapeHtml(p.path) + '</div></div>' +
+        '<div class="pool-meter"><div class="meter-bar"><div class="meter-fill" style="width:' + usedPct + '%"></div></div>' +
+        '<div class="meter-text">可用 ' + escapeHtml(p.free) + ' / 共 ' + escapeHtml(p.cap) + '</div></div>' +
+        '<button class="pool-detail-btn" type="button">查看详情</button>';
+      poolList.appendChild(card);
+    });
+  }
+  function escapeHtml(s){
+    return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  function clearFieldError(errEl, shellEl){
+    errEl.classList.remove('show');
+    shellEl.classList.remove('invalid');
+  }
+  function setFieldError(errEl, textEl, shellEl, msg){
+    textEl.textContent = msg;
+    errEl.classList.add('show');
+    shellEl.classList.add('invalid');
+  }
+  function hideFolderSummary(){
+    folderSummary.classList.remove('show');
+    state.picked = null;
+  }
+  function showFolderSummary(path){
+    const p = normalizePath(path);
+    state.picked = p;
+    fsName.textContent = basename(p);
+    fsPath.textContent = p;
+    fsFree.textContent = '可用 ' + (SPACE[p] || '182 GiB');
+    fsHint.textContent = isExistingPath(p) ? '已通过文件夹选择器选中' : '目录将在创建时检查/自动新建';
+    folderSummary.classList.add('show');
+  }
+
+  function validateName(showEmpty){
+    const v = nameInput.value.trim();
+    const existing = pools.map(p => p.name);
+    let msg = '';
+    if (!v) {
+      msg = showEmpty ? '请填写存储池名称' : '';
+    } else if (v.length > 64) {
+      msg = '存储池名称不能超过 64 个字符';
+    } else if (v.includes('/') || /\s/.test(v)) {
+      msg = '存储池名称不能包含斜杠或空格';
+    } else if (existing.includes(v)) {
+      msg = '存储池名称已存在：' + v;
+    }
+    if (msg) {
+      setFieldError(nameError, nameErrorText, nameShell, msg);
+      nameHint.style.display = 'none';
+      return false;
+    }
+    clearFieldError(nameError, nameShell);
+    nameHint.style.display = 'flex';
+    return true;
+  }
+
+  function validatePath(showEmpty){
+    const raw = pathInput.value;
+    const v = normalizePath(raw);
+    const existing = pools.map(p => p.path).map(normalizePath);
+    let msg = '';
+    if (!raw.trim()) {
+      msg = showEmpty ? '请选择或输入存储目录' : '';
+    } else if (!raw.trim().startsWith('/')) {
+      msg = '存储目录必须是绝对路径，例如 /var/lib/libvirt/images';
+    } else if (v === '') {
+      msg = '请选择或输入有效的目录路径';
+    } else if (existing.includes(v)) {
+      msg = '已有存储池使用该目录：' + v;
+    }
+    if (msg) {
+      setFieldError(pathError, pathErrorText, pathShell, msg);
+      pathHint.style.display = 'none';
+      return false;
+    }
+    clearFieldError(pathError, pathShell);
+    pathHint.style.display = 'flex';
+    return true;
+  }
+
+  function openDialog(){
+    state.modalOpen = true;
+    dialogMask.classList.add('show');
+    setTimeout(() => nameInput.focus(), 30);
+  }
+  function closeDialog(){
+    state.modalOpen = false;
+    dialogMask.classList.remove('show');
+  }
+  function resetForm(silent){
+    nameInput.value = '';
+    pathInput.value = '';
+    state.nameTouched = false;
+    state.pathTouched = false;
+    clearFieldError(nameError, nameShell);
+    clearFieldError(pathError, pathShell);
+    nameHint.style.display = 'flex';
+    pathHint.style.display = 'flex';
+    hideFolderSummary();
+    if (!silent) setTimeout(() => nameInput.focus(), 20);
+  }
+  function openPicker(){
+    if (!state.modalOpen) openDialog();
+    let start = '/home/Nano/虚拟机';
+    const typed = normalizePath(pathInput.value);
+    if (typed && isExistingPath(typed)) start = typed;
+    else if (state.picked && isExistingPath(state.picked)) start = state.picked;
+    state.currentPath = start;
+    state.selectedPath = start;
+    state.pickerOpen = true;
+    pickerMask.classList.add('show');
+    renderPicker();
+  }
+  function closePicker(){
+    state.pickerOpen = false;
+    pickerMask.classList.remove('show');
+  }
+  function chooseCurrentFolder(){
+    const chosen = normalizePath(state.selectedPath || state.currentPath);
+    pathInput.value = chosen;
+    state.pathTouched = true;
+    clearFieldError(pathError, pathShell);
+    pathHint.style.display = 'flex';
+    showFolderSummary(chosen);
+    closePicker();
+    showToast('已选择目录：' + chosen, 'ok');
+  }
+
+  function renderPicker(){
+    // breadcrumb
+    const crumbs = document.getElementById('fmCrumbs');
+    crumbs.innerHTML = '';
+    const parts = normalizePath(state.currentPath).split('/').filter(Boolean);
+    const chain = [{ label:'计算机', path:'/' }];
+    let acc = '';
+    parts.forEach(seg => {
+      acc += '/' + seg;
+      const label = seg === 'Nano' ? 'Nano' : seg;
+      chain.push({ label, path:acc });
+    });
+    chain.forEach((c, i) => {
+      if (i > 0) {
+        const sep = document.createElement('span');
+        sep.className = 'fm-crumb-sep';
+        sep.textContent = '/';
+        crumbs.appendChild(sep);
+      }
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'fm-crumb' + (i === chain.length - 1 ? ' cur' : '');
+      b.textContent = c.label;
+      b.onclick = () => {
+        state.currentPath = c.path;
+        state.selectedPath = c.path;
+        renderPicker();
+      };
+      crumbs.appendChild(b);
+    });
+
+    // sidebar places
+    const side = document.getElementById('fmSide');
+    side.innerHTML = '<div class="fm-side-title">位置</div>';
+    PLACES.forEach(pl => {
+      const active = state.currentPath === pl.path || state.currentPath.startsWith(pl.path === '/' ? '/' : pl.path + '/');
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'fm-place' + (active ? ' on' : '');
+      b.innerHTML = '<svg class="ic sm"><use href="#' + pl.icon + '"/></svg><span>' + escapeHtml(pl.label) + '</span>';
+      b.onclick = () => {
+        state.currentPath = pl.path;
+        state.selectedPath = pl.path;
+        renderPicker();
+      };
+      side.appendChild(b);
+    });
+
+    // list
+    const list = document.getElementById('fmList');
+    list.innerHTML = '';
+    const node = FS[normalizePath(state.currentPath)];
+    const dirs = node ? node.dirs : [];
+    if (!dirs.length) {
+      const empty = document.createElement('div');
+      empty.className = 'fm-empty';
+      empty.textContent = '此文件夹下没有子文件夹，可直接选择当前文件夹';
+      list.appendChild(empty);
+    }
+    dirs.forEach(d => {
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'fm-row' + (normalizePath(state.selectedPath) === normalizePath(d.path) ? ' sel' : '');
+      row.innerHTML =
+        '<span class="fr-ic"><svg class="ic sm"><use href="#i-folder"/></svg></span>' +
+        '<span class="fr-name">' + escapeHtml(d.name) + '</span>' +
+        '<span class="fr-meta">文件夹</span>' +
+        '<span class="fr-check"><svg class="ic sm"><use href="#i-check"/></svg></span>';
+      row.onclick = () => {
+        state.selectedPath = d.path;
+        renderPicker();
+      };
+      row.ondblclick = () => {
+        state.currentPath = d.path;
+        state.selectedPath = d.path;
+        renderPicker();
+      };
+      list.appendChild(row);
+    });
+
+    // footer preview
+    const sel = normalizePath(state.selectedPath || state.currentPath);
+    document.getElementById('fmSelectedPath').textContent = sel;
+  }
+
+  // events: dialog
+  document.getElementById('dlgCloseBtn').onclick = closeDialog;
+  document.getElementById('dialogCancelBtn').onclick = closeDialog;
+  document.getElementById('openCreateBtn').onclick = () => {
+    resetForm(true);
+    openDialog();
+  };
+  document.getElementById('browseBtn').onclick = openPicker;
+
+  nameInput.addEventListener('input', () => {
+    state.nameTouched = true;
+    validateName(false);
+  });
+  nameInput.addEventListener('blur', () => {
+    state.nameTouched = true;
+    validateName(true);
+  });
+  pathInput.addEventListener('input', () => {
+    state.pathTouched = true;
+    hideFolderSummary();
+    const v = normalizePath(pathInput.value);
+    if (v && isExistingPath(v) && SPACE[v]) {
+      // manual path matching known dir still simply validates; summary is for picker
+    }
+    validatePath(false);
+  });
+  pathInput.addEventListener('blur', () => {
+    state.pathTouched = true;
+    if (pathInput.value.trim()) validatePath(true);
+  });
+
+  document.getElementById('dialogCreateBtn').onclick = () => {
+    state.nameTouched = true;
+    state.pathTouched = true;
+    const okName = validateName(true);
+    const okPath = validatePath(true);
+    if (!okName || !okPath) {
+      if (!okName) nameInput.focus();
+      else pathInput.focus();
+      return;
+    }
+    const name = nameInput.value.trim();
+    const p = normalizePath(pathInput.value);
+    pools.push({
+      name, path: p, state:'活动', active:true,
+      cap: (SPACE[p] || '182 GiB').replace('可用 ', ''),
+      free: SPACE[p] || '182 GiB', used: 12
+    });
+    renderPools(name);
+    closeDialog();
+    resetForm(true);
+    showToast('已创建存储池「' + name + '」', 'ok');
+  };
+
+  // events: picker
+  document.getElementById('fmCloseBtn').onclick = closePicker;
+  document.getElementById('fmCancelBtn').onclick = closePicker;
+  document.getElementById('fmChooseBtn').onclick = chooseCurrentFolder;
+  document.getElementById('fmUpBtn').onclick = () => {
+    const up = parentPath(state.currentPath);
+    state.currentPath = up;
+    state.selectedPath = up;
+    renderPicker();
+  };
+
+  // demo controls
+  document.getElementById('demoOpenBtn').onclick = () => {
+    if (!state.modalOpen) {
+      resetForm(true);
+      openDialog();
+    } else {
+      nameInput.focus();
+    }
+  };
+  document.getElementById('demoBrowseBtn').onclick = openPicker;
+  document.getElementById('demoResetBtn').onclick = () => {
+    pools = initialPools.map(p => Object.assign({}, p));
+    renderPools();
+    resetForm(true);
+    closePicker();
+    closeDialog();
+    openDialog();
+    showToast('演示已重置', 'ok');
+  };
+
+  // theme switch
+  document.getElementById('themeSeg').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-theme]');
+    if (!btn) return;
+    document.querySelectorAll('#themeSeg button').forEach(b => b.classList.toggle('on', b === btn));
+    appMock.classList.toggle('dark', btn.dataset.theme === 'dark');
+  });
+
+  // keyboard
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      if (state.pickerOpen) { closePicker(); e.preventDefault(); }
+      else if (state.modalOpen) { closeDialog(); e.preventDefault(); }
+    }
+    if (e.key === 'Enter' && state.pickerOpen) {
+      if (document.activeElement && document.activeElement.closest('.fm-card')) {
+        chooseCurrentFolder();
+        e.preventDefault();
+      }
+    }
+  });
+
+  // init
+  renderPools();
+  openDialog();
+})();
+</script>
+</body>
+</html>

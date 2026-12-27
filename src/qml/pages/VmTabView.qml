@@ -1,9 +1,10 @@
-// 虚拟机标签（已关机 / 已暂停 / 已保存状态，【分配】§3.3；控制台画面 P6 填充）：
-// 状态卡（名 + 徽标）+ 首选动作 + 摘要网格（8 项 4×2）+ 状态栏 + 控制台占位。
-// 门控与工具栏/菜单/库右键同源：Shell.powerActions / Shell.activeVmPowerState（Q2 归一）。
+// 虚拟机标签（对齐设计稿）：
+// - 运行中/暂停：整页内嵌 SPICE 控制台；
+// - 关机/已保存/异常：居中状态卡（图标 + 名称 + 徽标 + 说明 + 操作 + 8 项摘要 4×2）。
+// 门控与工具栏/菜单/库右键同源：Shell.powerActions / Shell.activeVmPowerState。
 import QtQuick 2.15
 import QtQuick.Layouts 1.15
-import org.deepin.dtk 1.0 as D
+import "../dtk" as D
 import "../components"
 import "."
 
@@ -47,7 +48,6 @@ Item {
         ];
     }
 
-    // 运行态主按钮：运行中→关机，已暂停→继续，其余→启动（与工具栏默认动作/门控一致）。
     readonly property string primaryActionId: {
         if (root.stateKey === "running")
             return "shutdown";
@@ -107,59 +107,113 @@ Item {
         }
     }
 
-    ColumnLayout {
+    function offMessage() {
+        switch (root.stateKey) {
+        case "saved":   return qsTr("虚拟机已保存运行状态，恢复后可继续使用。");
+        case "crashed": return qsTr("虚拟机处于异常状态，请打开设置或查看日志排查。");
+        case "unknown": return qsTr("正在读取虚拟机状态…");
+        default:        return qsTr("此虚拟机当前处于关机状态。启动后将在内嵌控制台中显示画面。");
+        }
+    }
+
+    // 运行中/暂停：整页内嵌控制台。
+    Loader {
+        objectName: "vmConsoleLoader"
         anchors.fill: parent
-        anchors.margins: Tokens.spacing(4)
-        spacing: Tokens.spacing(3)
+        active: root.consoleActive
+        sourceComponent: consoleComp
+    }
 
-        // 状态卡
-        Card {
-            Layout.fillWidth: true
-            implicitHeight: 96
-            RowLayout {
+    // 关机/已保存/异常：设计稿居中状态卡。
+    Item {
+        anchors.fill: parent
+        visible: !root.consoleActive
+
+        Rectangle {
+            id: card
+            width: Math.min(660, parent.width - 48)
+            height: Math.min(parent.height - 32, contentCol.implicitHeight + 56)
+            anchors.centerIn: parent
+            radius: Tokens.radiusMd
+            color: Tokens.surface
+            border.color: Tokens.border
+            border.width: 1
+
+            ColumnLayout {
+                id: contentCol
                 anchors.fill: parent
-                spacing: Tokens.spacing(3)
-                Rectangle {
-                    width: 48; height: 48; radius: 24
-                    color: Tokens.surface3
-                }
-                ColumnLayout {
-                    spacing: 4
-                    Text {
-                        objectName: "vmTabTitle"
-                        text: root.domain
-                        color: Tokens.textPrimary
-                        font.pixelSize: 20
-                        font.bold: true
-                    }
-                    StatusBadge {
-                        objectName: "vmTabBadge"
-                        state: root.badgeState(root.stateKey)
-                    }
-                }
-                Item { Layout.fillWidth: true }
+                anchors.leftMargin: 26
+                anchors.rightMargin: 26
+                anchors.topMargin: 26
+                anchors.bottomMargin: 24
+                spacing: 9
 
-                // 首选动作（随状态变化，门控与工具栏/菜单一致）
+                Rectangle {
+                    Layout.alignment: Qt.AlignHCenter
+                    width: 52; height: 52; radius: Tokens.radiusLg
+                    color: Tokens.surface2
+                    border.color: Tokens.border
+                    border.width: 1
+                    Icon {
+                        anchors.centerIn: parent
+                        name: root.stateKey === "saved" ? "save" : "power"
+                        size: Tokens.iconHero
+                        color: Tokens.textTertiary
+                    }
+                }
+                Text {
+                    objectName: "vmTabTitle"
+                    Layout.alignment: Qt.AlignHCenter
+                    text: root.domain
+                    color: Tokens.textPrimary
+                    font.pixelSize: Tokens.fontTitle
+                    font.bold: true
+                }
+                StatusBadge {
+                    objectName: "vmTabBadge"
+                    Layout.alignment: Qt.AlignHCenter
+                    state: root.badgeState(root.stateKey)
+                }
+                Text {
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignHCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    text: root.offMessage()
+                    color: Tokens.textSecondary
+                    font.pixelSize: Tokens.fontSmall
+                    wrapMode: Text.WordWrap
+                }
+
+                // 首选动作与辅助操作
                 RowLayout {
-                    spacing: Tokens.spacing(2)
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.topMargin: 2
+                    spacing: 8
                     D.Button {
                         objectName: "vmTabPrimaryAction"
                         visible: root.stateKey !== "saved"
                         text: root.primaryActionLabel
+                        iconName: "play"
                         highlighted: true
+                        height: Tokens.controlHeightMd
+                        leftPadding: 16; rightPadding: 16
                         onClicked: if (Shell) Shell.invokePowerAction(root.primaryActionId, root.domain)
                     }
                     D.Button {
                         objectName: "vmTabRestore"
                         visible: root.stateKey === "saved"
                         text: qsTr("恢复状态")
+                        iconName: "refresh"
                         highlighted: true
+                        height: Tokens.controlHeightMd
+                        leftPadding: 16; rightPadding: 16
                         onClicked: if (Shell) Shell.invokePowerAction("restorestate", root.domain)
                     }
                     D.Button {
                         objectName: "vmTabAbortSaved"
                         visible: root.stateKey === "saved"
                         text: qsTr("放弃保存状态")
+                        height: Tokens.controlHeightMd
                         onClicked: {
                             if (typeof Settings !== "undefined" && Settings
                                 && Settings.confirmForceOff === false) {
@@ -172,94 +226,82 @@ Item {
                     D.Button {
                         objectName: "vmTabConfig"
                         text: qsTr("虚拟机设置")
+                        iconName: "gear"
+                        height: Tokens.controlHeightMd
                         onClicked: if (Shell) Shell.configRequested()
                     }
                     D.Button {
                         objectName: "vmTabSnapshot"
                         text: qsTr("快照管理器")
+                        iconName: "camera"
+                        height: Tokens.controlHeightMd
                         onClicked: if (Shell) Shell.snapshotRequested()
                     }
                 }
-            }
-        }
 
-        // 摘要网格（4×2）
-        GridLayout {
-            objectName: "vmSummaryGrid"
-            Layout.fillWidth: true
-            columns: 4
-            rowSpacing: Tokens.spacing(2)
-            columnSpacing: Tokens.spacing(2)
-            Repeater {
-                model: root.summaryItems
-                delegate: Rectangle {
-                    objectName: "vmSummary_" + modelData.key
+                // 摘要网格（4×2）
+                GridLayout {
+                    objectName: "vmSummaryGrid"
                     Layout.fillWidth: true
-                    implicitHeight: 68
-                    radius: Tokens.radius(8)
-                    color: Tokens.surface
-                    border.color: Tokens.surface3
-                    border.width: 1
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: Tokens.spacing(2)
-                        spacing: 2
-                        Text {
-                            text: modelData.title
-                            color: Tokens.textSecondary
-                            font.pixelSize: 11
-                        }
-                        Text {
-                            objectName: "vmSummaryValue_" + modelData.key
-                            text: root.summaryValue(modelData.key)
-                            color: Tokens.textPrimary
-                            font.pixelSize: 13
+                    Layout.topMargin: 6
+                    columns: 4
+                    rowSpacing: 8
+                    columnSpacing: 8
+                    Repeater {
+                        model: root.summaryItems
+                        delegate: Rectangle {
+                            objectName: "vmSummary_" + modelData.key
                             Layout.fillWidth: true
-                            elide: Text.ElideRight
+                            Layout.preferredHeight: 52
+                            radius: Tokens.radiusMd
+                            color: Tokens.surface2
+                            border.color: Tokens.border
+                            border.width: 1
+                            ColumnLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 10
+                                anchors.topMargin: 8
+                                anchors.bottomMargin: 8
+                                spacing: 2
+                                Text {
+                                    text: modelData.title
+                                    color: Tokens.textTertiary
+                                    font.pixelSize: Tokens.fontCaption
+                                }
+                                Text {
+                                    objectName: "vmSummaryValue_" + modelData.key
+                                    text: root.summaryValue(modelData.key)
+                                    color: Tokens.textPrimary
+                                    font.pixelSize: Tokens.fontLabel
+                                    font.bold: true
+                                    Layout.fillWidth: true
+                                    elide: Text.ElideRight
+                                }
+                            }
                         }
                     }
                 }
             }
         }
+    }
 
-        // 控制台（P6）：运行中/暂停时载入内嵌画面；关机/其他状态保留占位提示。
-        Loader {
-            objectName: "vmConsoleLoader"
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            active: root.consoleActive
-            sourceComponent: consoleComp
-        }
-        Rectangle {
-            objectName: "vmTabConsolePlaceholder"
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            visible: !root.consoleActive
-            radius: Tokens.radius(8)
-            color: Tokens.surface2
-            border.color: Tokens.surface3
-            border.width: 1
-            Text {
-                anchors.centerIn: parent
-                text: qsTr("控制台画面将在虚拟机启动后显示")
-                color: Tokens.textTertiary
-                font.pixelSize: 13
+    // 占位对象与状态文案（保持既有对象树契约，不占视觉空间）。
+    Rectangle {
+        objectName: "vmTabConsolePlaceholder"
+        visible: false
+        width: 0; height: 0
+    }
+    Text {
+        objectName: "vmTabStatusText"
+        visible: false
+        text: {
+            switch (root.stateKey) {
+            case "running": return qsTr("虚拟机运行中")
+            case "paused":  return qsTr("虚拟机已暂停")
+            case "saved":   return qsTr("虚拟机已保存状态")
+            default:        return qsTr("虚拟机未运行")
             }
-        }
-
-        // 状态栏文案（随电源态变化）
-        Text {
-            objectName: "vmTabStatusText"
-            text: {
-                switch (root.stateKey) {
-                case "running": return qsTr("虚拟机运行中")
-                case "paused":  return qsTr("虚拟机已暂停")
-                case "saved":   return qsTr("虚拟机已保存状态")
-                default:        return qsTr("虚拟机未运行")
-                }
-            }
-            color: Tokens.textTertiary
-            font.pixelSize: 12
         }
     }
 

@@ -2,7 +2,7 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import org.deepin.dtk 1.0 as D
+import "../../dtk" as D
 import "../../components"
 
 Item {
@@ -11,10 +11,13 @@ Item {
 
     function folderChoices() {
         var _lang = (typeof I18n !== "undefined" && I18n) ? I18n.languageMode : "";
-        var choices = [{ name: "", label: qsTr("未分类") }];
+        var choices = [{ name: "", label: qsTr("不归入文件夹") }];
         var folders = (typeof WizardCtl !== "undefined" && WizardCtl) ? WizardCtl.folders : [];
+        var labels = (typeof WizardCtl !== "undefined" && WizardCtl
+                      && WizardCtl.folderLabels && WizardCtl.folderLabels.length === folders.length)
+                     ? WizardCtl.folderLabels : folders;
         for (var i = 0; i < folders.length; ++i)
-            choices.push({ name: folders[i], label: folders[i] });
+            choices.push({ name: folders[i], label: labels[i] });
         return choices;
     }
     function folderIndex() {
@@ -45,7 +48,7 @@ Item {
         Text {
             text: qsTr("名称和位置")
             color: Tokens.textPrimary
-            font.pixelSize: 16
+            font.pixelSize: Tokens.fontSubtitle
             font.bold: true
         }
 
@@ -55,17 +58,34 @@ Item {
                 label: qsTr("虚拟机名称")
                 TextField {
                     objectName: "wizardName"
+                    Accessible.name: qsTr("虚拟机名称")
                     Layout.fillWidth: true
-                    placeholderText: qsTr("字母、数字、点、下划线、连字符")
+                    selectByMouse: true
+                    placeholderText: qsTr("例如 win11-lab")
                     text: WizardCtl ? WizardCtl.name : ""
+                    validator: RegularExpressionValidator {
+                        regularExpression: /[A-Za-z0-9._-]*/
+                    }
                     onTextChanged: if (WizardCtl && text !== WizardCtl.name)
                                        WizardCtl.name = text
+                }
+                Text {
+                    objectName: "wizardNameHint"
+                    Layout.fillWidth: true
+                    text: (WizardCtl && WizardCtl.nameError !== "")
+                          ? WizardCtl.nameError
+                          : qsTr("仅支持英文字母、数字、点、下划线和连字符（不支持中文和空格）")
+                    color: (WizardCtl && WizardCtl.nameError !== "")
+                           ? Tokens.danger : Tokens.textSecondary
+                    font.pixelSize: Tokens.fontSmall
+                    wrapMode: Text.Wrap
                 }
             }
             FieldRow {
                 label: qsTr("所属文件夹")
                 ComboBox {
                     objectName: "wizardFolder"
+                    Accessible.name: qsTr("所属文件夹")
                     Layout.fillWidth: true
                     model: root.folderChoices()
                     textRole: "label"
@@ -81,6 +101,7 @@ Item {
                 label: qsTr("存储位置")
                 ComboBox {
                     objectName: "wizardPool"
+                    Accessible.name: qsTr("存储位置")
                     Layout.fillWidth: true
                     model: WizardCtl ? WizardCtl.pools : []
                     textRole: "name"
@@ -95,6 +116,7 @@ Item {
                 label: qsTr("磁盘格式")
                 ComboBox {
                     objectName: "wizardDiskFormat"
+                    Accessible.name: qsTr("磁盘格式")
                     Layout.fillWidth: true
                     model: ["qcow2", "raw"]
                     currentIndex: (WizardCtl && WizardCtl.diskFormat === "raw") ? 1 : 0
@@ -111,7 +133,7 @@ Item {
             Layout.fillWidth: true
             text: WizardCtl ? WizardCtl.poolHint : ""
             color: Tokens.textSecondary
-            font.pixelSize: 12
+            font.pixelSize: Tokens.fontSmall
             wrapMode: Text.Wrap
         }
         CollapsibleHelp {

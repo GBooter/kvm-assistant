@@ -3,12 +3,18 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonValue>
 #include <QStandardPaths>
 
 namespace vmorg {
+
+QString folderId(const Folder &folder)
+{
+    return folder.id.isEmpty() ? folder.name : folder.id;
+}
 
 QJsonObject toJson(const Data &data)
 {
@@ -18,8 +24,11 @@ QJsonObject toJson(const Data &data)
     QJsonArray folders;
     for (const Folder &folder : data.folders) {
         QJsonObject item;
+        item.insert(QStringLiteral("id"), folderId(folder));
         item.insert(QStringLiteral("name"), folder.name);
         item.insert(QStringLiteral("color"), folder.color);
+        if (!folder.parent.isEmpty())
+            item.insert(QStringLiteral("parent"), folder.parent);
         folders.append(item);
     }
     root.insert(QStringLiteral("folders"), folders);
@@ -55,15 +64,35 @@ bool fromJson(const QJsonObject &root, Data *out)
 
     Data result;
     const QJsonArray folders = root.value(QStringLiteral("folders")).toArray();
+    QVector<bool> legacyEntry;
+    QHash<QString, QString> legacyNameToId;
     for (const QJsonValue &value : folders) {
         const QJsonObject item = value.toObject();
         const QString name = item.value(QStringLiteral("name")).toString();
         if (name.isEmpty() || name == QStringLiteral("未分类"))
             continue;
+        const QString explicitId = item.value(QStringLiteral("id")).toString();
         Folder folder;
         folder.name = name;
         folder.color = item.value(QStringLiteral("color")).toString();
+        folder.id = explicitId.isEmpty() ? name : explicitId;
+        folder.parent = item.value(QStringLiteral("parent")).toString();
+        if (folder.parent == folder.id)
+            folder.parent.clear();
         result.folders.append(folder);
+        legacyEntry.append(explicitId.isEmpty());
+        if (!legacyNameToId.contains(name))
+            legacyNameToId.insert(name, folder.id);
+    }
+
+    // 2.0.0-5 及更早数据：没有 id 字段，parent 存的是父文件夹名称；归一化为父级 id。
+    // 新数据显式写 id，parent 已是父级 id，保持原样。
+    for (int i = 0; i < result.folders.size() && i < legacyEntry.size(); ++i) {
+        Folder &folder = result.folders[i];
+        if (!legacyEntry.at(i) || folder.parent.isEmpty())
+            continue;
+        if (legacyNameToId.contains(folder.parent))
+            folder.parent = legacyNameToId.value(folder.parent);
     }
 
     const QJsonObject assignments = root.value(QStringLiteral("assignments")).toObject();
@@ -89,7 +118,8 @@ bool fromJson(const QJsonObject &root, Data *out)
     return true;
 }
 
-QString validateFolderName(const QString &name, const QVector<Folder> &existing)
+QString validateFolderName(const QString &name, const QVector<Folder> &existing,
+                           const QString &parent)
 {
     const QString trimmed = name.trimmed();
     if (trimmed.isEmpty())
@@ -97,8 +127,8 @@ QString validateFolderName(const QString &name, const QVector<Folder> &existing)
     if (trimmed == QStringLiteral("未分类") || trimmed == QStringLiteral("全部虚拟机"))
         return QStringLiteral("该名称为系统保留，不可用作文件夹名");
     for (const Folder &folder : existing) {
-        if (folder.name == trimmed)
-            return QStringLiteral("已存在同名文件夹");
+        if (folder.name == trimmed && folder.parent == parent)
+            return QStringLiteral("该文件夹下已存在同名文件夹");
     }
     return QString();
 }

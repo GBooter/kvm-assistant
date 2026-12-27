@@ -182,6 +182,8 @@ static void testAptFallback()
     check(!isKvmPackage(QStringLiteral("bash")), "bash not in set");
     check(validAptPackages({}), "empty list = whole set");
     check(validAptPackages({QStringLiteral("ovmf")}), "single whitelisted ok");
+    check(!isKvmPackage(QStringLiteral("virt-viewer")), "viewer is not in core install set");
+    check(validAptPackages({QStringLiteral("virt-viewer")}), "viewer whitelisted for auto install");
     check(!validAptPackages({QStringLiteral("bash")}), "reject non-whitelisted");
     check(!validAptPackages({QStringLiteral("ovmf"), QStringLiteral("bash")}),
           "reject mixed list");
@@ -191,6 +193,8 @@ static void testAptFallback()
     check(install.at(0) == QStringLiteral("/usr/bin/apt-get") && install.at(1) == QStringLiteral("-y")
               && install.at(4) == QStringLiteral("install") && install.at(5) == QStringLiteral("--"),
           "apt install argv prefix");
+    const QStringList viewerInstall = aptArgv(true, {QStringLiteral("virt-viewer")});
+    check(viewerInstall.last() == QStringLiteral("virt-viewer"), "viewer reaches apt argv");
     const QStringList remove = aptArgv(false, {QStringLiteral("ovmf")});
     check(remove.at(4) == QStringLiteral("remove") && remove.last() == QStringLiteral("ovmf")
               && remove.size() == 7, "apt remove target");

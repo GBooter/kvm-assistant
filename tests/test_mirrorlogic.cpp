@@ -108,6 +108,12 @@ static void testRewrite()
     check(mirrorlogic::rewriteSourcesList(input, QStringLiteral("http://mirrors.ustc.edu.cn/deepin/beige"))
               .isEmpty(),
           "rewrite rejects http base");
+
+    // 没有任何 crimson 行时必须返回空串，避免 helper 原样写回并报告“切换成功”。
+    const QString noCrimson =
+        QStringLiteral("deb https://example.com/debian bookworm main\n");
+    check(mirrorlogic::rewriteSourcesList(noCrimson, base).isEmpty(),
+          "rewrite returns empty when sources.list has no crimson source");
 }
 
 int main(int argc, char *argv[])

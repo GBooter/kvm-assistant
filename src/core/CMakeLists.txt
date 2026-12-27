@@ -8,11 +8,9 @@
 set(CORE_SOURCES
     # ---- base：纯逻辑（无 QtWidgets；appconfig 仅依赖 Dtk::Core/DConfig）----
     ${CMAKE_CURRENT_SOURCE_DIR}/../base/appconfig.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/../base/uitokens.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../base/envdetector.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../base/packagekitservice.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../base/prefetchlogic.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/../base/versioninfo.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../base/helperclient.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../base/setupstate.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../base/setuporchestrator.cpp
@@ -20,9 +18,9 @@ set(CORE_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/../base/xmlbuilder.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../base/capabilitytable.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../base/viewerlauncher.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/../base/viewersession.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../base/sharelogic.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../base/wizardlogic.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../base/isoaccess.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../base/vmstate.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../base/vmorganization.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../base/libvirttypes.cpp
@@ -39,7 +37,6 @@ set(CORE_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/../base/poolpolicy.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../base/envmanagerlogic.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../base/mirrorlogic.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/../base/mirrorprobe.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../base/downloadlogic.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../base/aria2client.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../base/aria2engine.cpp

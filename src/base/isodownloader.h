@@ -36,7 +36,8 @@ private:
     void poll();
     void complete();
     void fail(const QString &error);
-    void cleanupDir();
+    void cleanupDir(const QString &dir);
+    static void cleanupStaleDownloadDirs();
 
     Aria2Engine *m_engine = nullptr;
     QTimer *m_pollTimer = nullptr;

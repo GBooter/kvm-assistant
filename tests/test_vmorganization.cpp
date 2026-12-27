@@ -46,6 +46,59 @@ static void testRoundTrip()
     check(back.order == data.order, "order roundtrip");
     check(back.favorites == data.favorites, "favorites roundtrip");
 
+    // 同级重名校验：不同父级下允许同名；同一父级下拒绝；旧版 parent 名称可迁移为 id。
+    Data siblings;
+    Folder rootA;
+    rootA.name = QStringLiteral("A");
+    rootA.id = QStringLiteral("A");
+    Folder childA;
+    childA.name = QStringLiteral("X");
+    childA.id = QStringLiteral("X");
+    childA.parent = QStringLiteral("A");
+    Folder rootB;
+    rootB.name = QStringLiteral("B");
+    rootB.id = QStringLiteral("B");
+    siblings.folders << rootA << childA << rootB;
+    check(validateFolderName(QStringLiteral("X"), siblings.folders).isEmpty(),
+          "same name under another parent allowed");
+    check(!validateFolderName(QStringLiteral("X"), siblings.folders, QStringLiteral("A")).isEmpty(),
+          "duplicate sibling under same parent rejected");
+    {
+        QJsonObject legacy;
+        legacy.insert(QStringLiteral("version"), 1);
+        QJsonArray fs;
+        QJsonObject p;
+        p.insert(QStringLiteral("name"), QStringLiteral("父"));
+        p.insert(QStringLiteral("color"), QString());
+        QJsonObject c;
+        c.insert(QStringLiteral("name"), QStringLiteral("子"));
+        c.insert(QStringLiteral("color"), QString());
+        c.insert(QStringLiteral("parent"), QStringLiteral("父"));
+        fs.append(p);
+        fs.append(c);
+        legacy.insert(QStringLiteral("folders"), fs);
+        Data legacyBack;
+        check(fromJson(legacy, &legacyBack), "legacy parent name json ok");
+        check(legacyBack.folders.size() == 2, "legacy folders count");
+        check(legacyBack.folders.at(0).id == QStringLiteral("父"), "legacy id fallback name");
+        check(legacyBack.folders.at(1).parent == QStringLiteral("父"),
+              "legacy parent name normalized to id");
+    }
+
+    // 嵌套文件夹 parent 字段往返；旧数据缺 parent 时回退顶层。
+    Data nested;
+    Folder top;
+    top.name = QStringLiteral("父级");
+    Folder child;
+    child.name = QStringLiteral("子级");
+    child.parent = QStringLiteral("父级");
+    nested.folders << top << child;
+    Data nestedBack;
+    check(fromJson(toJson(nested), &nestedBack), "nested json ok");
+    check(nestedBack.folders.size() == 2, "nested folders count");
+    check(nestedBack.folders.at(0).parent.isEmpty(), "top folder parent empty");
+    check(nestedBack.folders.at(1).parent == QStringLiteral("父级"), "subfolder parent roundtrip");
+
     // 空字符串不应落盘。
     Data withEmpty;
     withEmpty.order << QString() << QStringLiteral("vm-x");

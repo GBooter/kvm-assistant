@@ -11,10 +11,13 @@ Rectangle {
     property string kind: "warning"
     property string message: ""
     property alias action: actionSlot.data
-    radius: Tokens.radius(8)
+    radius: Tokens.radiusMd
     color: bgFor(kind)
     border.color: fgFor(kind); border.width: 1
     implicitHeight: row.implicitHeight + Tokens.spacing(3)
+    // 无障碍：提示条作为静态文本暴露整条消息（内部 Text 仅显示，不含语义）
+    Accessible.role: Accessible.StaticText
+    Accessible.name: root.message
 
     RowLayout {
         id: row
@@ -25,7 +28,7 @@ Rectangle {
             objectName: "bannerText"
             text: root.message
             color: fgFor(root.kind)
-            font.pixelSize: 13
+            font.pixelSize: Tokens.fontLabel
             Layout.fillWidth: true
             wrapMode: Text.Wrap
         }

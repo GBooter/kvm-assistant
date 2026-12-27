@@ -61,6 +61,33 @@ void PowerModel::updateState(vmstate::PowerState state, bool hasSavedState)
     emit layoutChanged();
 }
 
+QString PowerModel::labelFor(const QString &itemId) const
+{
+    for (const Row &row : m_rows) {
+        if (row.id == itemId)
+            return console::actionLabel(row.action, m_state);
+    }
+    return {};
+}
+
+bool PowerModel::enabledFor(const QString &itemId) const
+{
+    for (const Row &row : m_rows) {
+        if (row.id == itemId)
+            return row.enabled;
+    }
+    return false;
+}
+
+bool PowerModel::dangerFor(const QString &itemId) const
+{
+    for (const Row &row : m_rows) {
+        if (row.id == itemId)
+            return row.danger;
+    }
+    return false;
+}
+
 QString PowerModel::defaultActionId() const
 {
     switch (m_state) {

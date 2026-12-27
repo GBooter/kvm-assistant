@@ -4,6 +4,7 @@
 #include "view/vmlistmodel.h"
 
 #include <QCoreApplication>
+#include <QSignalSpy>
 
 #include <cstdio>
 
@@ -131,10 +132,47 @@ static void testModel()
     check(model.rowCount() == 0, "clear resets rows");
 }
 
+static void testSnapshotDiff()
+{
+    DomainInfo vm;
+    vm.name = QStringLiteral("vm");
+    vm.state = PowerState::Shutoff;
+    vm.vcpu = 2;
+    vm.memoryMiB = 2048;
+
+    Snapshot snapshot;
+    snapshot.domains << vm;
+    VmListModel model;
+    model.setSnapshot(snapshot);
+
+    QSignalSpy resetSpy(&model, &QAbstractItemModel::modelReset);
+    QSignalSpy dataSpy(&model, &QAbstractItemModel::dataChanged);
+
+    model.setSnapshot(snapshot);
+    check(resetSpy.count() == 0, "unchanged snapshot does not reset model");
+    check(dataSpy.count() == 0, "unchanged snapshot emits no dataChanged");
+
+    snapshot.domains[0].state = PowerState::Running;
+    snapshot.domains[0].ip = QStringLiteral("192.168.122.9");
+    model.setSnapshot(snapshot);
+    check(resetSpy.count() == 0, "state/ip change does not reset model");
+    check(dataSpy.count() >= 1, "state/ip change emits dataChanged");
+    check(cell(model, 0, VmListModel::StateRole) == QLatin1String("running"),
+          "state role updated after diff");
+
+    DomainInfo second;
+    second.name = QStringLiteral("second");
+    second.state = PowerState::Shutoff;
+    snapshot.domains << second;
+    model.setSnapshot(snapshot);
+    check(resetSpy.count() == 1, "structure change resets model");
+}
+
 int main(int argc, char *argv[])
 {
     QCoreApplication app(argc, argv);
     testModel();
+    testSnapshotDiff();
     std::printf("%s: vmlistmodel %d checks, %d failures\n",
                 failures ? "FAIL" : "PASS", checks, failures);
     return failures ? 1 : 0;

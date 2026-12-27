@@ -2,6 +2,8 @@
 
 #include "base/appconfig.h"
 #include "base/errorl10n.h"
+#include "base/helperclient.h"
+#include "base/wizardlogic.h"
 #include "base/isodownloader.h"
 #include "base/libvirtservice.h"
 #include "base/settingslogic.h"
@@ -25,9 +27,49 @@ namespace {
 constexpr char FAVORITE_KEY[] = "iso/favorites";
 constexpr char RECENT_KEY[] = "iso/recent";
 constexpr char EXTRA_DIRS_KEY[] = "iso/extraDirs";
+constexpr char SCAN_DIRS_INITIALIZED_KEY[] = "iso/scanDirsInitialized";
 constexpr qint64 GiB = 1024LL * 1024 * 1024;
 constexpr int RECENT_LIMIT = 10;
 constexpr int SCAN_LIMIT = 200;
+
+void appendSignatureField(QString *signature, const QString &value)
+{
+    signature->append(QString::number(value.size()));
+    signature->append(QLatin1Char(':'));
+    signature->append(value);
+    signature->append(QLatin1Char(';'));
+}
+
+QString poolSignature(const QVector<libvirtdata::PoolDetail> &pools)
+{
+    QString signature;
+    signature.reserve(256);
+    for (const libvirtdata::PoolDetail &pool : pools) {
+        appendSignatureField(&signature, pool.name);
+        appendSignatureField(&signature, pool.path);
+        signature.append(QString::number(pool.active));
+        signature.append(QLatin1Char(';'));
+        signature.append(QString::number(pool.autostart));
+        signature.append(QLatin1Char(';'));
+        signature.append(QString::number(pool.capacityGiB));
+        signature.append(QLatin1Char(';'));
+        signature.append(QString::number(pool.availableGiB));
+        signature.append(QLatin1Char(';'));
+        for (const libvirtdata::PoolVolumeInfo &volume : pool.volumes) {
+            appendSignatureField(&signature, volume.name);
+            appendSignatureField(&signature, volume.path);
+            appendSignatureField(&signature, volume.format);
+            signature.append(QString::number(volume.capacityGiB));
+            signature.append(QLatin1Char(';'));
+            signature.append(QString::number(volume.allocationGiB));
+            signature.append(QLatin1Char(';'));
+            for (const QString &user : volume.usedBy)
+                appendSignatureField(&signature, user);
+        }
+        signature.append(QLatin1Char('|'));
+    }
+    return signature;
+}
 
 QStringList readStringList(const char *key)
 {
@@ -67,6 +109,13 @@ IsoController::IsoController(LibvirtService *libvirt, AppConfig *config, QObject
         connect(m_libvirt, &LibvirtService::readFailed,
                 this, &IsoController::onReadFailed);
     }
+    if (m_config) {
+        // 首选项改动扫描目录后立即重新扫描（不再依赖用户手动「刷新」或切换标签）。
+        connect(m_config, &AppConfig::changed, this, [this](const QString &key) {
+            if (key == QLatin1String("isoScanDirs"))
+                refresh();
+        });
+    }
 }
 
 IsoController::~IsoController()
@@ -78,15 +127,26 @@ IsoController::~IsoController()
 void IsoController::setScanDirsOverride(const QStringList &dirs)
 {
     m_scanOverride = dirs;
+    m_scanOverrideActive = true;
+}
+
+void IsoController::clearScanDirsOverride()
+{
+    m_scanOverride.clear();
+    m_scanOverrideActive = false;
 }
 
 QStringList IsoController::scanDirs() const
 {
-    if (!m_scanOverride.isEmpty())
+    if (m_scanOverrideActive)
         return m_scanOverride;
     const QStringList configured = m_config ? m_config->isoScanDirs() : QStringList();
     const QStringList legacy = readStringList(EXTRA_DIRS_KEY);
-    return settingslogic::mergeScanDirs(isolibrary::defaultScanDirs(), configured, legacy);
+    QSettings settings;
+    const bool initialized = settings.value(QLatin1String(SCAN_DIRS_INITIALIZED_KEY), false).toBool();
+    // 唯一来源：配置列表（含显式删空）；首次运行才回退可见默认行，不再隐式追加默认目录。
+    return settingslogic::effectiveScanDirs(configured, legacy,
+                                            isolibrary::defaultScanDirs(), initialized);
 }
 
 QVariantList IsoController::pools() const
@@ -256,8 +316,28 @@ QVariantMap IsoController::viewToMap(const EntryView &view) const
 void IsoController::refreshInternal()
 {
     QStringList warnings;
-    m_scanned = isolibrary::scanDirectories(scanDirs(), SCAN_LIMIT, &warnings);
+    const QStringList dirs = scanDirs();
+    m_scanned = isolibrary::scanDirectories(dirs, SCAN_LIMIT, &warnings);
     m_warnings = warnings;
+
+    // 每个生效扫描目录的实时状态：是否存在 + 第一层 .iso 数量（首选项 / 镜像库共用）。
+    m_scanDirStatus.clear();
+    for (const QString &dirPath : dirs) {
+        QDir dir(dirPath);
+        const bool exists = dir.exists();
+        int isoCount = 0;
+        if (exists) {
+            isoCount = dir.entryList({QStringLiteral("*.iso"), QStringLiteral("*.ISO")},
+                                     QDir::Files | QDir::Readable).size();
+        }
+        QVariantMap status;
+        status.insert(QStringLiteral("path"), dirPath);
+        status.insert(QStringLiteral("exists"), exists);
+        status.insert(QStringLiteral("isoCount"), isoCount);
+        m_scanDirStatus.append(status);
+    }
+    emit scanDirStatusChanged();
+
     m_allEntries.clear();
     QSet<QString> seen;
     for (const isolibrary::IsoEntry &entry : m_scanned) {
@@ -302,8 +382,6 @@ void IsoController::refreshInternal()
     m_loaded = true;
     rebuildViews();
     rebuildVisible();
-    if (m_libvirt)
-        m_libvirt->requestPools();
 }
 
 void IsoController::rebuildViews()
@@ -468,6 +546,9 @@ void IsoController::updateSelected()
 void IsoController::refresh()
 {
     refreshInternal();
+    // 池列表只在显式刷新时请求一次；onPoolsReady 不再回环请求，避免无限刷新。
+    if (m_libvirt)
+        m_libvirt->requestPools();
     QString status = QStringLiteral("共 %1 个 ISO").arg(m_views.size());
     if (!m_warnings.isEmpty())
         status += QStringLiteral("；%1").arg(m_warnings.join(QStringLiteral("；")));
@@ -739,7 +820,9 @@ QString IsoController::insertIso(const QString &domain, const QString &isoPath)
         updated.mountedIso = isoInfo.absoluteFilePath();
         m_detailCache.insert(domain, updated);
     }
-    recordRecent(isoInfo.absoluteFilePath());
+    EntryView mountedView;
+    if (findView(isoInfo.absoluteFilePath(), &mountedView))
+        recordRecent(isoInfo.absoluteFilePath());
     rebuildViews();
     rebuildVisible();
     setStatus(QStringLiteral("已将「%1」插入到「%2」的光驱")
@@ -817,6 +900,9 @@ QString IsoController::deleteIsoVolume(const QString &poolName, const QString &v
 
 void IsoController::onPoolsReady(QVector<libvirtdata::PoolDetail> pools)
 {
+    // 相同池数据不重复扫描；否则 refreshInternal → requestPools → poolsReady 会自触发。
+    if (m_poolsLoaded && poolSignature(pools) == poolSignature(m_pools))
+        return;
     m_pools = pools;
     m_poolsLoaded = true;
     emit poolsChanged();
@@ -873,8 +959,11 @@ void IsoController::onImportProgress(int percent, const QString &message)
 void IsoController::onIsoImported(bool ok, const QString &sourcePath, const QString &volumePath)
 {
     if (!m_importing && !m_downloadImporting) {
-        if (ok)
+        if (ok) {
             refreshInternal();
+            if (m_libvirt)
+                m_libvirt->requestPools();
+        }
         return;
     }
     const bool fromDownload = m_downloadImporting && sourcePath == m_pendingImportPath;
@@ -900,6 +989,8 @@ void IsoController::onIsoImported(bool ok, const QString &sourcePath, const QStr
                                    .fileName());
         }
         refreshInternal();
+        if (m_libvirt)
+            m_libvirt->requestPools();
         setStatus(message);
     } else {
         const QString message = fromDownload
@@ -965,6 +1056,8 @@ void IsoController::onOperationFinished(bool ok, const QString &message)
     m_pendingDeleteVolume.clear();
     if (ok) {
         refreshInternal();
+        if (m_libvirt)
+            m_libvirt->requestPools();
         setStatus(message.isEmpty() ? QStringLiteral("已删除 ISO 卷：%1").arg(volume)
                                     : message);
     } else {
@@ -980,4 +1073,107 @@ void IsoController::onReadFailed(const QString &target, const QString &message)
     const QString text = QStringLiteral("%1读取失败：%2").arg(target, message);
     setStatus(text);
     emit actionRejected(text);
+}
+
+QVariantMap IsoController::inspectIsoDrop(const QVariantList &urls) const
+{
+    QList<QUrl> list;
+    for (const QVariant &v : urls) {
+        QUrl url = v.toUrl();
+        if (!url.isValid())
+            url = QUrl(v.toString());
+        list << url;
+    }
+    const QString err = wizardlogic::dropIsoError(list);
+    QVariantMap out;
+    out.insert(QStringLiteral("ok"), err.isEmpty());
+    out.insert(QStringLiteral("error"), err);
+    out.insert(QStringLiteral("path"), err.isEmpty() ? list.constFirst().toLocalFile() : QString());
+    return out;
+}
+
+QVariantMap IsoController::checkIsoAccess(const QString &path) const
+{
+    const isoaccess::AccessInfo info = isoaccess::inspect(path);
+    QVariantMap map;
+    map.insert(QStringLiteral("path"), info.path);
+    map.insert(QStringLiteral("exists"), info.exists);
+    map.insert(QStringLiteral("isIso"), info.isIso);
+    map.insert(QStringLiteral("readable"), info.accessible);
+    map.insert(QStringLiteral("qemuUser"), info.qemuUser);
+    map.insert(QStringLiteral("requiresAdmin"), info.requiresAdmin);
+    map.insert(QStringLiteral("message"), isoaccess::errorText(info));
+    map.insert(QStringLiteral("summary"), isoaccess::permissionSummary(info));
+    return map;
+}
+
+void IsoController::grantIsoAccess(const QString &path)
+{
+    if (m_isoGranting)
+        return;
+    const isoaccess::AccessInfo info = isoaccess::inspect(path);
+    if (info.accessible) {
+        emit isoAccessFinished(info.path, true, QString());
+        return;
+    }
+    if (!info.exists || !info.isIso) {
+        emit isoAccessFinished(info.path, false, isoaccess::errorText(info));
+        return;
+    }
+    if (!info.requiresAdmin) {
+        QString err;
+        if (!isoaccess::grantUnprivileged(info, &err)) {
+            emit isoAccessFinished(info.path, false,
+                                   err.isEmpty() ? QStringLiteral("授权失败") : err);
+            return;
+        }
+        const isoaccess::AccessInfo after = isoaccess::inspect(info.path);
+        if (after.accessible) {
+            emit isoAccessFinished(info.path, true, QString());
+        } else {
+            emit isoAccessFinished(
+                info.path, false,
+                QStringLiteral("已设置 ACL，但 QEMU 仍无法读取（可能受 AppArmor 或挂载限制）"));
+        }
+        return;
+    }
+    if (!m_isoAccessHelper) {
+        m_isoAccessHelper = new HelperClient(this);
+        connect(m_isoAccessHelper, &HelperClient::finished, this,
+                [this](HelperClient::Result result, const QString &output, const QString &error) {
+                    Q_UNUSED(output)
+                    if (!m_isoGranting)
+                        return;
+                    m_isoGranting = false;
+                    const QString grantedPath = m_isoGrantPath;
+                    m_isoGrantPath.clear();
+                    if (result == HelperClient::Result::Cancelled) {
+                        emit isoAccessFinished(grantedPath, false,
+                                               QStringLiteral("已取消授权，QEMU 仍无法读取该 ISO。"));
+                        return;
+                    }
+                    if (result == HelperClient::Result::Failed) {
+                        emit isoAccessFinished(
+                            grantedPath, false,
+                            error.isEmpty() ? QStringLiteral("授权失败，请检查系统 ACL 支持或安全策略。")
+                                            : error);
+                        return;
+                    }
+                    const isoaccess::AccessInfo after = isoaccess::inspect(grantedPath);
+                    if (after.accessible) {
+                        emit isoAccessFinished(grantedPath, true, QString());
+                    } else {
+                        emit isoAccessFinished(
+                            grantedPath, false,
+                            QStringLiteral("已设置 ACL，但 QEMU 仍无法读取（可能受 AppArmor 或挂载限制）"));
+                    }
+                });
+    }
+    m_isoGranting = true;
+    m_isoGrantPath = info.path;
+    if (!m_isoAccessHelper->grantIsoAccess(info.path)) {
+        m_isoGranting = false;
+        m_isoGrantPath.clear();
+        emit isoAccessFinished(info.path, false, QStringLiteral("无法启动系统授权助手"));
+    }
 }

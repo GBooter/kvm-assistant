@@ -1,0 +1,120 @@
+Test project /media/Nano/Date1/AI-Date/WorkBuddy-Date/KVM虚拟机助手/build-release-2.0.14
+      Start  1: appconfig
+ 1/57 Test  #1: appconfig ........................   Passed    0.04 sec
+      Start  2: vmorganization
+ 2/57 Test  #2: vmorganization ...................   Passed    0.01 sec
+      Start  3: settingslogic
+ 3/57 Test  #3: settingslogic ....................   Passed    0.01 sec
+      Start  4: envdetector
+ 4/57 Test  #4: envdetector ......................   Passed    0.06 sec
+      Start  5: packagekitservice
+ 5/57 Test  #5: packagekitservice ................   Passed    0.03 sec
+      Start  6: helper
+ 6/57 Test  #6: helper ...........................   Passed    0.01 sec
+      Start  7: orchestrator
+ 7/57 Test  #7: orchestrator .....................   Passed    0.03 sec
+      Start  8: xmlbuilder
+ 8/57 Test  #8: xmlbuilder .......................   Passed    0.01 sec
+      Start  9: capabilitytable
+ 9/57 Test  #9: capabilitytable ..................   Passed    0.01 sec
+      Start 10: viewerlauncher
+10/57 Test #10: viewerlauncher ...................   Passed    0.01 sec
+      Start 11: console
+11/57 Test #11: console ..........................   Passed    0.01 sec
+      Start 12: powercontrol
+12/57 Test #12: powercontrol .....................   Passed    0.01 sec
+      Start 13: isocontrol
+13/57 Test #13: isocontrol .......................   Passed    0.01 sec
+      Start 14: startup-sequence
+14/57 Test #14: startup-sequence .................   Passed    0.01 sec
+      Start 15: sharelogic
+15/57 Test #15: sharelogic .......................   Passed    0.03 sec
+      Start 16: wizardlogic
+16/57 Test #16: wizardlogic ......................   Passed    0.01 sec
+      Start 17: vmstate
+17/57 Test #17: vmstate ..........................   Passed    0.01 sec
+      Start 18: libvirtmapping
+18/57 Test #18: libvirtmapping ...................   Passed    0.01 sec
+      Start 19: libvirtreader
+19/57 Test #19: libvirtreader ....................   Passed    0.04 sec
+      Start 20: vmlistmodel
+20/57 Test #20: vmlistmodel ......................   Passed    0.01 sec
+      Start 21: libvirtservice
+21/57 Test #21: libvirtservice ...................   Passed    0.03 sec
+      Start 22: libvirtwriter
+22/57 Test #22: libvirtwriter ....................   Passed    0.02 sec
+      Start 23: libvirtwrite
+23/57 Test #23: libvirtwrite .....................   Passed    3.44 sec
+      Start 24: osidentity
+24/57 Test #24: osidentity .......................   Passed    0.01 sec
+      Start 25: snapshotlogic
+25/57 Test #25: snapshotlogic ....................   Passed    0.01 sec
+      Start 26: configtransaction
+26/57 Test #26: configtransaction ................   Passed    0.01 sec
+      Start 27: poolpolicy
+27/57 Test #27: poolpolicy .......................   Passed    0.01 sec
+      Start 28: envmanagerlogic
+28/57 Test #28: envmanagerlogic ..................   Passed    0.02 sec
+      Start 29: snapshotwrite
+29/57 Test #29: snapshotwrite ....................   Passed    0.16 sec
+      Start 30: resize
+30/57 Test #30: resize ...........................   Passed    0.73 sec
+      Start 31: domaincopy
+31/57 Test #31: domaincopy .......................   Passed    0.01 sec
+      Start 32: clone-migrate
+32/57 Test #32: clone-migrate ....................   Passed    0.89 sec
+      Start 33: vmconfiglogic
+33/57 Test #33: vmconfiglogic ....................   Passed    0.01 sec
+      Start 34: compute-network
+34/57 Test #34: compute-network ..................   Passed   16.01 sec
+      Start 35: isolibrary
+35/57 Test #35: isolibrary .......................   Passed    1.11 sec
+      Start 36: exportlogic
+36/57 Test #36: exportlogic ......................   Passed    0.01 sec
+      Start 37: importlogic
+37/57 Test #37: importlogic ......................   Passed    0.01 sec
+      Start 38: clonelogic
+38/57 Test #38: clonelogic .......................   Passed    0.01 sec
+      Start 39: isoimport
+39/57 Test #39: isoimport ........................   Passed    0.06 sec
+      Start 40: errorl10n
+40/57 Test #40: errorl10n ........................   Passed    0.01 sec
+      Start 41: nat
+41/57 Test #41: nat ..............................   Passed    0.71 sec
+      Start 42: netlogic
+42/57 Test #42: netlogic .........................   Passed    0.01 sec
+      Start 43: mirrorlogic
+43/57 Test #43: mirrorlogic ......................   Passed    0.01 sec
+      Start 44: downloadlogic
+44/57 Test #44: downloadlogic ....................   Passed    0.01 sec
+      Start 45: prefetchlogic
+45/57 Test #45: prefetchlogic ....................   Passed    0.01 sec
+      Start 46: qml-matrix
+46/57 Test #46: qml-matrix .......................   Passed    7.55 sec
+      Start 47: configcontroller
+47/57 Test #47: configcontroller .................   Passed    0.08 sec
+      Start 48: storagecontroller
+48/57 Test #48: storagecontroller ................   Passed    0.05 sec
+      Start 49: isocontroller
+49/57 Test #49: isocontroller ....................   Passed    0.14 sec
+      Start 50: envcontroller
+50/57 Test #50: envcontroller ....................   Passed    0.05 sec
+      Start 51: wizardcontroller
+51/57 Test #51: wizardcontroller .................   Passed    0.07 sec
+      Start 52: consolecontroller
+52/57 Test #52: consolecontroller ................   Passed    0.47 sec
+      Start 53: qml-theme-probe
+53/57 Test #53: qml-theme-probe ..................   Passed   25.73 sec
+      Start 54: spice-real
+54/57 Test #54: spice-real .......................   Passed    6.51 sec
+      Start 55: isoaccess
+55/57 Test #55: isoaccess ........................   Passed    0.03 sec
+      Start 56: tokens-contrast
+56/57 Test #56: tokens-contrast ..................   Passed    0.16 sec
+      Start 57: qml-no-hardcoded-colors
+57/57 Test #57: qml-no-hardcoded-colors ..........   Passed    0.18 sec
+
+100% tests passed, 0 tests failed out of 57
+
+Total Test time (real) =  64.71 sec
+CTEST_RC=0

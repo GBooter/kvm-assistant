@@ -1,0 +1,1926 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="rose">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KVM 助手 · 虚拟机设置 CD/DVD 重设计稿（以光驱为中心）</title>
+<style>
+/* ============================================================
+   1. 主题令牌 · 跟随 deepin 系统强调色（默认 系统玫红）
+   ============================================================ */
+:root{
+  --page-bg:#edf1f6; --page-bg-2:#e7edf4; --page-border:#d7dfe8;
+  --page-text:#17212b; --page-text-2:#53616f; --page-text-3:#64717e;
+
+  --bg:#f1f4f8; --sidebar:#f8fafc; --surface:#ffffff; --surface-2:#f6f8fa; --surface-3:#edf1f5;
+  --border:#e2e8ee; --border-strong:#ccd5df;
+
+  --text:#18222c; --text-2:#53616f; --text-3:#64717e;
+
+  --brand:#d8406b; --brand-strong:#bf3159; --brand-weak:#fdf0f4; --brand-border:#f2c1cf;
+  --brand-text:#b12a51; --brand-soft:rgba(216,64,107,.10);
+
+  --success:#0f7340; --success-bg:#eaf7ef; --success-border:#bfe3cc;
+  --danger:#c43b3b; --danger-bg:#fdefef; --danger-border:#f0c3c3;
+
+  --muted-bg:#f1f3f6; --muted-text:#64717e;
+  --focus:0 0 0 3px rgba(216,64,107,.24);
+
+  --shadow-win:0 34px 76px -22px rgba(22,40,62,.34), 0 14px 30px -16px rgba(22,40,62,.18), 0 1px 2px rgba(22,40,62,.06);
+  --shadow-dlg:0 28px 70px rgba(11,22,36,.34), 0 6px 18px rgba(11,22,36,.16);
+  --shadow-toast:0 12px 32px rgba(10,18,28,.24);
+  --toast-bg:#1b2530; --toast-text:#f7fafc; --toast-ok:#7ee2a8;
+  --overlay:rgba(16,26,38,.40);
+
+  --orb-a:#d5deea; --orb-b:#ffffff; --orb-c:#edd2dc; --orb-d:#c8d6e6;
+  --orb-edge:rgba(22,42,66,.16);
+}
+:root[data-theme="blue"]{
+  --brand:#0081ff; --brand-strong:#006ad8; --brand-weak:#eaf4ff; --brand-border:#b3d6ff;
+  --brand-text:#0062c8; --brand-soft:rgba(0,129,255,.10);
+  --focus:0 0 0 3px rgba(0,129,255,.22);
+  --orb-c:#c9e2ff; --orb-d:#bfd4ea;
+}
+:root[data-theme="dark"]{
+  --page-bg:#0e1319; --page-bg-2:#111820; --page-border:#27323e;
+  --page-text:#eef3f8; --page-text-2:#9eacbb; --page-text-3:#8b98a8;
+
+  --bg:#151b22; --sidebar:#12181e; --surface:#1d242d; --surface-2:#222a34; --surface-3:#2a333f;
+  --border:#2e3946; --border-strong:#445162;
+
+  --text:#e9eff5; --text-2:#a8b5c4; --text-3:#8b98a8;
+
+  --brand:#f2729c; --brand-strong:#ff8db2; --brand-weak:#37232c; --brand-border:#6a3c4e;
+  --brand-text:#ff9ebc; --brand-soft:rgba(242,114,156,.14);
+
+  --success:#58cb8a; --success-bg:#183325; --success-border:#2c5a41;
+  --danger:#f07a7a; --danger-bg:#3a2022; --danger-border:#6b3538;
+
+  --muted-bg:#27303b; --muted-text:#8b98a8;
+  --focus:0 0 0 3px rgba(242,114,156,.30);
+
+  --shadow-win:0 36px 84px -18px rgba(0,0,0,.66), 0 12px 26px rgba(0,0,0,.38);
+  --shadow-dlg:0 28px 70px rgba(0,0,0,.55), 0 6px 18px rgba(0,0,0,.32);
+  --shadow-toast:0 12px 32px rgba(0,0,0,.42);
+  --toast-bg:#f1f5f9; --toast-text:#121820; --toast-ok:#0f7340;
+  --overlay:rgba(0,0,0,.56);
+
+  --orb-a:#93a2b4; --orb-b:#eef3f8; --orb-c:#c77d97; --orb-d:#7c92aa;
+  --orb-edge:rgba(0,0,0,.32);
+}
+
+/* ============================================================
+   2. 基础
+   ============================================================ */
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0; min-height:100vh; color:var(--page-text); font-size:13px; line-height:1.55;
+  font-family:"Source Han Sans SC","Noto Sans CJK SC","Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  background:
+    radial-gradient(900px 480px at 6% -10%, color-mix(in srgb, var(--brand) 13%, transparent) 0%, transparent 62%),
+    radial-gradient(780px 420px at 97% 0%, rgba(0,129,255,.08) 0%, transparent 60%),
+    linear-gradient(180deg, var(--page-bg) 0%, var(--page-bg-2) 100%);
+  -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+}
+::selection{background:color-mix(in srgb, var(--brand) 24%, transparent)}
+button,input{font-family:inherit}
+button{cursor:pointer}
+button:disabled{cursor:not-allowed}
+button:focus-visible{outline:2px solid var(--brand); outline-offset:2px}
+[hidden]{display:none !important}
+
+.ic{
+  width:18px; height:18px; flex:none; display:block;
+  fill:none; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round;
+}
+.ic.xs{width:12px;height:12px}
+.ic.sm{width:14px;height:14px}
+.ic.lg{width:22px;height:22px}
+.ic.xl{width:26px;height:26px}
+.ic.fill{fill:currentColor;stroke:none}
+.mono{font-family:"Source Han Mono SC","JetBrains Mono","SFMono-Regular",Consolas,monospace}
+
+/* ============================================================
+   3. 演示页框架
+   ============================================================ */
+.demo-bar{
+  position:sticky; top:0; z-index:60; height:54px; padding:0 28px;
+  display:flex; align-items:center; justify-content:space-between; gap:18px;
+  background:color-mix(in srgb, var(--surface) 86%, transparent);
+  border-bottom:1px solid var(--page-border);
+  backdrop-filter:blur(14px) saturate(1.2); -webkit-backdrop-filter:blur(14px) saturate(1.2);
+}
+.demo-brand{display:flex; align-items:center; gap:9px; min-width:0; font-size:13px; font-weight:700; white-space:nowrap}
+.brand-mark{
+  width:26px; height:26px; border-radius:8px; flex:none; display:grid; place-items:center;
+  color:#fff; background:linear-gradient(145deg, var(--brand), var(--brand-strong));
+  box-shadow:0 4px 10px -2px color-mix(in srgb, var(--brand) 45%, transparent);
+}
+.brand-mark .ic{width:16px;height:16px}
+.brand-sep{color:var(--page-text-3); font-weight:400}
+.brand-sub{font-weight:500; color:var(--page-text-2); overflow:hidden; text-overflow:ellipsis}
+.brand-tag{
+  font-size:10.5px; font-weight:500; color:var(--page-text-2); padding:2px 8px; margin-left:4px;
+  border:1px solid var(--page-border); border-radius:999px; background:color-mix(in srgb, var(--surface) 70%, transparent);
+}
+.demo-tools{display:flex; align-items:center; gap:9px; flex:none}
+.demo-tools .lbl{font-size:11.5px; color:var(--page-text-2)}
+.seg{
+  display:inline-flex; gap:2px; padding:2px; border-radius:9px;
+  background:color-mix(in srgb, var(--page-text) 6%, transparent);
+  border:1px solid var(--page-border);
+}
+.seg button{
+  height:26px; padding:0 11px; border:0; border-radius:7px; background:transparent;
+  font-size:11.5px; color:var(--page-text-2); white-space:nowrap; transition:background-color .15s ease, color .15s ease, box-shadow .15s ease;
+}
+.seg button:hover{color:var(--page-text)}
+.seg button.active{background:var(--surface); color:var(--page-text); font-weight:600; box-shadow:0 1px 3px rgba(14,30,48,.12)}
+
+.wrap{max-width:1460px; margin:0 auto; padding:26px 28px 44px}
+.hero{display:flex; align-items:flex-end; justify-content:space-between; gap:24px; margin-bottom:20px}
+.hero-kicker{
+  display:inline-flex; align-items:center; gap:8px; margin-bottom:8px;
+  font-size:10.5px; font-weight:600; letter-spacing:.13em; color:var(--brand-text);
+}
+.hero-kicker::before{content:""; width:18px; height:2px; border-radius:2px; background:var(--brand)}
+.hero h1{
+  margin:0; font-size:clamp(24px, 2.15vw, 31px); line-height:1.28; font-weight:700;
+  letter-spacing:.01em; color:var(--page-text);
+}
+.hero p{margin:9px 0 0; max-width:820px; font-size:13px; line-height:1.75; color:var(--page-text-2)}
+.hero-meta{
+  flex:none; display:flex; align-items:center; gap:8px; padding-bottom:5px;
+  font-size:11.5px; color:var(--page-text-2); white-space:nowrap;
+}
+.hero-meta .dot{width:6px; height:6px; border-radius:50%; background:var(--success); box-shadow:0 0 0 3px color-mix(in srgb, var(--success) 18%, transparent)}
+.hero-meta b{font-weight:600; color:var(--page-text)}
+
+.workspace{display:grid; grid-template-columns:minmax(0,1fr) 348px; gap:24px; align-items:start}
+
+/* ============================================================
+   4. 模拟窗口
+   ============================================================ */
+.app{
+  position:relative; display:flex; flex-direction:column; height:720px; min-width:0; overflow:hidden;
+  background:var(--bg); border:1px solid var(--border-strong); border-radius:14px;
+  box-shadow:var(--shadow-win); color:var(--text);
+  animation:rise .55s cubic-bezier(.2,.8,.2,1) both;
+}
+@keyframes rise{from{opacity:0; transform:translateY(14px) scale(.992)} to{opacity:1; transform:none}}
+
+.win-title{
+  position:relative; height:40px; flex:none; display:flex; align-items:center;
+  padding:0 10px; background:var(--surface-2); border-bottom:1px solid var(--border);
+}
+.win-title-center{
+  position:absolute; left:50%; transform:translateX(-50%); font-size:12.5px; font-weight:600;
+  color:var(--text); white-space:nowrap; pointer-events:none;
+}
+.win-title-actions{margin-left:auto; display:flex; align-items:center; gap:2px}
+.tb{
+  width:30px; height:28px; border:0; border-radius:7px; display:grid; place-items:center;
+  background:transparent; color:var(--text-2); transition:background-color .14s ease, color .14s ease;
+}
+.tb:hover{background:color-mix(in srgb, var(--text) 8%, transparent); color:var(--text)}
+.tb.close:hover{background:#d64545; color:#fff}
+
+.tabs{
+  height:38px; flex:none; display:flex; align-items:stretch; gap:4px; padding:0 16px;
+  background:var(--surface); border-bottom:1px solid var(--border);
+}
+.tab{
+  position:relative; height:100%; padding:0 13px; border:0; background:transparent;
+  font-size:12.5px; color:var(--text-2); transition:color .15s ease;
+}
+.tab:hover{color:var(--text)}
+.tab.on{color:var(--brand-text); font-weight:600}
+.tab.on::after{content:""; position:absolute; left:12px; right:12px; bottom:-1px; height:2px; border-radius:2px 2px 0 0; background:var(--brand)}
+
+.win-body{flex:1; min-height:0; display:flex; background:var(--bg)}
+.side{
+  width:180px; flex:none; padding:12px 8px; overflow-y:auto;
+  background:var(--sidebar); border-right:1px solid var(--border); display:flex; flex-direction:column; gap:2px;
+}
+.side-item{
+  position:relative; width:100%; min-height:46px; padding:6px 10px 6px 11px; border:0; border-radius:9px;
+  display:flex; align-items:center; gap:10px; text-align:left; background:transparent; color:var(--text-2);
+  transition:background-color .15s ease, color .15s ease;
+}
+.side-item > .ic{color:var(--text-2); transition:color .15s ease}
+.side-item:hover{background:color-mix(in srgb, var(--text) 5%, transparent); color:var(--text)}
+.side-item:hover > .ic{color:var(--text)}
+.side-item.on{background:var(--brand-weak); color:var(--brand-text)}
+.side-item.on > .ic{color:var(--brand)}
+.side-item.on::before{
+  content:""; position:absolute; left:0; top:10px; bottom:10px; width:3px;
+  border-radius:0 3px 3px 0; background:var(--brand);
+}
+.side-copy{display:flex; flex-direction:column; gap:1px; min-width:0; line-height:1.25}
+.side-name{font-size:12.5px; font-weight:500; white-space:nowrap}
+.side-item.on .side-name{font-weight:600}
+.side-sub{font-size:10.5px; color:var(--text-3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.side-item.on .side-sub{color:var(--brand-text); opacity:.86}
+
+.main{flex:1; min-width:0; display:flex; flex-direction:column; padding:21px 28px 14px; overflow-y:auto; scrollbar-width:thin; scrollbar-color:var(--border-strong) transparent}
+.main > *{flex:none}
+.page-tip{
+  display:flex; align-items:flex-start; gap:6px; margin-top:auto; padding-top:16px;
+  font-size:10.8px; line-height:1.55; color:var(--text-3);
+}
+.page-tip .ic{margin-top:1px}
+.main::-webkit-scrollbar{width:8px}
+.main::-webkit-scrollbar-thumb{background:var(--border-strong); border-radius:8px; border:2px solid var(--bg)}
+
+/* 页头 */
+.page-head{display:flex; align-items:flex-start; justify-content:space-between; gap:14px; margin-bottom:15px}
+.page-title-row{display:flex; align-items:center; flex-wrap:wrap; gap:10px}
+.page-title-row h2{margin:0; font-size:21px; line-height:1.25; font-weight:700; letter-spacing:-.1px}
+.live-chip{
+  display:inline-flex; align-items:center; gap:4px; height:23px; padding:0 9px 0 7px;
+  border-radius:999px; border:1px solid var(--border); background:var(--surface);
+  font-size:10.5px; font-weight:500; color:var(--text-2); white-space:nowrap;
+}
+.live-chip .ic{color:var(--brand)}
+.page-sub{margin:5px 0 0; font-size:12px; line-height:1.55; color:var(--text-2)}
+
+/* 卡片通用 */
+.btn{
+  display:inline-flex; align-items:center; justify-content:center; gap:6px; height:32px; padding:0 13px;
+  border-radius:8px; border:1px solid var(--border-strong); background:var(--surface); color:var(--text);
+  font-size:12px; font-weight:600; line-height:1; white-space:nowrap;
+  transition:background-color .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease, transform .12s ease;
+}
+.btn:hover{border-color:var(--brand); color:var(--brand-text); background:color-mix(in srgb, var(--surface) 88%, var(--brand-weak))}
+.btn:active{transform:translateY(1px)}
+.btn.primary{background:var(--brand); border-color:var(--brand); color:#fff; box-shadow:0 3px 9px -2px color-mix(in srgb, var(--brand) 42%, transparent)}
+.btn.primary:hover{background:var(--brand-strong); border-color:var(--brand-strong); color:#fff}
+.btn.primary:disabled{opacity:.55; box-shadow:none; transform:none; border-color:var(--brand); color:#fff; background:var(--brand)}
+.btn.ghost{border-color:transparent; background:transparent; color:var(--text-2); font-weight:500}
+.btn.ghost:hover{background:color-mix(in srgb, var(--surface) 78%, transparent); border-color:var(--border); color:var(--text)}
+.icon-btn{
+  width:28px; height:28px; flex:none; border:0; border-radius:7px; display:grid; place-items:center;
+  background:transparent; color:var(--text-2); transition:background-color .14s ease, color .14s ease;
+}
+.icon-btn:hover{background:var(--surface-2); color:var(--text)}
+
+/* 当前光驱卡片 */
+.drive-card{
+  position:relative; padding:14px 16px 15px; border:1px solid var(--border); border-radius:12px;
+  background:var(--surface); box-shadow:0 1px 2px rgba(20,40,64,.04);
+  transition:border-color .2s ease, box-shadow .2s ease, background-color .2s ease;
+}
+.drive-card:hover{border-color:var(--border-strong)}
+.drive-card.is-empty{border-style:dashed; background:color-mix(in srgb, var(--surface) 72%, transparent); box-shadow:none}
+.drive-card.is-empty:hover{border-color:var(--border-strong)}
+.drive-card.flash{animation:driveFlash .6s ease}
+@keyframes driveFlash{
+  0%{box-shadow:0 0 0 0 color-mix(in srgb, var(--brand) 36%, transparent)}
+  100%{box-shadow:0 0 0 11px transparent}
+}
+.drive-top{display:flex; align-items:center; gap:8px; margin-bottom:11px; min-height:22px}
+.drive-label{font-size:12px; font-weight:600; color:var(--text); letter-spacing:.01em}
+.dev-badge{
+  font-family:"Source Han Mono SC","JetBrains Mono",Consolas,monospace; font-size:10.5px; line-height:1;
+  padding:4px 7px; border-radius:6px; color:var(--text-2); background:var(--surface-2); border:1px solid var(--border);
+  white-space:nowrap;
+}
+.spacer{flex:1}
+.status-pill{
+  display:inline-flex; align-items:center; gap:5px; height:22px; padding:0 8px; border-radius:999px;
+  font-size:10.5px; font-weight:600; white-space:nowrap;
+  color:var(--success); background:var(--success-bg); border:1px solid var(--success-border);
+}
+.status-pill .s-dot{width:5px; height:5px; border-radius:50%; background:currentColor}
+.status-pill.off{color:var(--text-2); background:var(--surface-2); border-color:var(--border)}
+.status-pill.off .s-dot{background:transparent; box-shadow:inset 0 0 0 1.5px currentColor}
+
+.drive-body{display:flex; align-items:center; gap:14px}
+.disc-tile{
+  width:62px; height:62px; flex:none; border-radius:14px; display:grid; place-items:center;
+  background:linear-gradient(145deg, var(--brand-weak), color-mix(in srgb, var(--brand-weak) 55%, var(--surface)));
+  border:1px solid var(--brand-border);
+}
+.disc-tile.empty{background:var(--surface-2); border-color:var(--border); color:var(--text-3)}
+.disc-orb{
+  position:relative; width:46px; height:46px; border-radius:50%;
+  background:conic-gradient(from 215deg, var(--orb-a) 0deg, var(--orb-b) 58deg, var(--orb-c) 116deg, var(--orb-d) 178deg, var(--orb-a) 238deg, var(--orb-b) 298deg, var(--orb-c) 336deg, var(--orb-a) 360deg);
+  box-shadow:0 0 0 1px var(--orb-edge), 0 5px 10px -3px rgba(20,42,68,.25), inset 0 0 0 5px rgba(255,255,255,.24);
+}
+.disc-orb::before{
+  content:""; position:absolute; inset:17px; border-radius:50%;
+  background:var(--surface); box-shadow:0 0 0 1px var(--orb-edge), inset 0 0 0 2px rgba(20,42,68,.08);
+}
+.disc-orb::after{
+  content:""; position:absolute; inset:0; border-radius:50%;
+  background:linear-gradient(140deg, rgba(255,255,255,.62) 0%, rgba(255,255,255,0) 42%, rgba(255,255,255,0) 70%, rgba(255,255,255,.22) 100%);
+}
+.drive-info{flex:1; min-width:0}
+.drive-name{
+  font-size:15px; line-height:1.35; font-weight:700; color:var(--text); letter-spacing:.005em;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.drive-meta{display:flex; align-items:center; flex-wrap:wrap; gap:0; margin-top:3px; font-size:11.5px; color:var(--text-2)}
+.drive-meta .sep{width:3px; height:3px; border-radius:50%; background:var(--text-3); margin:0 7px; opacity:.75}
+.drive-path{display:flex; align-items:center; gap:4px; margin-top:4px; min-width:0}
+.path-text{
+  min-width:0; font-family:"Source Han Mono SC","JetBrains Mono",Consolas,monospace;
+  font-size:10.8px; line-height:1.5; color:var(--text-3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.mini-icon{
+  width:22px; height:22px; flex:none; border:0; border-radius:6px; display:grid; place-items:center;
+  background:transparent; color:var(--text-3); transition:background-color .14s ease, color .14s ease;
+}
+.mini-icon:hover{background:var(--surface-2); color:var(--brand-text)}
+.mini-icon .ic{width:13px; height:13px}
+.drive-empty-title{font-size:14px; font-weight:700; color:var(--text)}
+.drive-empty-desc{margin-top:3px; font-size:12px; line-height:1.55; color:var(--text-2)}
+.drive-card .btn{margin-left:2px}
+
+/* 选择来源 */
+.section-head{display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin:16px 2px 9px}
+.section-head h3{margin:0; font-size:13px; font-weight:700; color:var(--text); letter-spacing:.01em}
+.section-head .sec-hint{font-size:11px; color:var(--text-3)}
+.source-grid{display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:12px}
+.source-card{
+  display:flex; align-items:center; gap:11px; min-height:78px; padding:13px 13px 13px 14px;
+  border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); text-align:left;
+  box-shadow:0 1px 2px rgba(20,40,64,.04);
+  transition:border-color .16s ease, box-shadow .16s ease, transform .16s ease, background-color .16s ease;
+}
+.source-card:hover{
+  border-color:var(--brand-border); background:linear-gradient(180deg, var(--surface) 40%, color-mix(in srgb, var(--brand-weak) 58%, var(--surface)));
+  box-shadow:0 10px 22px -14px color-mix(in srgb, var(--brand) 45%, transparent), 0 2px 5px rgba(20,40,64,.05);
+  transform:translateY(-1px);
+}
+.source-card:active{transform:translateY(0)}
+.source-ico{
+  width:40px; height:40px; flex:none; border-radius:11px; display:grid; place-items:center;
+  color:var(--brand); background:var(--brand-weak); border:1px solid var(--brand-border);
+  transition:background-color .16s ease, color .16s ease;
+}
+.source-card:hover .source-ico{background:var(--brand); border-color:var(--brand); color:#fff}
+.source-ico .ic{width:20px; height:20px}
+.source-copy{flex:1; min-width:0; display:flex; flex-direction:column; gap:2px}
+.source-title{display:flex; align-items:center; gap:7px; font-size:13px; font-weight:700; line-height:1.4; color:var(--text); white-space:nowrap}
+.rec{
+  display:inline-flex; align-items:center; height:18px; padding:0 6px; border-radius:5px;
+  font-size:10px; font-weight:600; letter-spacing:.02em; color:var(--brand-text);
+  background:var(--brand-weak); border:1px solid var(--brand-border);
+}
+.source-desc{font-size:11px; line-height:1.45; color:var(--text-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.source-arrow{
+  width:26px; height:26px; flex:none; border-radius:50%; display:grid; place-items:center;
+  color:var(--text-3); background:var(--surface-2); border:1px solid var(--border);
+  transition:background-color .16s ease, color .16s ease, border-color .16s ease, transform .16s ease;
+}
+.source-card:hover .source-arrow{background:var(--brand); border-color:var(--brand); color:#fff; transform:translateX(2px)}
+
+/* 待挂载区 */
+#pendingSlot{margin-top:10px}
+.pending-placeholder{
+  display:flex; align-items:center; gap:8px; min-height:54px; padding:0 15px;
+  border:1px dashed var(--border-strong); border-radius:11px;
+  font-size:11.5px; color:var(--text-3); background:color-mix(in srgb, var(--surface) 34%, transparent);
+}
+.ph-ico{
+  width:22px; height:22px; flex:none; border-radius:50%; display:grid; place-items:center;
+  color:var(--text-3); background:color-mix(in srgb, var(--surface) 70%, transparent); border:1px solid var(--border);
+}
+.pending-panel{
+  display:flex; align-items:center; gap:12px; padding:11px 13px 11px 14px; border-radius:12px;
+  background:linear-gradient(180deg, var(--brand-weak), color-mix(in srgb, var(--brand-weak) 62%, var(--surface)));
+  border:1px solid var(--brand-border);
+  animation:pendingIn .22s cubic-bezier(.2,.8,.2,1) both;
+}
+@keyframes pendingIn{from{opacity:0; transform:translateY(-5px)} to{opacity:1; transform:none}}
+.pending-ico{
+  width:38px; height:38px; flex:none; border-radius:10px; display:grid; place-items:center;
+  color:var(--brand); background:var(--surface); border:1px solid var(--brand-border);
+  box-shadow:0 2px 5px rgba(20,40,64,.05);
+}
+.pending-ico .ic{width:20px; height:20px}
+.pending-info{flex:1; min-width:0}
+.pending-eyebrow{display:flex; align-items:center; gap:5px; font-size:10.5px; line-height:1.4; font-weight:600; color:var(--brand-text); white-space:nowrap}
+.pending-eyebrow .p-dot{opacity:.55}
+.pending-eyebrow .p-from{font-weight:500}
+.pending-name{
+  margin-top:1px; font-size:13px; line-height:1.45; font-weight:700; color:var(--text);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.pending-meta{margin-top:1px; font-size:11px; line-height:1.45; color:var(--text-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.pending-actions{display:flex; align-items:center; gap:6px; flex:none}
+
+/* 高级入口 */
+.advanced{margin:8px 0 0 1px}
+.adv-toggle{
+  display:inline-flex; align-items:center; gap:5px; height:26px; padding:0 6px 0 2px;
+  border:0; border-radius:6px; background:transparent; color:var(--text-2); font-size:11.5px;
+  transition:color .14s ease, background-color .14s ease;
+}
+.adv-toggle:hover{color:var(--text); background:color-mix(in srgb, var(--text) 5%, transparent)}
+.adv-toggle .chev{transition:transform .16s ease}
+.adv-toggle[aria-expanded="true"] .chev{transform:rotate(90deg)}
+.adv-for{font-size:10px; color:var(--text-3); padding:1px 5px; border-radius:4px; background:var(--surface-2); border:1px solid var(--border); margin-left:2px}
+.adv-body{margin-top:7px; padding:10px 11px; border:1px solid var(--border); border-radius:10px; background:var(--surface-2); animation:pendingIn .18s ease both}
+.adv-row{display:flex; align-items:center; gap:8px}
+.field-input{
+  flex:1; min-width:0; height:32px; padding:0 10px; border-radius:8px; border:1px solid var(--border-strong);
+  background:var(--surface); color:var(--text); font-size:11.5px; transition:border-color .15s ease, box-shadow .15s ease;
+}
+.field-input::placeholder{color:var(--text-3)}
+.field-input:focus{outline:none; border-color:var(--brand); box-shadow:var(--focus)}
+.field-input.invalid{border-color:var(--danger); box-shadow:0 0 0 3px color-mix(in srgb, var(--danger) 16%, transparent)}
+.adv-error{display:flex; align-items:center; gap:5px; margin-top:6px; font-size:11px; color:var(--danger)}
+.adv-hint{margin:6px 0 0; font-size:10.5px; color:var(--text-3)}
+
+/* 底栏 */
+.win-foot{
+  height:52px; flex:none; display:flex; align-items:center; justify-content:space-between; gap:12px;
+  padding:0 16px 0 17px; background:var(--surface); border-top:1px solid var(--border);
+}
+.foot-left{display:flex; align-items:center; gap:11px; min-width:0}
+.foot-link{
+  display:inline-flex; align-items:center; gap:5px; height:28px; padding:0 6px; border:0; border-radius:6px;
+  background:transparent; color:var(--text-2); font-size:11.5px; white-space:nowrap; transition:background-color .14s ease, color .14s ease;
+}
+.foot-link:hover{background:var(--surface-2); color:var(--text)}
+.foot-sep{width:1px; height:13px; background:var(--border)}
+.foot-note{display:inline-flex; align-items:center; gap:5px; font-size:11px; color:var(--text-3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.foot-note .ic{color:var(--success)}
+.foot-right{display:flex; align-items:center; gap:8px; flex:none}
+.foot-right .btn{min-width:72px}
+
+/* ============================================================
+   5. 窗口内模态：ISO 镜像库 / 本地文件
+   ============================================================ */
+.app-overlay{
+  position:absolute; inset:0; z-index:40; display:grid; place-items:center; padding:22px;
+  background:var(--overlay); backdrop-filter:blur(3px); -webkit-backdrop-filter:blur(3px);
+  animation:overlayIn .16s ease both;
+}
+@keyframes overlayIn{from{opacity:0} to{opacity:1}}
+.dialog{
+  width:min(504px, 100%); max-height:100%; display:flex; flex-direction:column; overflow:hidden;
+  background:var(--surface); border:1px solid var(--border); border-radius:14px; box-shadow:var(--shadow-dlg);
+  animation:dlgIn .2s cubic-bezier(.2,.8,.2,1) both;
+}
+@keyframes dlgIn{from{opacity:0; transform:translateY(8px) scale(.975)} to{opacity:1; transform:none}}
+.dlg-head{display:flex; align-items:flex-start; justify-content:space-between; gap:12px; padding:18px 20px 11px}
+.dlg-head h3{margin:0; font-size:15px; line-height:1.4; font-weight:700; color:var(--text)}
+.dlg-head p{margin:3px 0 0; font-size:11.5px; line-height:1.5; color:var(--text-2)}
+.dlg-close{margin:-3px -5px 0 0}
+.dlg-search{position:relative; margin:0 20px 9px}
+.dlg-search > .ic{position:absolute; left:10px; top:50%; transform:translateY(-50%); color:var(--text-3); pointer-events:none; width:15px; height:15px}
+.dlg-search input{
+  width:100%; height:34px; padding:0 32px; border:1px solid var(--border); border-radius:9px;
+  background:var(--surface-2); color:var(--text); font-size:12px; transition:border-color .15s ease, box-shadow .15s ease, background-color .15s ease;
+}
+.dlg-search input::-webkit-search-cancel-button,.dlg-search input::-webkit-search-decoration{-webkit-appearance:none; display:none}
+.dlg-search input::placeholder{color:var(--text-3)}
+.dlg-search input:focus{outline:none; border-color:var(--brand); background:var(--surface); box-shadow:var(--focus)}
+.search-clear{
+  position:absolute; right:5px; top:50%; transform:translateY(-50%); width:24px; height:24px; border:0; border-radius:6px;
+  display:grid; place-items:center; background:transparent; color:var(--text-3);
+}
+.search-clear:hover{background:var(--surface-3); color:var(--text)}
+
+.iso-list{padding:2px 12px 10px; overflow-y:auto; display:flex; flex-direction:column; gap:3px; min-height:120px}
+.iso-row{
+  width:100%; display:flex; align-items:center; gap:10px; padding:8px 9px; border-radius:10px;
+  border:1px solid transparent; background:transparent; color:var(--text); text-align:left;
+  transition:background-color .13s ease, border-color .13s ease;
+}
+.iso-row:hover:not(:disabled){background:var(--surface-2)}
+.iso-row.is-selected{background:var(--brand-weak); border-color:var(--brand-border)}
+.iso-row.is-selected:hover{background:var(--brand-weak)}
+.iso-row.is-current{background:color-mix(in srgb, var(--surface-2) 70%, transparent); border-color:transparent}
+.iso-row:disabled{cursor:default}
+.iso-row-ico{
+  width:34px; height:34px; flex:none; border-radius:9px; display:grid; place-items:center;
+  color:var(--text-2); background:var(--surface-2); border:1px solid var(--border);
+}
+.iso-row.is-selected .iso-row-ico{color:var(--brand); background:var(--surface); border-color:var(--brand-border)}
+.iso-row-ico .ic{width:18px; height:18px}
+.iso-row-main{flex:1; min-width:0; display:flex; flex-direction:column; gap:1px}
+.iso-row-name{font-size:12.5px; line-height:1.45; font-weight:600; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.iso-row.is-current .iso-row-name{color:var(--text-2); font-weight:500}
+.iso-row-path{
+  font-family:"Source Han Mono SC","JetBrains Mono",Consolas,monospace; font-size:10.2px; line-height:1.45;
+  color:var(--text-3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.iso-row-size{flex:none; font-size:11px; color:var(--text-3); font-variant-numeric:tabular-nums; white-space:nowrap}
+.iso-row-mark{
+  width:18px; height:18px; flex:none; border-radius:50%; display:grid; place-items:center;
+  border:1.5px solid var(--border-strong); color:transparent; background:transparent; transition:all .13s ease;
+}
+.iso-row.is-selected .iso-row-mark{background:var(--brand); border-color:var(--brand); color:#fff}
+.iso-current-tag{
+  flex:none; font-size:10px; font-weight:500; white-space:nowrap; padding:2px 7px; border-radius:999px;
+  color:var(--success); background:var(--success-bg); border:1px solid var(--success-border);
+}
+.empty-search{
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px;
+  min-height:168px; padding:18px; text-align:center; color:var(--text-3); font-size:11.5px;
+}
+.empty-search .ic{color:var(--text-3); margin-bottom:3px}
+.empty-search strong{font-size:12.5px; color:var(--text-2); font-weight:600}
+
+.dlg-foot{
+  display:flex; align-items:center; justify-content:space-between; gap:10px;
+  padding:11px 20px 13px; border-top:1px solid var(--border); background:var(--surface-2);
+}
+.dlg-tip{display:inline-flex; align-items:center; gap:5px; min-width:0; font-size:10.8px; color:var(--text-3); line-height:1.4}
+.dlg-tip .ic{flex:none}
+.dlg-actions{display:flex; align-items:center; gap:7px; flex:none}
+.dlg-actions .btn{height:31px}
+
+/* ============================================================
+   5b. 系统文件选择器示意（deepin 文件管理器 / dde-file-dialog）
+       真实实现由系统提供；此处仅用于设计稿演示流程
+   ============================================================ */
+.system-stage{
+  width:100%; max-height:100%; min-height:0; display:flex; flex-direction:column; align-items:center; gap:8px;
+}
+.sys-annotation{
+  flex:none; max-width:100%; height:28px; padding:0 11px 0 5px; border-radius:999px;
+  display:flex; align-items:center; gap:7px; white-space:nowrap; overflow:hidden;
+  color:rgba(255,255,255,.92); background:rgba(14,22,32,.72); border:1px solid rgba(255,255,255,.16);
+  font-size:10.8px; line-height:1; box-shadow:0 4px 14px rgba(0,0,0,.18);
+  backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px);
+}
+.sys-annotation-ico{
+  width:19px; height:19px; flex:none; border-radius:6px; display:grid; place-items:center;
+  color:#fff; background:color-mix(in srgb, var(--brand) 82%, #fff);
+}
+.sys-annotation-ico .ic{width:12px; height:12px}
+.sys-annotation b{font-weight:600; color:#fff; flex:none}
+.sys-annotation .anno-sub{color:rgba(255,255,255,.74); overflow:hidden; text-overflow:ellipsis}
+.sys-annotation .anno-tag{
+  flex:none; height:17px; padding:0 6px; border-radius:999px; display:inline-flex; align-items:center;
+  font-size:9.5px; color:rgba(255,255,255,.86); background:rgba(255,255,255,.14);
+}
+
+.file-dialog{
+  width:min(700px, 100%); height:478px; flex:none; display:flex; flex-direction:column; overflow:hidden;
+  background:var(--surface); border:1px solid var(--border-strong); border-radius:14px;
+  box-shadow:0 28px 72px rgba(8,18,30,.42), 0 6px 18px rgba(8,18,30,.22);
+  animation:dlgIn .22s cubic-bezier(.2,.8,.2,1) both;
+}
+.fd-titlebar{
+  height:40px; flex:none; display:flex; align-items:center; gap:8px; padding:0 8px 0 13px;
+  background:var(--surface-2); border-bottom:1px solid var(--border);
+}
+.fd-app-ico{
+  width:22px; height:22px; flex:none; border-radius:6px; display:grid; place-items:center;
+  color:var(--brand); background:var(--brand-weak); border:1px solid var(--brand-border);
+}
+.fd-app-ico .ic{width:14px; height:14px}
+.fd-title{font-size:12.5px; font-weight:600; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.fd-body{flex:1; min-height:0; display:flex}
+.fd-side{
+  width:148px; flex:none; padding:10px 8px; overflow-y:auto;
+  background:var(--sidebar); border-right:1px solid var(--border);
+  display:flex; flex-direction:column; gap:2px;
+}
+.fd-nav-item{
+  width:100%; height:31px; flex:none; display:flex; align-items:center; gap:8px; padding:0 9px;
+  border:0; border-radius:7px; background:transparent; color:var(--text-2); font-size:11.5px;
+  text-align:left; white-space:nowrap; transition:background-color .13s ease, color .13s ease;
+}
+.fd-nav-item .ic{width:15px; height:15px; color:var(--text-3); transition:color .13s ease}
+.fd-nav-item:hover{background:color-mix(in srgb, var(--text) 5%, transparent); color:var(--text)}
+.fd-nav-item:hover .ic{color:var(--text-2)}
+.fd-nav-item.on{background:var(--brand-weak); color:var(--brand-text); font-weight:600}
+.fd-nav-item.on .ic{color:var(--brand)}
+.fd-nav-sep{height:1px; flex:none; margin:6px 8px; background:var(--border)}
+
+.fd-main{flex:1; min-width:0; display:flex; flex-direction:column; background:var(--surface)}
+.fd-toolbar{
+  height:46px; flex:none; display:flex; align-items:center; gap:6px; padding:0 12px;
+  border-bottom:1px solid var(--border);
+}
+.fd-tool-btn{
+  width:28px; height:28px; flex:none; border:0; border-radius:7px; display:grid; place-items:center;
+  background:transparent; color:var(--text-2); transition:background-color .13s ease, color .13s ease;
+}
+.fd-tool-btn:hover:not(:disabled){background:var(--surface-2); color:var(--text)}
+.fd-tool-btn:disabled{opacity:.34; cursor:default}
+.fd-tool-btn .ic{width:15px; height:15px}
+.fd-crumbs{
+  flex:1; min-width:0; height:30px; display:flex; align-items:center; gap:1px; padding:0 6px;
+  border-radius:8px; border:1px solid var(--border); background:var(--surface-2);
+  font-size:11.5px; color:var(--text-2); white-space:nowrap; overflow:hidden;
+}
+.fd-crumb{
+  height:22px; padding:0 5px; border:0; border-radius:5px; background:transparent;
+  color:var(--text-2); font-size:11.5px; white-space:nowrap; display:inline-flex; align-items:center;
+}
+button.fd-crumb:hover{background:var(--surface); color:var(--text)}
+.fd-crumb.current{color:var(--text); font-weight:600; padding:0 5px}
+.fd-crumbs > .ic{width:12px; height:12px; color:var(--text-3); opacity:.7; flex:none}
+.fd-view-group{
+  flex:none; display:flex; align-items:center; gap:2px; padding:2px; border-radius:8px;
+  background:var(--surface-2); border:1px solid var(--border);
+}
+.fd-view-group .fd-tool-btn{width:24px; height:24px; border-radius:6px}
+.fd-view-group .fd-tool-btn.on{background:var(--surface); color:var(--text); box-shadow:0 1px 2px rgba(20,40,64,.12)}
+.fd-view-group .fd-tool-btn .ic{width:14px; height:14px}
+
+.fd-list-head{
+  height:28px; flex:none; display:grid; grid-template-columns:minmax(0,1fr) 64px 100px; align-items:center;
+  column-gap:9px; padding:0 17px 0 54px; border-bottom:1px solid var(--border);
+  background:var(--surface-2); font-size:10.5px; color:var(--text-3); white-space:nowrap;
+}
+.fd-list-head span:nth-child(2),.fd-list-head span:nth-child(3){text-align:right}
+.fd-filelist{
+  flex:1; min-height:0; overflow-y:auto; padding:6px 8px 8px; display:flex; flex-direction:column; gap:2px;
+  scrollbar-width:thin; scrollbar-color:var(--border-strong) transparent;
+}
+.fd-row{
+  width:100%; height:43px; flex:none; display:grid; grid-template-columns:28px minmax(0,1fr) 64px 100px;
+  align-items:center; column-gap:9px; padding:0 9px; border:1px solid transparent; border-radius:8px;
+  background:transparent; color:var(--text); text-align:left;
+  transition:background-color .12s ease, border-color .12s ease;
+}
+.fd-row:hover{background:var(--surface-2)}
+.fd-row.is-selected{background:var(--brand-weak); border-color:var(--brand-border)}
+.fd-row.is-selected:hover{background:var(--brand-weak)}
+.fd-row-ico{
+  width:28px; height:28px; border-radius:7px; display:grid; place-items:center;
+  color:var(--text-2); background:var(--surface-2); border:1px solid var(--border);
+}
+.fd-row.is-selected .fd-row-ico{color:var(--brand); background:var(--surface); border-color:var(--brand-border)}
+.fd-row-ico .ic{width:16px; height:16px}
+.fd-row-name{min-width:0; font-size:12px; line-height:1.4; font-weight:500; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.fd-row.is-selected .fd-row-name{font-weight:600}
+.fd-row-size,.fd-row-time{
+  min-width:0; font-size:10.8px; line-height:1.4; color:var(--text-3); text-align:right;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums;
+}
+
+.fd-foot{
+  height:52px; flex:none; display:flex; align-items:center; justify-content:space-between; gap:12px;
+  padding:0 14px 0 12px; border-top:1px solid var(--border); background:var(--surface-2);
+}
+.fd-filter{
+  height:30px; display:inline-flex; align-items:center; gap:5px; padding:0 7px; border:1px solid transparent;
+  border-radius:7px; background:transparent; color:var(--text-2); font-size:11px; white-space:nowrap;
+  transition:background-color .13s ease, border-color .13s ease;
+}
+.fd-filter:hover{background:var(--surface); border-color:var(--border); color:var(--text)}
+.fd-filter-label{color:var(--text-3)}
+.fd-filter b{font-weight:600; color:var(--text)}
+.fd-filter .ic{width:13px; height:13px; color:var(--text-3)}
+.fd-actions{display:flex; align-items:center; gap:8px; flex:none}
+.fd-actions .btn{height:32px; min-width:68px}
+.fd-actions .btn.primary:disabled{opacity:.5}
+
+/* ============================================================
+   6. 右侧设计说明
+   ============================================================ */
+.notes{display:flex; flex-direction:column; gap:13px; min-width:0; animation:rise .55s .08s cubic-bezier(.2,.8,.2,1) both}
+.note-hero{
+  position:relative; overflow:hidden; padding:18px 18px 17px; border-radius:14px;
+  background:var(--surface); border:1px solid var(--page-border); box-shadow:0 1px 2px rgba(20,40,64,.04);
+}
+.note-hero::before{
+  content:""; position:absolute; right:-34px; top:-38px; width:132px; height:132px; border-radius:50%;
+  border:18px solid color-mix(in srgb, var(--brand) 8%, transparent); pointer-events:none;
+}
+.note-hero::after{
+  content:""; position:absolute; left:0; top:0; width:100%; height:3px;
+  background:linear-gradient(90deg, var(--brand), color-mix(in srgb, var(--brand) 28%, transparent));
+}
+.note-kicker{
+  position:relative; display:block; margin-bottom:8px; font-size:10px; font-weight:600; letter-spacing:.13em;
+  color:var(--brand-text);
+}
+.note-hero h3{position:relative; margin:0 0 8px; font-size:18px; line-height:1.45; font-weight:700; letter-spacing:.01em; color:var(--page-text)}
+.note-hero p{position:relative; margin:0; font-size:12px; line-height:1.72; color:var(--page-text-2)}
+.note-card{
+  padding:15px 16px 15px; border-radius:13px; background:var(--surface); border:1px solid var(--page-border);
+  box-shadow:0 1px 2px rgba(20,40,64,.04);
+}
+.note-card-head{display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px}
+.note-card h4{margin:0; font-size:12.5px; line-height:1.4; font-weight:700; color:var(--page-text); letter-spacing:.01em}
+.note-card > h4{margin-bottom:10px}
+.mini{font-size:10px; font-weight:500; letter-spacing:.04em; color:var(--page-text-3); white-space:nowrap}
+.changes{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:11px}
+.changes li{display:flex; gap:9px; align-items:flex-start}
+.changes li + li{padding-top:11px; border-top:1px solid color-mix(in srgb, var(--page-border) 72%, transparent)}
+.change-num{
+  width:22px; height:22px; flex:none; border-radius:7px; display:grid; place-items:center; margin-top:1px;
+  font-size:10px; font-weight:700; color:var(--brand-text); background:var(--brand-weak); border:1px solid var(--brand-border);
+  font-variant-numeric:tabular-nums;
+}
+.changes b{display:block; margin-bottom:2px; font-size:12px; font-weight:700; color:var(--page-text)}
+.changes p{margin:0; font-size:11.5px; line-height:1.65; color:var(--page-text-2)}
+.changes code, .sys-card code{
+  font-family:"Source Han Mono SC","JetBrains Mono",Consolas,monospace; font-size:10.3px; padding:1px 4px; border-radius:4px;
+  color:var(--page-text-2); background:var(--surface-2); border:1px solid var(--page-border);
+}
+
+.sys-card{
+  position:relative; padding:14px 15px; border-radius:13px;
+  background:linear-gradient(150deg, color-mix(in srgb, var(--brand-weak) 74%, var(--surface)) 0%, var(--surface) 78%);
+  border:1px solid var(--brand-border); box-shadow:0 1px 2px rgba(20,40,64,.04);
+}
+.sys-card-head{display:flex; align-items:center; gap:9px; margin-bottom:8px}
+.sys-card-ico{
+  width:30px; height:30px; flex:none; border-radius:9px; display:grid; place-items:center;
+  color:var(--brand); background:var(--surface); border:1px solid var(--brand-border);
+}
+.sys-card-ico .ic{width:16px; height:16px}
+.sys-card-head b{display:block; font-size:12.5px; line-height:1.4; font-weight:700; color:var(--page-text)}
+.sys-card-head .sys-src{
+  display:block; margin-top:1px; font-family:"Source Han Mono SC","JetBrains Mono",Consolas,monospace;
+  font-size:10px; line-height:1.4; color:var(--page-text-3);
+}
+.sys-card p{margin:0 0 9px; font-size:11.5px; line-height:1.68; color:var(--page-text-2)}
+.sys-card p:last-child{margin-bottom:0}
+.sys-flow{display:flex; align-items:center; flex-wrap:wrap; gap:5px; margin-bottom:9px}
+.sys-flow span{
+  display:inline-flex; align-items:center; height:22px; padding:0 7px; border-radius:6px;
+  font-size:10.5px; color:var(--page-text-2); background:var(--surface); border:1px solid var(--page-border); white-space:nowrap;
+}
+.sys-flow span.flow-accent{color:var(--brand-text); border-color:var(--brand-border); background:var(--brand-weak); font-weight:600}
+.sys-flow .ic{width:12px; height:12px; color:var(--page-text-3); flex:none}
+
+.scenario-switch{
+  display:grid; grid-template-columns:repeat(3, 1fr); gap:3px; padding:3px; border-radius:9px;
+  background:var(--surface-2); border:1px solid var(--page-border); margin-bottom:11px;
+}
+.scenario-switch button{
+  height:28px; padding:0 4px; border:0; border-radius:7px; background:transparent; color:var(--page-text-2);
+  font-size:11.5px; font-weight:500; white-space:nowrap; transition:background-color .15s ease, color .15s ease, box-shadow .15s ease;
+}
+.scenario-switch button:hover{color:var(--page-text)}
+.scenario-switch button.on{background:var(--surface); color:var(--brand-text); font-weight:600; box-shadow:0 1px 3px rgba(14,30,48,.12)}
+.try-list{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px}
+.try-list li{position:relative; padding-left:13px; font-size:11.5px; line-height:1.62; color:var(--page-text-2)}
+.try-list li::before{content:""; position:absolute; left:2px; top:7px; width:4px; height:4px; border-radius:50%; background:var(--brand)}
+.try-list b{font-weight:600; color:var(--page-text)}
+
+.token-grid{display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; margin-bottom:10px}
+.token-grid > div{
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; padding:8px 2px 7px;
+  border-radius:9px; background:var(--surface-2); border:1px solid var(--page-border);
+}
+.token-grid b{font-size:12.5px; line-height:1.3; font-weight:700; color:var(--page-text); font-variant-numeric:tabular-nums}
+.token-grid span{font-size:10px; line-height:1.4; color:var(--page-text-3); white-space:nowrap}
+.chips{display:flex; flex-wrap:wrap; gap:5px}
+.chips span{
+  display:inline-flex; align-items:center; height:22px; padding:0 8px; border-radius:6px;
+  font-size:10.5px; color:var(--page-text-2); background:var(--surface-2); border:1px solid var(--page-border); white-space:nowrap;
+}
+
+/* ============================================================
+   7. Toast
+   ============================================================ */
+.toast{
+  position:fixed; left:50%; bottom:26px; z-index:200; max-width:min(560px, calc(100vw - 32px));
+  display:flex; align-items:center; gap:8px; padding:10px 15px 10px 12px; border-radius:11px;
+  background:var(--toast-bg); color:var(--toast-text); font-size:12px; font-weight:500; line-height:1.45;
+  box-shadow:var(--shadow-toast); pointer-events:none; opacity:0;
+  transform:translate(-50%, 12px) scale(.98); transition:opacity .2s ease, transform .22s cubic-bezier(.2,.8,.2,1);
+}
+.toast.show{opacity:1; transform:translate(-50%, 0) scale(1)}
+.toast .ic{color:var(--toast-ok)}
+.toast span{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+
+/* ============================================================
+   8. 响应式
+   ============================================================ */
+@media (max-width:1180px){
+  .workspace{grid-template-columns:1fr}
+  .notes{display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); align-items:start}
+  .note-hero{grid-column:1 / -1}
+  .hero{align-items:flex-start; flex-direction:column; gap:10px}
+  .hero-meta{padding-bottom:0}
+}
+@media (max-width:860px){
+  .demo-bar{padding:0 16px; height:auto; min-height:54px; flex-wrap:wrap; padding-top:8px; padding-bottom:8px}
+  .brand-tag,.brand-sub,.brand-sep{display:none}
+  .wrap{padding:20px 14px 36px}
+  .notes{grid-template-columns:1fr}
+  .app{height:auto; min-height:700px}
+  .main{overflow-y:visible}
+  .side{width:64px; padding:10px 7px}
+  .side-copy{display:none}
+  .side-item{justify-content:center; padding:0; height:46px}
+  .side-item.on::before{top:9px; bottom:9px}
+  .main{padding:18px 16px 14px}
+  .source-grid{grid-template-columns:1fr}
+  .source-desc{white-space:normal}
+  .win-title-center{font-size:12px}
+}
+@media (max-width:620px){
+  .demo-tools .lbl{display:none}
+  .seg button{padding:0 9px}
+  .drive-body{flex-wrap:wrap}
+  .drive-card .btn{width:100%; margin-top:4px}
+  .pending-panel{flex-wrap:wrap}
+  .pending-actions{width:100%; justify-content:flex-end}
+  .adv-row{flex-wrap:wrap}
+  .adv-row .btn{width:100%}
+  .dlg-foot{flex-direction:column; align-items:stretch}
+  .dlg-actions{justify-content:flex-end}
+  .foot-note{display:none}
+  .live-chip{height:22px}
+  .page-head{flex-direction:column}
+  .fd-side{display:none}
+  .fd-list-head{grid-template-columns:minmax(0,1fr) 58px; column-gap:7px; padding:0 17px 0 52px}
+  .fd-list-head span:nth-child(3){display:none}
+  .fd-row{grid-template-columns:28px minmax(0,1fr) 58px; column-gap:7px}
+  .fd-row-time{display:none}
+  .fd-toolbar{gap:4px; padding:0 9px}
+  .fd-crumbs{padding:0 4px}
+  .fd-foot{padding:0 10px 0 8px}
+  .fd-filter-label{display:none}
+  .sys-annotation{height:26px; gap:5px; padding:0 8px 0 4px; font-size:10px}
+  .sys-annotation .anno-sub{display:none}
+  .file-dialog{height:486px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.001ms !important; animation-iteration-count:1 !important; transition-duration:.001ms !important; scroll-behavior:auto !important}
+}
+</style>
+</head>
+<body>
+
+<!-- ============================================================
+     SVG 图标集（全部内联，无外部依赖）
+     ============================================================ -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="i-disc" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9"/>
+      <circle cx="12" cy="12" r="2.4"/>
+      <path d="M15.6 7.1a6.5 6.5 0 0 0-2.2-1.1"/>
+      <path d="M8.4 16.9a6.5 6.5 0 0 0 2.2 1.1"/>
+    </symbol>
+    <symbol id="i-memory" viewBox="0 0 24 24">
+      <rect x="3" y="7" width="18" height="10" rx="2"/>
+      <path d="M7 10.2v3.6M11 10.2v3.6M15 10.2v3.6"/>
+      <path d="M6.5 17v2.2M10.2 17v2.2M13.8 17v2.2M17.5 17v2.2"/>
+    </symbol>
+    <symbol id="i-cpu" viewBox="0 0 24 24">
+      <rect x="7" y="7" width="10" height="10" rx="2"/>
+      <rect x="10.3" y="10.3" width="3.4" height="3.4" rx=".6"/>
+      <path d="M9 3.5V7M12 3.5V7M15 3.5V7M9 17v3.5M12 17v3.5M15 17v3.5M3.5 9H7M3.5 12H7M3.5 15H7M17 9h3.5M17 12h3.5M17 15h3.5"/>
+    </symbol>
+    <symbol id="i-harddisk" viewBox="0 0 24 24">
+      <rect x="3.5" y="5" width="17" height="14" rx="2.5"/>
+      <path d="M3.5 12.5h17"/>
+      <circle cx="7.2" cy="15.8" r=".7"/>
+      <path d="M11 15.8h5.5"/>
+    </symbol>
+    <symbol id="i-network" viewBox="0 0 24 24">
+      <circle cx="12" cy="5.2" r="2.2"/>
+      <circle cx="5.5" cy="18.2" r="2.2"/>
+      <circle cx="18.5" cy="18.2" r="2.2"/>
+      <path d="M12 7.4v4.1M12 11.5 6.7 16.4M12 11.5l5.3 4.9"/>
+    </symbol>
+    <symbol id="i-display" viewBox="0 0 24 24">
+      <rect x="3" y="4.5" width="18" height="12" rx="2"/>
+      <path d="M8.5 20h7M12 16.5V20"/>
+    </symbol>
+    <symbol id="i-power" viewBox="0 0 24 24">
+      <path d="M12 3.5v8"/>
+      <path d="M7 6.4a7.5 7.5 0 1 0 10 0"/>
+    </symbol>
+    <symbol id="i-x" viewBox="0 0 24 24">
+      <path d="M6 6l12 12M18 6 6 18"/>
+    </symbol>
+    <symbol id="i-chevron-right" viewBox="0 0 24 24">
+      <path d="M9 5.5 15.5 12 9 18.5"/>
+    </symbol>
+    <symbol id="i-chevron-down" viewBox="0 0 24 24">
+      <path d="M5.5 9 12 15.5 18.5 9"/>
+    </symbol>
+    <symbol id="i-chevron-left" viewBox="0 0 24 24">
+      <path d="M15 5.5 8.5 12 15 18.5"/>
+    </symbol>
+    <symbol id="i-library" viewBox="0 0 24 24">
+      <rect x="3" y="4" width="18" height="5" rx="1.8"/>
+      <path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9"/>
+      <circle cx="12" cy="14" r="2.2"/>
+      <path d="M12 5.2v1.2"/>
+    </symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24">
+      <path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>
+    </symbol>
+    <symbol id="i-eject" viewBox="0 0 24 24">
+      <path d="M5.5 13.2 12 6.3l6.5 6.9z"/>
+      <path d="M5.5 18h13"/>
+    </symbol>
+    <symbol id="i-check" viewBox="0 0 24 24">
+      <path d="M5 12.6l4.3 4.4L19 7.2"/>
+    </symbol>
+    <symbol id="i-check-circle" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9"/>
+      <path d="M8 12.2l2.7 2.7 5.3-5.6"/>
+    </symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24">
+      <path d="M13.2 2.8 5.4 13.4h5.8l-.8 7.8 8.2-11h-6z"/>
+    </symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24">
+      <rect x="8" y="8" width="12" height="12" rx="2"/>
+      <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>
+    </symbol>
+    <symbol id="i-info" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9"/>
+      <path d="M12 11v5.2M12 7.8h.01"/>
+    </symbol>
+    <symbol id="i-search" viewBox="0 0 24 24">
+      <circle cx="11" cy="11" r="6.5"/>
+      <path d="M16 16l4.5 4.5"/>
+    </symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24">
+      <path d="M12 3.8 2.9 19.2h18.2z"/>
+      <path d="M12 9.5v4.5M12 16.8h.01"/>
+    </symbol>
+    <symbol id="i-home" viewBox="0 0 24 24">
+      <path d="M4 11.2 12 4l8 7.2"/>
+      <path d="M6.2 9.8v9.2h11.6V9.8"/>
+      <path d="M10 19v-5h4v5"/>
+    </symbol>
+    <symbol id="i-arrow-down" viewBox="0 0 24 24">
+      <path d="M12 4.5v14.5M6 13.5l6 6 6-6"/>
+    </symbol>
+    <symbol id="i-arrow-left" viewBox="0 0 24 24">
+      <path d="M19 12H5M11 6l-6 6 6 6"/>
+    </symbol>
+    <symbol id="i-arrow-right" viewBox="0 0 24 24">
+      <path d="M5 12h14M13 6l6 6-6 6"/>
+    </symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="8.5"/>
+      <path d="M12 7.5V12l3.1 1.9"/>
+    </symbol>
+    <symbol id="i-download" viewBox="0 0 24 24">
+      <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/>
+    </symbol>
+    <symbol id="i-doc" viewBox="0 0 24 24">
+      <path d="M6.5 3.5h7L18 8v12.5H6.5z"/>
+      <path d="M13.5 3.5V8H18M9.2 12.2h5.6M9.2 15.6h5.6"/>
+    </symbol>
+    <symbol id="i-music" viewBox="0 0 24 24">
+      <path d="M9.2 17.4V6.2l9.8-2v11.2"/>
+      <circle cx="6.7" cy="17.6" r="2.5"/>
+      <circle cx="16.5" cy="15.6" r="2.5"/>
+    </symbol>
+    <symbol id="i-image" viewBox="0 0 24 24">
+      <rect x="3.5" y="5" width="17" height="14" rx="2.5"/>
+      <circle cx="8.5" cy="9.8" r="1.4"/>
+      <path d="M4.8 16.4l4.2-3.6 3 2.4 3.6-3.4 4 3.8"/>
+    </symbol>
+    <symbol id="i-video" viewBox="0 0 24 24">
+      <rect x="3" y="5.5" width="13" height="13" rx="2.5"/>
+      <path d="M16 10.2l5-2.8v9.2l-5-2.8z"/>
+    </symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24">
+      <path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l.8 12.2h9.4L17.5 7"/>
+      <path d="M10 11v5M14 11v5"/>
+    </symbol>
+    <symbol id="i-list" viewBox="0 0 24 24">
+      <path d="M8.5 6.5h11M8.5 12h11M8.5 17.5h11"/>
+      <path d="M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01"/>
+    </symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24">
+      <rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/>
+      <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/>
+      <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/>
+      <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>
+    </symbol>
+  </defs>
+</svg>
+
+<!-- ============================================================
+     顶栏：主题切换
+     ============================================================ -->
+<header class="demo-bar">
+  <div class="demo-brand">
+    <span class="brand-mark" aria-hidden="true"><svg class="ic"><use href="#i-disc"/></svg></span>
+    <span>KVM 助手</span>
+    <span class="brand-sep">/</span>
+    <span class="brand-sub">虚拟机设置 · CD/DVD 重设计</span>
+    <span class="brand-tag">deepin / DTK</span>
+  </div>
+  <div class="demo-tools">
+    <span class="lbl">界面主题</span>
+    <div class="seg" role="group" aria-label="切换界面主题">
+      <button type="button" data-set-theme="rose" class="active" aria-pressed="true">系统玫红</button>
+      <button type="button" data-set-theme="blue" aria-pressed="false">deepin 蓝</button>
+      <button type="button" data-set-theme="dark" aria-pressed="false">深色</button>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="hero">
+    <div>
+      <span class="hero-kicker">VIRTUAL MACHINE SETTINGS · CD/DVD</span>
+      <h1>先看光驱里有什么，再决定换哪张盘</h1>
+      <p>把「设备表 + 路径输入框 + 五个平铺按钮」收拢成一条直线：当前介质是主角；ISO 镜像库在应用内选择，本地文件交给 deepin 系统文件管理器；选中后只做一次「准备挂载」确认。操作即时生效，底栏不再出现误导性的「保存」。</p>
+    </div>
+    <div class="hero-meta"><span class="dot"></span><b>可交互原型</b><span>·</span><span>3 个体验状态</span><span>·</span><span>3 套主题</span></div>
+  </div>
+
+  <div class="workspace">
+    <!-- ============================================================
+         左：应用窗口模拟
+         ============================================================ -->
+    <div class="app" id="app" aria-label="虚拟机设置 - deepin27">
+      <div class="win-title">
+        <div class="win-title-center">虚拟机设置 - deepin27</div>
+        <div class="win-title-actions">
+          <button type="button" class="tb close" id="winClose" aria-label="关闭窗口" title="关闭"><svg class="ic sm"><use href="#i-x"/></svg></button>
+        </div>
+      </div>
+
+      <div class="tabs" role="tablist" aria-label="设置分类">
+        <button type="button" class="tab on" role="tab" aria-selected="true">硬件</button>
+        <button type="button" class="tab" role="tab" aria-selected="false" data-demo="选项卡「选项」">选项</button>
+      </div>
+
+      <div class="win-body">
+        <nav class="side" aria-label="硬件设置">
+          <button type="button" class="side-item" data-demo="「内存」分节">
+            <svg class="ic"><use href="#i-memory"/></svg>
+            <span class="side-copy"><span class="side-name">内存</span><span class="side-sub">4096 MiB</span></span>
+          </button>
+          <button type="button" class="side-item" data-demo="「处理器」分节">
+            <svg class="ic"><use href="#i-cpu"/></svg>
+            <span class="side-copy"><span class="side-name">处理器</span><span class="side-sub">2 核</span></span>
+          </button>
+          <button type="button" class="side-item" data-demo="「硬盘」分节">
+            <svg class="ic"><use href="#i-harddisk"/></svg>
+            <span class="side-copy"><span class="side-name">硬盘</span><span class="side-sub">2 块磁盘</span></span>
+          </button>
+          <button type="button" class="side-item on" aria-current="page">
+            <svg class="ic"><use href="#i-disc"/></svg>
+            <span class="side-copy"><span class="side-name">CD/DVD</span><span class="side-sub" id="sideCdSub">已挂载</span></span>
+          </button>
+          <button type="button" class="side-item" data-demo="「网络适配器」分节">
+            <svg class="ic"><use href="#i-network"/></svg>
+            <span class="side-copy"><span class="side-name">网络适配器</span><span class="side-sub">1 块网卡</span></span>
+          </button>
+          <button type="button" class="side-item" data-demo="「显示」分节">
+            <svg class="ic"><use href="#i-display"/></svg>
+            <span class="side-copy"><span class="side-name">显示</span><span class="side-sub">VGA</span></span>
+          </button>
+          <button type="button" class="side-item" data-demo="「引导选项」分节">
+            <svg class="ic"><use href="#i-power"/></svg>
+            <span class="side-copy"><span class="side-name">引导选项</span><span class="side-sub">BIOS</span></span>
+          </button>
+        </nav>
+
+        <main class="main" id="mainPanel">
+          <div class="page-head">
+            <div>
+              <div class="page-title-row">
+                <h2>CD/DVD</h2>
+                <span class="live-chip"><svg class="ic xs fill"><use href="#i-bolt"/></svg>即时生效 · 无需保存</span>
+              </div>
+              <p class="page-sub">查看当前光盘，从 ISO 镜像库选择，或交给系统文件管理器挑选本地 ISO。</p>
+            </div>
+          </div>
+
+          <!-- 当前光驱（JS 渲染） -->
+          <section class="drive-card" id="driveCard" aria-label="当前光驱"></section>
+
+          <!-- 选择来源 -->
+          <div class="section-head">
+            <h3>选择 ISO 镜像</h3>
+            <span class="sec-hint">选中后再确认挂载</span>
+          </div>
+          <div class="source-grid">
+            <button type="button" class="source-card" id="openLibrary">
+              <span class="source-ico"><svg class="ic"><use href="#i-library"/></svg></span>
+              <span class="source-copy">
+                <span class="source-title">ISO 镜像库 <span class="rec">推荐</span></span>
+                <span class="source-desc">从已扫描或已入池的镜像中选择</span>
+              </span>
+              <span class="source-arrow" aria-hidden="true"><svg class="ic sm"><use href="#i-chevron-right"/></svg></span>
+            </button>
+            <button type="button" class="source-card" id="openLocal">
+              <span class="source-ico"><svg class="ic"><use href="#i-folder"/></svg></span>
+              <span class="source-copy">
+                <span class="source-title">浏览本地文件…</span>
+                <span class="source-desc">由 deepin 文件管理器选择 .iso</span>
+              </span>
+              <span class="source-arrow" aria-hidden="true"><svg class="ic sm"><use href="#i-chevron-right"/></svg></span>
+            </button>
+          </div>
+
+          <!-- 待挂载 / 占位提示（JS 渲染） -->
+          <div id="pendingSlot" aria-live="polite"></div>
+
+          <!-- 高级：手动输入路径 -->
+          <div class="advanced">
+            <button type="button" class="adv-toggle" id="advToggle" aria-expanded="false" aria-controls="advBody">
+              <svg class="ic xs chev"><use href="#i-chevron-right"/></svg>
+              <span>手动输入 ISO 路径</span>
+              <span class="adv-for">高级</span>
+            </button>
+            <div class="adv-body" id="advBody" hidden>
+              <div class="adv-row">
+                <input class="field-input mono" id="manualPath" type="text" placeholder="/path/to/image.iso" autocomplete="off" spellcheck="false" aria-label="ISO 路径">
+                <button type="button" class="btn" id="usePath">使用此路径</button>
+              </div>
+              <div class="adv-error" id="advError" hidden><svg class="ic sm"><use href="#i-alert"/></svg><span id="advErrorText">请输入以 .iso 结尾的文件路径</span></div>
+              <p class="adv-hint">适合已拿到完整路径的高级用户；本地路径仅本次使用，不会写入 ISO 镜像库。</p>
+            </div>
+          </div>
+
+          <div class="page-tip">
+            <svg class="ic sm"><use href="#i-info"/></svg>
+            <span>ISO 镜像库中的镜像可重复使用；本地文件由 deepin 文件管理器选择，仅本次使用。</span>
+          </div>
+        </main>
+      </div>
+
+      <footer class="win-foot">
+        <div class="foot-left">
+          <button type="button" class="foot-link" id="helpBtn"><svg class="ic sm"><use href="#i-info"/></svg>帮助</button>
+          <span class="foot-sep" aria-hidden="true"></span>
+          <span class="foot-note"><svg class="ic sm"><use href="#i-check-circle"/></svg>此页操作即时生效，无需保存</span>
+        </div>
+        <div class="foot-right">
+          <button type="button" class="btn" id="footClose">关闭</button>
+        </div>
+      </footer>
+
+      <!-- 窗口内模态层 -->
+      <div class="app-overlay" id="overlay" hidden>
+        <!-- ISO 镜像库 -->
+        <div class="dialog" id="libDialog" role="dialog" aria-modal="true" aria-labelledby="libTitle" hidden>
+          <div class="dlg-head">
+            <div>
+              <h3 id="libTitle">ISO 镜像库</h3>
+              <p>选择要挂载的镜像，仅列出当前虚拟机可用的条目。</p>
+            </div>
+            <button type="button" class="icon-btn dlg-close" data-close-dialog aria-label="关闭"><svg class="ic"><use href="#i-x"/></svg></button>
+          </div>
+          <div class="dlg-search">
+            <svg class="ic"><use href="#i-search"/></svg>
+            <input type="search" id="libSearch" placeholder="搜索镜像名称或路径" aria-label="搜索镜像" autocomplete="off" spellcheck="false">
+            <button type="button" class="search-clear" id="libSearchClear" aria-label="清除搜索" hidden><svg class="ic sm"><use href="#i-x"/></svg></button>
+          </div>
+          <div class="iso-list" id="libList" role="listbox" aria-label="可用镜像"></div>
+          <div class="dlg-foot">
+            <span class="dlg-tip"><svg class="ic sm"><use href="#i-info"/></svg>选择后回到设置页确认挂载</span>
+            <div class="dlg-actions">
+              <button type="button" class="btn ghost" data-close-dialog>取消</button>
+              <button type="button" class="btn primary" id="libConfirm">选择此镜像</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 本地文件：由 deepin 系统文件管理器承接（原型为系统窗口示意） -->
+        <div class="system-stage" id="sysStage" hidden>
+          <div class="sys-annotation" role="note">
+            <span class="sys-annotation-ico" aria-hidden="true"><svg class="ic"><use href="#i-folder"/></svg></span>
+            <b>deepin 文件管理器</b>
+            <span class="anno-sub">系统文件选择器 · 由 dde-file-dialog 提供</span>
+            <span class="anno-tag">原型示意</span>
+          </div>
+
+          <div class="file-dialog" id="systemFileDialog" role="dialog" aria-modal="true" aria-labelledby="sysDialogTitle">
+            <div class="fd-titlebar">
+              <span class="fd-app-ico" aria-hidden="true"><svg class="ic"><use href="#i-folder"/></svg></span>
+              <span class="fd-title" id="sysDialogTitle">选择 ISO 镜像</span>
+              <span class="spacer"></span>
+              <button type="button" class="tb close" data-close-dialog aria-label="关闭系统文件选择器" title="关闭"><svg class="ic sm"><use href="#i-x"/></svg></button>
+            </div>
+
+            <div class="fd-body">
+              <aside class="fd-side" aria-label="文件管理器位置">
+                <button type="button" class="fd-nav-item" data-sys-demo="位置导航"><svg class="ic"><use href="#i-clock"/></svg>最近使用</button>
+                <button type="button" class="fd-nav-item" data-sys-demo="位置导航"><svg class="ic"><use href="#i-home"/></svg>主目录</button>
+                <button type="button" class="fd-nav-item" data-sys-demo="位置导航"><svg class="ic"><use href="#i-display"/></svg>桌面</button>
+                <button type="button" class="fd-nav-item on" aria-current="true" data-sys-demo="位置导航"><svg class="ic"><use href="#i-download"/></svg>下载</button>
+                <span class="fd-nav-sep" aria-hidden="true"></span>
+                <button type="button" class="fd-nav-item" data-sys-demo="位置导航"><svg class="ic"><use href="#i-doc"/></svg>文档</button>
+                <button type="button" class="fd-nav-item" data-sys-demo="位置导航"><svg class="ic"><use href="#i-music"/></svg>音乐</button>
+                <button type="button" class="fd-nav-item" data-sys-demo="位置导航"><svg class="ic"><use href="#i-image"/></svg>图片</button>
+                <button type="button" class="fd-nav-item" data-sys-demo="位置导航"><svg class="ic"><use href="#i-video"/></svg>视频</button>
+                <span class="fd-nav-sep" aria-hidden="true"></span>
+                <button type="button" class="fd-nav-item" data-sys-demo="位置导航"><svg class="ic"><use href="#i-trash"/></svg>回收站</button>
+                <button type="button" class="fd-nav-item" data-sys-demo="位置导航"><svg class="ic"><use href="#i-network"/></svg>网络</button>
+              </aside>
+
+              <section class="fd-main" aria-label="下载 / ISO">
+                <div class="fd-toolbar">
+                  <button type="button" class="fd-tool-btn" data-sys-demo="后退" aria-label="后退"><svg class="ic"><use href="#i-arrow-left"/></svg></button>
+                  <button type="button" class="fd-tool-btn" disabled aria-label="前进"><svg class="ic"><use href="#i-arrow-right"/></svg></button>
+                  <div class="fd-crumbs" aria-label="当前位置">
+                    <button type="button" class="fd-crumb" data-sys-demo="路径导航">主目录</button>
+                    <svg class="ic"><use href="#i-chevron-right"/></svg>
+                    <button type="button" class="fd-crumb" data-sys-demo="路径导航">下载</button>
+                    <svg class="ic"><use href="#i-chevron-right"/></svg>
+                    <span class="fd-crumb current" aria-current="location">ISO</span>
+                  </div>
+                  <button type="button" class="fd-tool-btn" data-sys-demo="搜索" aria-label="搜索"><svg class="ic"><use href="#i-search"/></svg></button>
+                  <div class="fd-view-group" role="group" aria-label="视图切换">
+                    <button type="button" class="fd-tool-btn on" aria-pressed="true" data-sys-demo="视图切换" aria-label="列表视图" title="列表视图"><svg class="ic"><use href="#i-list"/></svg></button>
+                    <button type="button" class="fd-tool-btn" aria-pressed="false" data-sys-demo="视图切换" aria-label="图标视图" title="图标视图"><svg class="ic"><use href="#i-grid"/></svg></button>
+                  </div>
+                </div>
+
+                <div class="fd-list-head" aria-hidden="true">
+                  <span>名称</span><span>大小</span><span>修改时间</span>
+                </div>
+                <div class="fd-filelist" id="fdFileList" role="listbox" aria-label="下载 / ISO 中的 ISO 镜像"></div>
+              </section>
+            </div>
+
+            <div class="fd-foot">
+              <button type="button" class="fd-filter" data-sys-demo="文件类型过滤" title="过滤器由设置页传入" aria-label="文件类型过滤器，ISO 镜像，由应用传入">
+                <span class="fd-filter-label">文件类型</span><b>ISO 镜像 (*.iso)</b><svg class="ic"><use href="#i-chevron-down"/></svg>
+              </button>
+              <div class="fd-actions">
+                <button type="button" class="btn ghost" data-close-dialog>取消</button>
+                <button type="button" class="btn primary" id="fdConfirm" disabled>打开</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============================================================
+         右：设计说明
+         ============================================================ -->
+    <aside class="notes" aria-label="设计说明">
+      <div class="note-hero">
+        <span class="note-kicker">REDESIGN NOTES · 设计策略</span>
+        <h3>状态先行，选择在后；<br>挂载只做一次明确确认。</h3>
+        <p>打开这一页，用户只想弄清两件事：光驱里现在是什么、怎么换一张。新版按这个顺序回答，技术细节与次要入口全部让路。</p>
+      </div>
+
+      <div class="note-card">
+        <div class="note-card-head"><h4>四个关键改动</h4><span class="mini">WHY</span></div>
+        <ol class="changes">
+          <li>
+            <span class="change-num">01</span>
+            <div><b>当前光驱成为主角</b><p>镜像名、大小、格式、路径集中呈现；去掉 <code>0 GiB</code>、<code>raw</code> 等噪声，<code>sda · SATA</code> 缩为角标。</p></div>
+          </li>
+          <li>
+            <span class="change-num">02</span>
+            <div><b>先选镜像，再确认挂载</b><p>选中后出现「准备挂载」条，主按钮只在此时出现；挂载与弹出各有一个明确落点。</p></div>
+          </li>
+          <li>
+            <span class="change-num">03</span>
+            <div><b>应用内选库，本地交给系统</b><p>「ISO 镜像库」留在应用内；「浏览本地文件…」交给 deepin 文件管理器，不在应用内自绘文件列表。</p></div>
+          </li>
+          <li>
+            <span class="change-num">04</span>
+            <div><b>去掉误导性的「保存」</b><p>本页操作即时生效，底栏改为状态说明 + 单个「关闭」，不再让用户以为还要保存。</p></div>
+          </li>
+        </ol>
+      </div>
+
+      <div class="sys-card" aria-label="系统文件选择器说明">
+        <div class="sys-card-head">
+          <span class="sys-card-ico" aria-hidden="true"><svg class="ic"><use href="#i-folder"/></svg></span>
+          <div><b>本地文件：交给系统文件管理器</b><span class="sys-src">dde-file-dialog · deepin 25 系统能力</span></div>
+        </div>
+        <div class="sys-flow" aria-label="调用链路">
+          <span>设置页</span>
+          <svg class="ic"><use href="#i-arrow-right"/></svg>
+          <span class="flow-accent">deepin 文件管理器</span>
+          <svg class="ic"><use href="#i-arrow-right"/></svg>
+          <span>准备挂载</span>
+        </div>
+        <p>应用只传入标题「选择 ISO 镜像」、起始目录与 <code>*.iso</code> 过滤器；系统返回绝对路径后进入「准备挂载」确认，仅本次使用。</p>
+      </div>
+
+      <div class="note-card">
+        <div class="note-card-head"><h4>体验状态</h4><span class="mini">点击切换</span></div>
+        <div class="scenario-switch" id="scenarioSwitch" role="group" aria-label="切换体验状态">
+          <button type="button" data-scenario="mounted" class="on" aria-pressed="true">已挂载</button>
+          <button type="button" data-scenario="empty" aria-pressed="false">光驱为空</button>
+          <button type="button" data-scenario="pending" aria-pressed="false">待挂载</button>
+        </div>
+        <ul class="try-list">
+          <li>点 <b>ISO 镜像库</b>，在应用内选择镜像。</li>
+          <li>点 <b>浏览本地文件…</b>，由系统文件管理器选择（原型示意）。</li>
+          <li>挂载 / 弹出即时更新；<b>手动输入</b>可验证错误提示。</li>
+        </ul>
+      </div>
+
+      <div class="note-card">
+        <h4>deepin 规范落点</h4>
+        <div class="token-grid">
+          <div><b>4px</b><span>基础栅格</span></div>
+          <div><b>32px</b><span>控件高度</span></div>
+          <div><b>12px</b><span>卡片圆角</span></div>
+          <div><b>16px</b><span>线性图标</span></div>
+        </div>
+        <div class="chips">
+          <span>跟随系统强调色</span>
+          <span>亮 / 暗双态</span>
+          <span>键盘可达</span>
+          <span>系统文件对话框</span>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function(){
+  'use strict';
+
+  /* ============================================================
+     数据
+     ============================================================ */
+  const ISOS = [
+    { id:'deepin', name:'deepin-desktop-23.1-amd64.iso', size:'3.2 GB', format:'ISO 9660', path:'/home/Nano/ISO/deepin-desktop-23.1-amd64.iso', origin:'library' },
+    { id:'ubuntu', name:'ubuntu-24.04.2-desktop-amd64.iso', size:'6.0 GB', format:'ISO 9660', path:'/home/Nano/ISO/ubuntu-24.04.2-desktop-amd64.iso', origin:'library' },
+    { id:'win10', name:'Win10_22H2_Chinese_Simplified_x64.iso', size:'5.8 GB', format:'UDF', path:'/media/Nano/Date1/软件/ISO/Win10_22H2_Chinese_Simplified_x64.iso', origin:'library' },
+    { id:'xp', name:'Windows XP SP3中文版.x86.iso', size:'645 MB', format:'ISO 9660', path:'/media/Nano/Date1/软件/ISO/Windows XP SP3中文版.x86.iso', origin:'library' },
+    { id:'mint', name:'linuxmint-22.1-cinnamon-64bit.iso', size:'2.9 GB', format:'ISO 9660', path:'/home/Nano/下载/ISO/linuxmint-22.1-cinnamon-64bit.iso', origin:'local', mtime:'2026-12-18 22:06' },
+    { id:'arch', name:'archlinux-2026.12.01-x86_64.iso', size:'1.4 GB', format:'ISO 9660', path:'/home/Nano/下载/ISO/archlinux-2026.12.01-x86_64.iso', origin:'local', mtime:'2026-12-21 09:35' },
+    { id:'debian', name:'debian-13.1.0-amd64-netinst.iso', size:'658 MB', format:'ISO 9660', path:'/home/Nano/下载/ISO/debian-13.1.0-amd64-netinst.iso', origin:'local', mtime:'2026-12-10 14:28' },
+    { id:'fedora', name:'Fedora-Workstation-Live-42-1.6.x86_64.iso', size:'2.6 GB', format:'ISO 9660', path:'/home/Nano/下载/ISO/Fedora-Workstation-Live-42-1.6.x86_64.iso', origin:'local', mtime:'2026-12-05 20:41' },
+    { id:'openeuler', name:'openEuler-24.03-LTS-x86_64-dvd.iso', size:'3.8 GB', format:'ISO 9660', path:'/home/Nano/下载/ISO/openEuler-24.03-LTS-x86_64-dvd.iso', origin:'local', mtime:'2026-11-18 09:42' },
+    { id:'windows11', name:'Win11_24H2_Chinese_Simplified_x64.iso', size:'5.4 GB', format:'UDF', path:'/home/Nano/下载/ISO/Win11_24H2_Chinese_Simplified_x64.iso', origin:'local', mtime:'2026-12-02 16:20' }
+  ];
+  const BY_ID = Object.fromEntries(ISOS.map(i => [i.id, i]));
+  const DEVICE = { target:'sda', bus:'SATA' };
+
+  const state = {
+    mounted: BY_ID.xp,
+    pending: null
+  };
+
+  let libSelectedId = null;
+  let libQuery = '';
+  let localSelectedId = null;
+
+  /* ============================================================
+     工具
+     ============================================================ */
+  const $ = (sel, root=document) => root.querySelector(sel);
+  const $$ = (sel, root=document) => Array.from(root.querySelectorAll(sel));
+
+  function esc(str){
+    return String(str == null ? '' : str)
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+      .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  }
+  function shortPath(path){
+    const parts = String(path).split('/').filter(Boolean);
+    if (parts.length <= 3) return path;
+    return '…/' + parts.slice(-3).join('/');
+  }
+  function baseName(path){
+    const parts = String(path).replace(/\/+$/,'').split('/');
+    return parts[parts.length - 1] || path;
+  }
+  function pendingMeta(p){
+    const bits = [];
+    bits.push(p.size ? p.size : '大小待读取');
+    if (p.format) bits.push(p.format);
+    return bits.join(' · ');
+  }
+
+  /* ============================================================
+     Toast
+     ============================================================ */
+  const toastEl = $('#toast');
+  let toastTimer = null;
+  function toast(msg){
+    toastEl.innerHTML = '<svg class="ic sm"><use href="#i-check-circle"/></svg><span>' + esc(msg) + '</span>';
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2600);
+  }
+
+  /* ============================================================
+     渲染：当前光驱
+     ============================================================ */
+  const driveCard = $('#driveCard');
+
+  function renderDrive(){
+    const d = state.mounted;
+    if (!d){
+      driveCard.classList.add('is-empty');
+      driveCard.innerHTML =
+        '<div class="drive-top">' +
+          '<span class="drive-label">当前光驱</span>' +
+          '<span class="dev-badge">' + DEVICE.target + ' · ' + DEVICE.bus + '</span>' +
+          '<span class="spacer"></span>' +
+          '<span class="status-pill off"><span class="s-dot"></span>光驱为空</span>' +
+        '</div>' +
+        '<div class="drive-body">' +
+          '<div class="disc-tile empty" aria-hidden="true"><svg class="ic xl"><use href="#i-disc"/></svg></div>' +
+          '<div class="drive-info">' +
+            '<div class="drive-empty-title">光驱里还没有光盘</div>' +
+            '<div class="drive-empty-desc">从下方选择一个 ISO 镜像，挂载后立即可用。</div>' +
+          '</div>' +
+        '</div>';
+      return;
+    }
+    driveCard.classList.remove('is-empty');
+    driveCard.innerHTML =
+      '<div class="drive-top">' +
+        '<span class="drive-label">当前光驱</span>' +
+        '<span class="dev-badge">' + DEVICE.target + ' · ' + DEVICE.bus + '</span>' +
+        '<span class="spacer"></span>' +
+        '<span class="status-pill"><span class="s-dot"></span>已挂载</span>' +
+      '</div>' +
+      '<div class="drive-body">' +
+        '<div class="disc-tile" aria-hidden="true"><span class="disc-orb"></span></div>' +
+        '<div class="drive-info">' +
+          '<div class="drive-name" title="' + esc(d.name) + '">' + esc(d.name) + '</div>' +
+          '<div class="drive-meta"><span>' + esc(d.size || '大小待读取') + '</span><span class="sep"></span><span>' + esc(d.format || 'ISO 镜像') + '</span></div>' +
+          '<div class="drive-path">' +
+            '<span class="path-text" title="' + esc(d.path) + '">' + esc(shortPath(d.path)) + '</span>' +
+            '<button type="button" class="mini-icon" id="copyPath" aria-label="复制完整路径" title="复制完整路径"><svg class="ic"><use href="#i-copy"/></svg></button>' +
+          '</div>' +
+        '</div>' +
+        '<button type="button" class="btn" id="ejectBtn" title="弹出后立即从虚拟机卸载该镜像"><svg class="ic sm"><use href="#i-eject"/></svg>弹出光驱</button>' +
+      '</div>';
+
+    $('#ejectBtn').addEventListener('click', ejectDrive);
+    $('#copyPath').addEventListener('click', copyMountedPath);
+  }
+
+  function flashDrive(){
+    driveCard.classList.remove('flash');
+    void driveCard.offsetWidth;
+    driveCard.classList.add('flash');
+  }
+
+  /* ============================================================
+     渲染：待挂载 / 占位
+     ============================================================ */
+  const pendingSlot = $('#pendingSlot');
+
+  function renderPending(){
+    const p = state.pending;
+    if (!p){
+      pendingSlot.innerHTML =
+        '<div class="pending-placeholder">' +
+          '<span class="ph-ico" aria-hidden="true"><svg class="ic xs"><use href="#i-arrow-down"/></svg></span>' +
+          '<span>选择镜像后，在这里确认并挂载到光驱</span>' +
+        '</div>';
+      return;
+    }
+    const sameAsMounted = !!(state.mounted && state.mounted.id === p.id);
+    pendingSlot.innerHTML =
+      '<div class="pending-panel" role="group" aria-label="待挂载镜像">' +
+        '<div class="pending-ico" aria-hidden="true"><svg class="ic"><use href="#i-disc"/></svg></div>' +
+        '<div class="pending-info">' +
+          '<div class="pending-eyebrow"><span>' + (sameAsMounted ? '已在光驱中' : '准备挂载') + '</span><span class="p-dot">·</span><span class="p-from">来自 ' + esc(p.from || '本地文件') + '</span></div>' +
+          '<div class="pending-name" title="' + esc(p.name) + '">' + esc(p.name) + '</div>' +
+          '<div class="pending-meta">' + esc(pendingMeta(p)) + '</div>' +
+        '</div>' +
+        '<div class="pending-actions">' +
+          '<button type="button" class="btn ghost" id="cancelPending">取消</button>' +
+          (sameAsMounted
+            ? '<button type="button" class="btn primary" disabled><svg class="ic sm"><use href="#i-check"/></svg>已挂载</button>'
+            : '<button type="button" class="btn primary" id="mountBtn"><svg class="ic sm"><use href="#i-disc"/></svg>挂载到光驱</button>') +
+        '</div>' +
+      '</div>';
+
+    $('#cancelPending').addEventListener('click', () => {
+      state.pending = null;
+      renderAll();
+      $('#openLibrary').focus();
+    });
+    const mountBtn = $('#mountBtn');
+    if (mountBtn) mountBtn.addEventListener('click', mountPending);
+  }
+
+  /* ============================================================
+     渲染：导航摘要 / 场景按钮
+     ============================================================ */
+  function scenarioKey(){
+    if (state.pending) return 'pending';
+    return state.mounted ? 'mounted' : 'empty';
+  }
+  function renderChrome(){
+    const sub = $('#sideCdSub');
+    sub.textContent = state.pending ? '待挂载' : (state.mounted ? '已挂载' : '光驱为空');
+    const key = scenarioKey();
+    $$('#scenarioSwitch [data-scenario]').forEach(btn => {
+      const on = btn.dataset.scenario === key;
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+
+  function renderAll(){
+    renderDrive();
+    renderPending();
+    renderChrome();
+  }
+
+  /* ============================================================
+     动作：挂载 / 弹出 / 复制
+     ============================================================ */
+  function mountPending(){
+    const p = state.pending;
+    if (!p) return;
+    if (state.mounted && state.mounted.id === p.id){
+      toast('这张镜像已经在光驱中');
+      return;
+    }
+    state.mounted = Object.assign({}, p);
+    state.pending = null;
+    renderAll();
+    flashDrive();
+    toast('已挂载「' + p.name + '」');
+  }
+
+  function ejectDrive(){
+    const d = state.mounted;
+    if (!d){
+      toast('光驱已经是空的');
+      return;
+    }
+    state.mounted = null;
+    renderAll();
+    flashDrive();
+    toast('已弹出「' + d.name + '」');
+  }
+
+  async function copyMountedPath(){
+    if (!state.mounted) return;
+    const text = state.mounted.path;
+    let ok = false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText){
+        await navigator.clipboard.writeText(text);
+        ok = true;
+      }
+    } catch (e) { ok = false; }
+    if (!ok){
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly','');
+      ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      ta.remove();
+    }
+    toast(ok ? '已复制完整镜像路径' : '复制失败，请手动选择路径');
+  }
+
+  /* ============================================================
+     场景切换
+     ============================================================ */
+  function applyScenario(name){
+    if (name === 'empty'){
+      state.mounted = null;
+      state.pending = null;
+    } else if (name === 'pending'){
+      state.mounted = Object.assign({}, BY_ID.xp);
+      state.pending = Object.assign({}, BY_ID.deepin, { from:'ISO 镜像库' });
+    } else {
+      state.mounted = Object.assign({}, BY_ID.xp);
+      state.pending = null;
+    }
+    renderAll();
+  }
+
+  /* ============================================================
+     模态：应用内 ISO 镜像库 / 系统文件选择器（示意）
+     ============================================================ */
+  const overlay = $('#overlay');
+  const libDialog = $('#libDialog');
+  const sysStage = $('#sysStage');
+  const systemFileDialog = $('#systemFileDialog');
+  const libSearch = $('#libSearch');
+  const libSearchClear = $('#libSearchClear');
+  const libList = $('#libList');
+  const libConfirm = $('#libConfirm');
+  const fdFileList = $('#fdFileList');
+  const fdConfirm = $('#fdConfirm');
+
+  let lastFocus = null;
+
+  function isoRowHtml(iso, selected, isCurrent){
+    const cls = 'iso-row' + (selected ? ' is-selected' : '') + (isCurrent ? ' is-current' : '');
+    const trailing = isCurrent
+      ? '<span class="iso-current-tag">当前已挂载</span>'
+      : '<span class="iso-row-mark" aria-hidden="true"><svg class="ic xs"><use href="#i-check"/></svg></span>';
+    return '<button type="button" class="' + cls + '" role="option" aria-selected="' + (selected ? 'true' : 'false') + '" data-id="' + esc(iso.id) + '"' + (isCurrent ? ' disabled aria-disabled="true"' : '') + '>' +
+      '<span class="iso-row-ico" aria-hidden="true"><svg class="ic"><use href="#i-disc"/></svg></span>' +
+      '<span class="iso-row-main"><span class="iso-row-name">' + esc(iso.name) + '</span><span class="iso-row-path" title="' + esc(iso.path) + '">' + esc(shortPath(iso.path)) + '</span></span>' +
+      '<span class="iso-row-size">' + esc(iso.size) + '</span>' +
+      trailing +
+    '</button>';
+  }
+
+  function renderLibList(){
+    const pool = ISOS.filter(i => i.origin === 'library');
+    const q = libQuery.trim().toLowerCase();
+    const filtered = pool.filter(i => !q || i.name.toLowerCase().includes(q) || i.path.toLowerCase().includes(q));
+
+    if (!filtered.length){
+      libSelectedId = null;
+      libList.innerHTML = '<div class="empty-search"><svg class="ic lg"><use href="#i-search"/></svg><strong>没有匹配的镜像</strong><span>换个关键词，或清除搜索查看全部镜像。</span></div>';
+      libConfirm.disabled = true;
+      return;
+    }
+
+    if (libSelectedId && state.mounted && libSelectedId === state.mounted.id) libSelectedId = null;
+    const selectable = filtered.filter(i => !(state.mounted && i.id === state.mounted.id));
+    if (!libSelectedId || !selectable.some(i => i.id === libSelectedId)){
+      libSelectedId = selectable.length ? selectable[0].id : null;
+    }
+
+    libList.innerHTML = filtered.map(i => isoRowHtml(i, i.id === libSelectedId, state.mounted && i.id === state.mounted.id)).join('');
+    libConfirm.disabled = !libSelectedId;
+  }
+
+  function localFiles(){
+    return ISOS.filter(i => i.origin === 'local')
+      .sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity:'base' }));
+  }
+
+  function fdRowHtml(iso){
+    const selected = iso.id === localSelectedId;
+    return '<button type="button" class="fd-row' + (selected ? ' is-selected' : '') + '" role="option" aria-selected="' + (selected ? 'true' : 'false') + '" data-id="' + esc(iso.id) + '">' +
+      '<span class="fd-row-ico" aria-hidden="true"><svg class="ic"><use href="#i-disc"/></svg></span>' +
+      '<span class="fd-row-name" title="' + esc(iso.path) + '">' + esc(iso.name) + '</span>' +
+      '<span class="fd-row-size">' + esc(iso.size) + '</span>' +
+      '<span class="fd-row-time">' + esc(iso.mtime || '') + '</span>' +
+    '</button>';
+  }
+
+  function renderSystemFileList(){
+    fdFileList.innerHTML = localFiles().map(fdRowHtml).join('');
+    fdConfirm.disabled = !localSelectedId;
+  }
+
+  function openDialog(which, trigger){
+    lastFocus = trigger || document.activeElement;
+    overlay.hidden = false;
+    libDialog.hidden = which !== 'library';
+    sysStage.hidden = which !== 'local';
+
+    if (which === 'library'){
+      libQuery = '';
+      libSearch.value = '';
+      libSearchClear.hidden = true;
+      const pre = state.pending && state.pending.origin === 'library' ? state.pending.id : null;
+      const canPre = pre && BY_ID[pre] && !(state.mounted && state.mounted.id === pre);
+      libSelectedId = canPre ? pre : null;
+      renderLibList();
+      setTimeout(() => libSearch.focus(), 30);
+    } else {
+      const pre = state.pending && state.pending.origin === 'system' ? state.pending.id : null;
+      localSelectedId = pre && BY_ID[pre] && localFiles().some(i => i.id === pre) ? pre : null;
+      renderSystemFileList();
+      setTimeout(() => {
+        const target = localSelectedId
+          ? fdFileList.querySelector('.fd-row.is-selected')
+          : fdFileList.querySelector('.fd-row');
+        (target || fdConfirm).focus();
+      }, 30);
+    }
+  }
+
+  function closeDialog(restoreFocus){
+    overlay.hidden = true;
+    libDialog.hidden = true;
+    sysStage.hidden = true;
+    if (restoreFocus !== false && lastFocus && document.contains(lastFocus)){
+      try { lastFocus.focus(); } catch (e) {}
+    }
+    lastFocus = null;
+  }
+
+  function selectLibRow(row){
+    if (!row || row.disabled) return;
+    libSelectedId = row.dataset.id;
+    $$('.iso-row', libList).forEach(r => {
+      const on = r.dataset.id === libSelectedId;
+      r.classList.toggle('is-selected', on);
+      r.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    libConfirm.disabled = !libSelectedId;
+  }
+
+  function selectSystemRow(row){
+    if (!row) return;
+    localSelectedId = row.dataset.id;
+    $$('.fd-row', fdFileList).forEach(r => {
+      const on = r.dataset.id === localSelectedId;
+      r.classList.toggle('is-selected', on);
+      r.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    fdConfirm.disabled = !localSelectedId;
+  }
+
+  libList.addEventListener('click', e => {
+    const row = e.target.closest('.iso-row');
+    if (row) selectLibRow(row);
+  });
+  fdFileList.addEventListener('click', e => {
+    const row = e.target.closest('.fd-row');
+    if (row) selectSystemRow(row);
+  });
+  fdFileList.addEventListener('dblclick', e => {
+    const row = e.target.closest('.fd-row');
+    if (row){
+      selectSystemRow(row);
+      chooseSystemFile();
+    }
+  });
+  fdFileList.addEventListener('keydown', e => {
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+    const rows = $$('.fd-row', fdFileList);
+    if (!rows.length) return;
+    let idx = rows.indexOf(document.activeElement);
+    if (idx < 0) idx = rows.findIndex(r => r.classList.contains('is-selected'));
+    let next = idx;
+    if (e.key === 'ArrowDown') next = idx < 0 ? 0 : Math.min(rows.length - 1, idx + 1);
+    else if (e.key === 'ArrowUp') next = idx < 0 ? 0 : Math.max(0, idx - 1);
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = rows.length - 1;
+    e.preventDefault();
+    selectSystemRow(rows[next]);
+    rows[next].focus();
+  });
+
+  libSearch.addEventListener('input', () => {
+    libQuery = libSearch.value;
+    libSearchClear.hidden = !libQuery;
+    renderLibList();
+  });
+  libSearchClear.addEventListener('click', () => {
+    libQuery = '';
+    libSearch.value = '';
+    libSearchClear.hidden = true;
+    renderLibList();
+    libSearch.focus();
+  });
+
+  function finishPick(iso, from, origin){
+    if (!iso) return;
+    state.pending = Object.assign({}, iso, { from: from, origin: origin });
+    closeDialog(false);
+    renderAll();
+    setTimeout(() => {
+      const btn = $('#mountBtn');
+      if (btn) btn.focus();
+    }, 40);
+  }
+
+  function chooseLibraryFile(){
+    if (libSelectedId && BY_ID[libSelectedId]) finishPick(BY_ID[libSelectedId], 'ISO 镜像库', 'library');
+  }
+
+  function chooseSystemFile(){
+    if (localSelectedId && BY_ID[localSelectedId]) finishPick(BY_ID[localSelectedId], '本地文件', 'system');
+  }
+
+  libConfirm.addEventListener('click', chooseLibraryFile);
+  fdConfirm.addEventListener('click', chooseSystemFile);
+  overlay.addEventListener('click', e => { if (e.target === overlay) closeDialog(); });
+  $$('[data-close-dialog]').forEach(btn => btn.addEventListener('click', () => closeDialog()));
+  $$('[data-sys-demo]').forEach(btn => btn.addEventListener('click', () => {
+    toast('原型示意：' + btn.dataset.sysDemo + '由 deepin 文件管理器处理。');
+  }));
+
+  document.addEventListener('keydown', e => {
+    if (overlay.hidden) return;
+    if (e.key === 'Escape'){
+      e.preventDefault();
+      closeDialog();
+      return;
+    }
+    if (e.key === 'Tab'){
+      const dialog = !libDialog.hidden ? libDialog : systemFileDialog;
+      const focusables = $$('button:not(:disabled), input:not(:disabled), [tabindex]:not([tabindex="-1"])', dialog)
+        .filter(el => el.offsetParent !== null);
+      if (!focusables.length) return;
+      const first = focusables[0], last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first){ e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last){ e.preventDefault(); first.focus(); }
+    }
+  });
+
+  /* ============================================================
+     高级：手动路径
+     ============================================================ */
+  const advToggle = $('#advToggle');
+  const advBody = $('#advBody');
+  const manualPath = $('#manualPath');
+  const advError = $('#advError');
+  const advErrorText = $('#advErrorText');
+
+  function setAdvOpen(open){
+    advToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    advBody.hidden = !open;
+  }
+  function showPathError(msg){
+    advErrorText.textContent = msg;
+    advError.hidden = false;
+    manualPath.classList.add('invalid');
+  }
+  function clearPathError(){
+    advError.hidden = true;
+    manualPath.classList.remove('invalid');
+  }
+
+  advToggle.addEventListener('click', () => {
+    const isOpen = advToggle.getAttribute('aria-expanded') === 'true';
+    setAdvOpen(!isOpen);
+    if (!isOpen){
+      setTimeout(() => manualPath.focus(), 30);
+    } else {
+      clearPathError();
+    }
+  });
+
+  manualPath.addEventListener('input', clearPathError);
+
+  function useManualPath(){
+    const raw = manualPath.value.trim();
+    if (!raw){
+      showPathError('请输入 ISO 文件路径');
+      manualPath.focus();
+      return;
+    }
+    if (!/\.iso$/i.test(raw)){
+      showPathError('路径需以 .iso 结尾，例如 /home/user/image.iso');
+      manualPath.focus();
+      return;
+    }
+    clearPathError();
+    state.pending = {
+      id: 'manual:' + raw,
+      name: baseName(raw),
+      size: '',
+      format: 'ISO 镜像',
+      path: raw,
+      origin: 'manual',
+      from: '手动输入'
+    };
+    setAdvOpen(false);
+    renderAll();
+    setTimeout(() => {
+      const btn = $('#mountBtn');
+      if (btn) btn.focus();
+    }, 40);
+  }
+  $('#usePath').addEventListener('click', useManualPath);
+  manualPath.addEventListener('keydown', e => {
+    if (e.key === 'Enter'){ e.preventDefault(); useManualPath(); }
+  });
+
+  /* ============================================================
+     顶栏 / 侧栏 / 底栏事件
+     ============================================================ */
+  $('#openLibrary').addEventListener('click', e => openDialog('library', e.currentTarget));
+  $('#openLocal').addEventListener('click', e => openDialog('local', e.currentTarget));
+
+  $$('#scenarioSwitch [data-scenario]').forEach(btn => {
+    btn.addEventListener('click', () => applyScenario(btn.dataset.scenario));
+  });
+
+  const themeButtons = $$('[data-set-theme]');
+  themeButtons.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const t = btn.dataset.setTheme;
+      document.documentElement.setAttribute('data-theme', t);
+      themeButtons.forEach(b => {
+        const on = b === btn;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    });
+  });
+
+  $$('[data-demo]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      toast('本稿聚焦「硬件 › CD/DVD」；' + btn.dataset.demo + '沿用现有版式。');
+    });
+  });
+
+  $('#winClose').addEventListener('click', () => toast('原型演示：实际使用时将关闭设置窗口'));
+  $('#footClose').addEventListener('click', () => toast('原型演示：实际使用时将关闭设置窗口'));
+  $('#helpBtn').addEventListener('click', () => toast('挂载 ISO 后，客户机可像访问真实光盘一样读取其中的文件。'));
+
+  /* ============================================================
+     初始化
+     ============================================================ */
+  renderAll();
+})();
+</script>
+</body>
+</html>

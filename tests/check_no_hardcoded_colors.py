@@ -6,7 +6,7 @@
 import re, sys, pathlib
 
 ROOT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "src/qml").resolve()
-WHITELIST = {"tokens.qml"}  # basename(lower)
+WHITELIST = {"tokens.qml", "themepalette.qml"}  # basename(lower)：色值源 + 原生控件调色板镜像
 PATTERN = re.compile(r'#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b')
 violations = []
 

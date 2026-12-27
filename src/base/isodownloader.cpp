@@ -3,6 +3,7 @@
 #include "aria2client.h"
 #include "aria2engine.h"
 
+#include <QDateTime>
 #include <QDebug>
 #include <QDir>
 #include <QFileInfo>
@@ -27,8 +28,9 @@ IsoDownloader::IsoDownloader(QObject *parent)
     , m_engine(new Aria2Engine(this))
     , m_pollTimer(new QTimer(this))
 {
-    m_pollTimer->setInterval(500);
+    m_pollTimer->setInterval(1000);
     connect(m_pollTimer, &QTimer::timeout, this, &IsoDownloader::poll);
+    cleanupStaleDownloadDirs();
 }
 
 IsoDownloader::~IsoDownloader()
@@ -36,6 +38,21 @@ IsoDownloader::~IsoDownloader()
     m_pollTimer->stop();
     if (m_engine)
         m_engine->stop();
+}
+
+void IsoDownloader::cleanupStaleDownloadDirs()
+{
+    QDir root(Aria2Engine::tempRootDir());
+    if (!root.exists())
+        return;
+    // 失败下载按设计保留临时文件便于排查；启动时清理超过 24 小时的残留目录。
+    const QDateTime cutoff = QDateTime::currentDateTimeUtc().addSecs(-24 * 3600);
+    const QFileInfoList entries =
+        root.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot);
+    for (const QFileInfo &entry : entries) {
+        if (entry.lastModified().toUTC() < cutoff)
+            QDir(entry.absoluteFilePath()).removeRecursively();
+    }
 }
 
 bool IsoDownloader::isRunning() const
@@ -126,6 +143,15 @@ void IsoDownloader::poll()
         }
 
         const downloadlogic::DownloadProgress progress = downloadlogic::parseTellStatus(json);
+        // 自适应轮询：稳定下载 1.5s，等待态 1s，接近完成 250ms。
+        if (progress.status == QLatin1String("active") && progress.percent >= 90)
+            m_pollTimer->setInterval(250);
+        else if (progress.status == QLatin1String("waiting")
+                 || progress.status == QLatin1String("paused")
+                 || progress.percent < 0)
+            m_pollTimer->setInterval(1000);
+        else
+            m_pollTimer->setInterval(1500);
         emit this->progress(progress);
 
         if (progress.status == QLatin1String("complete")) {
@@ -158,14 +184,10 @@ void IsoDownloader::fail(const QString &error)
     m_active = false;
     m_pollTimer->stop();
     m_polling = false;
-
-    const QString gid = m_gid;
     m_gid.clear();
-    if (!gid.isEmpty() && m_engine->isRunning())
-        m_engine->client()->removeDownload(gid, nullptr);
     m_engine->stop();
 
-    // 失败保留临时文件：UI 会展示路径，便于排查。
+    // 失败保留临时文件：UI 会展示路径，便于排查；启动时由 TTL 清理旧残留。
     qWarning("ISO 下载失败：%s（文件：%s）", qUtf8Printable(error),
              qUtf8Printable(m_filePath));
     emit finished(false, m_filePath, error);
@@ -182,22 +204,18 @@ void IsoDownloader::cancel()
     m_active = false;
     m_pollTimer->stop();
     m_polling = false;
-
-    const QString gid = m_gid;
     m_gid.clear();
-    if (!gid.isEmpty() && m_engine->isRunning()) {
-        m_engine->client()->pause(gid, nullptr);
-        m_engine->client()->removeDownload(gid, nullptr);
-    }
+
+    // 取消统一为终止 aria2c + 删除下载目录，不依赖异步 pause/removeDownload RPC 完成。
+    const QString dir = m_engine->downloadDir();
     m_engine->stop();
-    cleanupDir();
+    cleanupDir(dir);
 
     emit finished(false, m_filePath, QStringLiteral("已取消下载"));
 }
 
-void IsoDownloader::cleanupDir()
+void IsoDownloader::cleanupDir(const QString &dir)
 {
-    const QString dir = m_engine->downloadDir();
     if (!dir.isEmpty() && QDir(dir).exists())
         QDir(dir).removeRecursively();
 }

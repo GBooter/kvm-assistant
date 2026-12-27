@@ -31,7 +31,7 @@ QStringList buildArguments(const QString &domainName, bool wait,
 bool isValidDomainName(const QString &domainName);
 
 // program 为空 → 用 QStandardPaths 查找 virt-viewer。
-// sharedDir 非空时追加 --spice-shared-dir（客机需安装 spice-webdavd / spice-guest-tools）。
+// sharedDir 非空时追加 --spice-shared-dir（客户机需安装 spice-webdavd / spice-guest-tools）。
 bool launch(const QString &domainName, bool wait = false, QString *error = nullptr,
             const QString &sharedDir = QString());
 

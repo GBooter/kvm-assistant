@@ -2,7 +2,7 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import org.deepin.dtk 1.0 as D
+import "../../dtk" as D
 import "../../components"
 
 Item {
@@ -16,13 +16,13 @@ Item {
         Text {
             text: qsTr("即将创建")
             color: Tokens.textPrimary
-            font.pixelSize: 16
+            font.pixelSize: Tokens.fontSubtitle
             font.bold: true
         }
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            radius: Tokens.radius(8)
+            radius: Tokens.radiusMd
             color: Tokens.surface2
             border.color: Tokens.surface3
             border.width: 1
@@ -36,7 +36,7 @@ Item {
                     width: parent.width
                     text: WizardCtl ? WizardCtl.summaryText : ""
                     color: Tokens.textPrimary
-                    font.pixelSize: 13
+                    font.pixelSize: Tokens.fontLabel
                     lineHeight: 1.4
                     wrapMode: Text.Wrap
                 }

@@ -6,12 +6,14 @@
 
 #include <QString>
 #include <QStringList>
+#include <QVariantList>
 
 namespace vmconfiglogic {
 
 QStringList nicModels();
 QStringList bootDevices();
 QStringList videoModels();
+QVariantList videoModelOptions();
 
 QString computeError(int vcpu, int memoryMiB, int hostCores, int hostMemoryMiB);
 QString nicError(int existingCount, const QString &model, const QString &mac);

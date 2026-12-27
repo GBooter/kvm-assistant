@@ -280,6 +280,11 @@ void LibvirtWorker::executeWrite(const WriteRequest &request)
         if (ok)
             finish(QStringLiteral("已删除存储池"));
         break;
+    case WriteRequest::PoolEnsureRunning:
+        ok = libvirtwrite::ensurePoolRunningAutostart(request.name, &error);
+        if (ok)
+            finish(QStringLiteral("存储池已启动并设为开机自启"));
+        break;
     case WriteRequest::ResizeDisk:
         ok = libvirtwrite::resizeDisk(request.name, request.arg, request.value, &error);
         if (ok)
@@ -323,14 +328,23 @@ void LibvirtWorker::executeWrite(const WriteRequest &request)
             message = QStringLiteral("已创建链接克隆：%1").arg(request.arg);
         break;
     }
-    case WriteRequest::SetCompute:
+    case WriteRequest::SetCompute: {
+        bool restartPending = false;
         ok = libvirtwrite::applyComputeConfig(request.name, request.vcpu, request.memoryMiB,
-                                              request.reboot, &error);
+                                              request.reboot, &error, &restartPending);
+        if (ok && restartPending) {
+            // 已将 ACPI 关机交给 guest；后续等待/开机由 tick 异步推进，避免阻塞 worker。
+            m_pendingComputeRestart.active = true;
+            m_pendingComputeRestart.domainName = request.name;
+            m_pendingComputeRestart.deadlineMs = QDateTime::currentMSecsSinceEpoch() + 40000;
+            return;
+        }
         if (ok)
             message = request.reboot
                 ? QStringLiteral("已保存计算配置并重启")
                 : QStringLiteral("已保存计算配置（重启后生效）");
         break;
+    }
     case WriteRequest::SetAutostart:
         ok = libvirtwrite::setAutostart(request.name, request.flag, &error);
         if (ok)
@@ -355,6 +369,14 @@ void LibvirtWorker::executeWrite(const WriteRequest &request)
         if (ok)
             message = QStringLiteral("已移除网卡");
         break;
+    case WriteRequest::SetNicNetwork: {
+        QString note;
+        ok = libvirtwrite::setNicNetwork(request.name, request.mac, request.description,
+                                         &error, &note);
+        if (ok)
+            message = note.isEmpty() ? QStringLiteral("已切换网卡连接方式") : note;
+        break;
+    }
     case WriteRequest::ImportIso: {
         m_cancelCopy.store(false);
         const auto progress = [this](int percent, const QString &progressMessage) {
@@ -794,7 +816,51 @@ void LibvirtWorker::refreshNow()
         emit connectionChanged(false, error);
         return;
     }
+    // 内容未变化时不发信号：3s tick 仍能维持“连接正常”巡检，但不触发 UI 全量重建。
+    if (m_hasLastSnapshot && libvirtdata::sameSnapshot(m_lastSnapshot, snapshot))
+        return;
+    m_lastSnapshot = snapshot;
+    m_hasLastSnapshot = true;
     emit snapshotReady(snapshot);
+}
+
+void LibvirtWorker::pollPendingComputeRestart()
+{
+    if (!m_pendingComputeRestart.active || m_stopping)
+        return;
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    if (!m_conn) {
+        if (now >= m_pendingComputeRestart.deadlineMs) {
+            finishPendingComputeRestart(
+                false, QStringLiteral("配置已保存，但虚拟机未在 40 秒内关机；"
+                                      "请手动关闭后再开机生效"));
+        }
+        return;
+    }
+
+    const QString name = m_pendingComputeRestart.domainName;
+    bool stillRunning = true;
+    QString error;
+    if (!libvirtwrite::checkComputeRestart(name, &stillRunning, &error)) {
+        finishPendingComputeRestart(false,
+                                    error.isEmpty() ? QStringLiteral("重启虚拟机失败") : error);
+        return;
+    }
+    if (!stillRunning) {
+        finishPendingComputeRestart(true, QStringLiteral("已保存计算配置并重启：%1").arg(name));
+        return;
+    }
+    if (now >= m_pendingComputeRestart.deadlineMs) {
+        finishPendingComputeRestart(false, QStringLiteral("配置已保存，但虚拟机未在 40 秒内关机；"
+                                                          "请手动关闭后再开机生效"));
+    }
+}
+
+void LibvirtWorker::finishPendingComputeRestart(bool ok, const QString &message)
+{
+    m_pendingComputeRestart = PendingComputeRestart();
+    emit operationFinished(ok, message);
+    refreshNow();
 }
 
 void LibvirtWorker::closeConnection(bool intentional)
@@ -804,6 +870,7 @@ void LibvirtWorker::closeConnection(bool intentional)
     virConnectPtr conn = m_conn;
     m_conn = nullptr;
     m_connected.store(false);
+    m_hasLastSnapshot = false;
     if (intentional)
         m_stopping = true;
     virConnectClose(conn);
@@ -824,6 +891,7 @@ void LibvirtWorker::tickCallback(int, void *opaque)
     } else {
         self->refreshNow();
     }
+    self->pollPendingComputeRestart();
 }
 
 void LibvirtWorker::closeCallback(virConnectPtr, int, void *opaque)

@@ -13,6 +13,7 @@
 
 #include <QHash>
 #include <QObject>
+#include <QSet>
 #include <QSize>
 #include <QString>
 #include <QVariantList>
@@ -20,6 +21,7 @@
 
 class AppConfig;
 class LibvirtService;
+class QProcess;
 class ShellState;
 class SpiceDisplaySession;
 
@@ -34,11 +36,13 @@ class ConsoleController : public QObject
     Q_PROPERTY(QString stats READ stats NOTIFY stateChanged)
     Q_PROPERTY(QString lastError READ lastError NOTIFY stateChanged)
     Q_PROPERTY(QString backend READ backend NOTIFY backendChanged)
+    Q_PROPERTY(bool externalRunning READ externalRunning NOTIFY externalChanged)
     Q_PROPERTY(bool spiceAvailable READ spiceAvailable CONSTANT)
     Q_PROPERTY(QVariantList sessions READ sessions NOTIFY sessionsChanged)
     Q_PROPERTY(int sessionCount READ sessionCount NOTIFY sessionsChanged)
     Q_PROPERTY(QString screenshotPath READ screenshotPath NOTIFY stateChanged)
     Q_PROPERTY(QString screenshotStatus READ screenshotStatus NOTIFY stateChanged)
+    Q_PROPERTY(QString statusMessage READ statusMessage NOTIFY stateChanged)
 
 public:
     explicit ConsoleController(LibvirtService *libvirt, AppConfig *config = nullptr,
@@ -52,22 +56,29 @@ public:
     QString stats() const;
     QString lastError() const { return m_lastError; }
     QString backend() const;
+    bool externalRunning() const;
     bool spiceAvailable() const;
     QVariantList sessions() const;
     int sessionCount() const;
     QString screenshotPath() const { return m_screenshotPath; }
     QString screenshotStatus() const { return m_screenshotStatus; }
+    QString statusMessage() const { return m_statusMessage; }
 
     // ---- QML 可调用命令 ----
     Q_INVOKABLE QString openConsole(const QString &domain, const QString &secureXml = QString());
     Q_INVOKABLE void closeConsole(const QString &domain = QString());
     Q_INVOKABLE void closeAll();
     Q_INVOKABLE QObject *displayFor(const QString &domain);
+    // 只读取已有会话，不为关闭中的域重建（供 QML 画布会话绑定使用）。
+    Q_INVOKABLE QObject *existingSession(const QString &domain) const;
     Q_INVOKABLE void setActiveDomain(const QString &domain);
     Q_INVOKABLE void sendCtrlAltDel();
     Q_INVOKABLE void sendKey(int key, bool pressed);
+    Q_INVOKABLE void sendKeyCombo(const QString &combo);
     Q_INVOKABLE QString requestScreenshot(const QString &path = QString());
     Q_INVOKABLE QString openExternal(const QString &domain);
+    Q_INVOKABLE QString switchToBuiltin(const QString &domain = QString());
+    Q_INVOKABLE QString switchDisplayBackend(const QString &domain = QString());
     Q_INVOKABLE QVariantMap endpointFor(const QString &xml) const;
 
 signals:
@@ -75,18 +86,22 @@ signals:
     void sessionsChanged();
     void activeChanged(const QString &domain);
     void backendChanged();
+    void externalChanged();
     void actionDispatched(const QString &action, const QVariantList &args);
     void actionRejected(const QString &message);
 
 private slots:
     void onDomainDetailReady(const QString &name, libvirtdata::DomainDetail detail);
     void onDomainStateChanged(const QString &name, int state);
+    void onExternalFinished();
 
 private:
     SpiceDisplaySession *ensureSession(const QString &domain);
     SpiceDisplaySession *sessionFor(const QString &domain) const;
     QString connectSession(const QString &domain, const QString &host, int port,
                            const QString &password);
+    void closeSession(const QString &domain);
+    void stopExternalProcess();
     void refreshActiveState();
     QString reject(const QString &message);
 
@@ -101,6 +116,11 @@ private:
     QString m_lastError;
     QString m_screenshotPath;
     QString m_screenshotStatus;
+    QString m_statusMessage;
+    QString m_runtimeBackend;   // 运行期切换覆盖（空=遵循首选项）
+    QString m_externalDomain;
+    QSet<QString> m_closingDomains; // 防止关机信号与 QML 析构路径重入 closeConsole
+    QProcess *m_externalProcess = nullptr;
 };
 
 #endif // KVM_ASSISTANT_VIEW_CONSOLECONTROLLER_H

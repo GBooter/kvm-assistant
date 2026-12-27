@@ -54,11 +54,42 @@ static void testErrorClassification()
           == QLatin1String("raw detail"), "unknown keeps detail");
 }
 
+static void testSnapshotEquality()
+{
+    DomainInfo domain;
+    domain.name = QStringLiteral("vm");
+    domain.uuid = QStringLiteral("uuid");
+    domain.state = PowerState::Shutoff;
+    domain.vcpu = 2;
+    domain.memoryMiB = 2048;
+
+    Snapshot left;
+    left.domains << domain;
+    Snapshot right = left;
+    check(sameSnapshot(left, right), "identical snapshot compares equal");
+
+    right.domains[0].state = PowerState::Running;
+    check(!sameSnapshot(left, right), "domain state change detected");
+
+    right = left;
+    PoolInfo pool;
+    pool.name = QStringLiteral("default");
+    right.pools << pool;
+    check(!sameSnapshot(left, right), "pool count change detected");
+
+    right = left;
+    NetworkInfo network;
+    network.name = QStringLiteral("default");
+    right.networks << network;
+    check(!sameSnapshot(left, right), "network count change detected");
+}
+
 int main(int argc, char *argv[])
 {
     QCoreApplication app(argc, argv);
     testStateMapping();
     testErrorClassification();
+    testSnapshotEquality();
     std::printf("%s: libvirtmapping %d checks, %d failures\n",
                 failures ? "FAIL" : "PASS", checks, failures);
     return failures ? 1 : 0;

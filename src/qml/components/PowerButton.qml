@@ -1,45 +1,39 @@
-// 电源下拉主按钮：主按钮执行 ShellState.powerDefaultAction，右侧 ▾ 展开 PowerMenu（【分配】§2.2 / §7.3-2）
-// 四入口（工具栏/控制台/菜单/右键）共用此组件 + PowerMenu；门控来自 ShellState，无选中时整组禁用。
+// 电源控制按钮：单一整按钮，点击展开 PowerMenu 选择所需电源操作（危险项仍走二次确认）。
+// 文案固定为「电源控制」，不再区分默认动作拆分按钮；动作模型与门控仍来自 Shell.powerActions。
 import QtQuick 2.15
-import QtQuick.Layouts 1.15
-import org.deepin.dtk 1.0 as D
+import QtQuick.Controls 2.15
 import "."
+import "../dtk" as D
 
 Item {
     id: root
     objectName: "powerButton"
-    // 主按钮当前标签（由 ShellState 按 VM 状态计算：启动/关机/继续）
+    // 保留调用方传入的默认动作字段以兼容既有绑定；按钮展示固定为统一的「电源控制」。
     property string defaultLabel: qsTr("启动")
-    property bool enabledAction: true             // 无选中/动作不适用时 false → 整组置灰
-    property var actions: undefined               // 透传给 PowerMenu（可注入）
+    property string defaultIcon: "power"
+    property string defaultActionId: ""
+    property bool defaultDanger: false
+    property bool enabledAction: true
+    property var actions: undefined
     property string vmName: ""
-    property string menuObjectName: "powerMenu"   // P6：四入口复用时区分对象树断言
+    property string menuObjectName: "powerMenu"
     signal actionTriggered(string actionId)
-    signal confirmRequested(string actionId, string message)   // 危险项，宿主弹 ConfirmDialog
+    signal confirmRequested(string actionId, string message)
 
-    implicitWidth: row.implicitWidth
-    implicitHeight: 36
+    implicitWidth: 112
+    implicitHeight: 32
 
-    RowLayout {
-        id: row
+    D.Button {
+        objectName: "powerMainButton"
         anchors.fill: parent
-        spacing: 0
-        D.Button {
-            objectName: "powerMainButton"
-            text: root.defaultLabel
-            enabled: root.enabledAction
-            highlighted: true
-            Layout.fillHeight: true
-            onClicked: root.actionTriggered("__default__")  // 宿主映射为 powerDefaultAction
-        }
-        D.Button {
-            objectName: "powerMenuArrow"
-            text: "▾"
-            enabled: true                          // 下拉始终可展开查看禁用项（§2.2.1）
-            Layout.preferredWidth: 32
-            Layout.fillHeight: true
-            onClicked: openMenu()
-        }
+        text: qsTr("电源控制")
+        iconName: "power"
+        iconSize: Tokens.iconLg
+        enabled: root.enabledAction
+        highlighted: root.enabledAction
+        leftPadding: 10
+        rightPadding: 10
+        onClicked: root.openMenu()
     }
 
     PowerMenu {
@@ -51,6 +45,26 @@ Item {
         onActionTriggered: function(actionId) { root.actionTriggered(actionId) }
         onConfirmRequested: function(actionId, message) { root.confirmRequested(actionId, message) }
     }
-    function openMenu() { powerMenu.openAt(root, 0, root.height); }
+    function defaultConfirmMessage() {
+        var n = root.vmName || qsTr("此虚拟机");
+        if (root.defaultActionId === "forceoff")
+            return qsTr("立即切断电源，客户机未保存数据可能丢失。确定强制关机 %1 吗？").arg(n);
+        if (root.defaultActionId === "forcereboot")
+            return qsTr("立即重启，未保存数据可能丢失。确定强制重启 %1 吗？").arg(n);
+        if (root.defaultActionId === "abortstate")
+            return qsTr("将丢弃 %1 已保存的状态且不可恢复。确定放弃保存状态吗？").arg(n);
+        return qsTr("确定执行此操作吗？");
+    }
+    function openMenu() {
+        if (!root.enabledAction)
+            return;
+        powerMenu.openAt(root, 0, root.height);
+    }
     function closeMenu() { powerMenu.close(); }
+
+    // 未选择虚拟机时给出明确原因，而不是弹出无意义的空菜单。
+    ToolTip.visible: root.enabledAction === false && rootAreaHover.hovered
+    ToolTip.text: qsTr("请先选择一台虚拟机")
+    ToolTip.delay: 300
+    HoverHandler { id: rootAreaHover }
 }

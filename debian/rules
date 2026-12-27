@@ -8,7 +8,9 @@ include /usr/share/dpkg/buildflags.mk
 	dh $@ --buildsystem=cmake
 
 override_dh_auto_configure:
-	dh_auto_configure -- -DBUILD_TESTING=OFF \
+	dh_auto_configure -- -DBUILD_TESTING=OFF -DKVM_REQUIRE_SPICE=ON \
 	    -DCMAKE_CXX_FLAGS="$(CXXFLAGS)" -DCMAKE_EXE_LINKER_FLAGS="$(LDFLAGS)"
 
+# 出包阶段保持关闭：部分用例依赖运行中的 libvirt/测试域与离屏 QML 环境；
+# 完整 ctest 由 CI 以 BUILD_TESTING=ON 执行，避免 Debian 打包环境差异导致出包失败。
 override_dh_auto_test:

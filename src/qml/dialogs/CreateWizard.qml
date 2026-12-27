@@ -5,7 +5,7 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import org.deepin.dtk 1.0 as D
+import "../dtk" as D
 import "../components"
 import "../wizard/steps"
 
@@ -13,8 +13,11 @@ D.DialogWindow {
     id: root
     objectName: "createWizard"
     visible: false
-    width: 900
-    height: 680
+    // 响应式尺寸：不超过可用屏幕，并声明最小尺寸以启用边缘缩放。
+    width: Math.min(880, Math.max(720, Screen.width - 48))
+    height: Math.min(620, Math.max(520, Screen.height - 48))
+    minimumWidth: 720
+    minimumHeight: 520
     modality: Qt.ApplicationModal
     title: qsTr("新建虚拟机向导")
 
@@ -32,9 +35,15 @@ D.DialogWindow {
         ];
     }
 
-    function openFor() {
-        if (typeof WizardCtl !== "undefined" && WizardCtl)
+    function openFor(folder) {
+        if (typeof WizardCtl !== "undefined" && WizardCtl) {
             WizardCtl.reset();
+            // 从库文件夹右键“新建虚拟机”进入时预选所属文件夹。
+            if (folder && folder !== "")
+                WizardCtl.folder = folder;
+        }
+        if (typeof IsoCtl !== "undefined" && IsoCtl)
+            IsoCtl.refresh();
         root._programmaticClose = false;
         root.visible = true;
     }
@@ -65,138 +74,175 @@ D.DialogWindow {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: Tokens.spacing(4)
-        spacing: Tokens.spacing(3)
+        spacing: 0
 
-        // 六步 stepper（可点击回看；向前跳转要求当前步通过校验）
         RowLayout {
-            objectName: "wizardSteps"
-            Layout.fillWidth: true
-            spacing: Tokens.spacing(1)
-            Repeater {
-                model: root.steps
-                delegate: D.Button {
-                    objectName: "wizardStep_" + index
-                    Layout.fillWidth: true
-                    flat: true
-                    font.pixelSize: 12
-                    leftPadding: 6
-                    rightPadding: 6
-                    checked: (WizardCtl ? WizardCtl.step : 0) === index
-                    text: qsTr("%1. %2").arg(index + 1).arg(modelData.key === "os" ? qsTr("客户机系统") : modelData.label)
-                    onClicked: if (WizardCtl) WizardCtl.goStep(index)
-                }
-            }
-        }
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 1
-            color: Tokens.surface3
-        }
-
-        // 当前步骤内容
-        Loader {
-            id: stepLoader
-            objectName: "wizardStepLoader"
             Layout.fillWidth: true
             Layout.fillHeight: true
-            clip: true
-            sourceComponent: (typeof WizardCtl !== "undefined" && WizardCtl)
-                             ? root.stepComponent(WizardCtl.step) : typeComp
-        }
+            spacing: 0
 
-        // 校验/创建错误（停留当前步）
-        Text {
-            objectName: "wizardError"
-            Layout.fillWidth: true
-            visible: text !== ""
-            text: (typeof WizardCtl !== "undefined" && WizardCtl) ? WizardCtl.errorText : ""
-            color: Tokens.danger
-            font.pixelSize: 12
-            wrapMode: Text.Wrap
-        }
-
-        // 创建进度
-        Rectangle {
-            objectName: "wizardProgressPanel"
-            Layout.fillWidth: true
-            visible: (typeof WizardCtl !== "undefined" && WizardCtl) ? WizardCtl.progressVisible : false
-            implicitHeight: progressCol.implicitHeight + Tokens.spacing(3) * 2
-            radius: Tokens.radius(8)
-            color: Tokens.surface2
-            border.color: Tokens.surface3
-            border.width: 1
-
-            ColumnLayout {
-                id: progressCol
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.margins: Tokens.spacing(3)
-                spacing: Tokens.spacing(1)
-                Rectangle {
-                    objectName: "wizardProgressTrack"
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 6
-                    radius: 3
-                    color: Tokens.surface3
-                    Rectangle {
-                        objectName: "wizardProgressFill"
-                        height: parent.height
-                        radius: 3
-                        color: Tokens.brand
-                        width: {
-                            if (typeof WizardCtl === "undefined" || !WizardCtl)
-                                return 0;
-                            var p = WizardCtl.progressPercent;
-                            if (p < 0)
-                                return parent.width * 0.35;
-                            return parent.width * Math.min(100, p) / 100;
+            // 左侧六步 stepper（214px surface + 右边框；序号圆 + 标签，可点击回看）
+            // 窄窗口/大字号下允许收缩到 160px，把宽度让给右侧表单。
+            Rectangle {
+                Layout.preferredWidth: 214
+                Layout.minimumWidth: 160
+                Layout.maximumWidth: 214
+                Layout.fillHeight: true
+                color: Tokens.surface
+                Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Tokens.border }
+                ScrollView {
+                    anchors.fill: parent
+                    anchors.margins: 10
+                    clip: true
+                    contentWidth: availableWidth
+                    ColumnLayout {
+                        objectName: "wizardSteps"
+                        width: parent.width
+                        spacing: 2
+                        Repeater {
+                            model: root.steps
+                            delegate: NavItem {
+                                objectName: "wizardStep_" + index
+                                Layout.fillWidth: true
+                                stepNumber: String(index + 1)
+                                text: qsTr("%1. %2").arg(index + 1).arg(
+                                          modelData.key === "os" ? qsTr("客户机系统") : modelData.label)
+                                visibleText: modelData.key === "os" ? qsTr("客户机系统") : modelData.label
+                                checked: (typeof WizardCtl !== "undefined" && WizardCtl ? WizardCtl.step : 0) === index
+                                done: (typeof WizardCtl !== "undefined" && WizardCtl ? WizardCtl.step : 0) > index
+                                onClicked: if (typeof WizardCtl !== "undefined" && WizardCtl) WizardCtl.goStep(index)
+                            }
                         }
                     }
                 }
-                Text {
-                    objectName: "wizardProgressText"
+            }
+
+            // 右：当前步骤内容 + 校验错误 + 创建进度
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.leftMargin: 22
+                Layout.rightMargin: 22
+                Layout.topMargin: 16
+                Layout.bottomMargin: 12
+                spacing: 10
+
+                Loader {
+                    id: stepLoader
+                    objectName: "wizardStepLoader"
                     Layout.fillWidth: true
-                    text: (typeof WizardCtl !== "undefined" && WizardCtl) ? WizardCtl.progressText : ""
-                    color: Tokens.textSecondary
-                    font.pixelSize: 12
+                    Layout.fillHeight: true
+                    clip: true
+                    sourceComponent: (typeof WizardCtl !== "undefined" && WizardCtl)
+                                     ? root.stepComponent(WizardCtl.step) : typeComp
+                }
+
+                // 校验/创建错误（停留当前步）
+                Text {
+                    objectName: "wizardError"
+                    Layout.fillWidth: true
+                    visible: text !== ""
+                    text: (typeof WizardCtl !== "undefined" && WizardCtl) ? WizardCtl.errorText : ""
+                    color: Tokens.danger
+                    font.pixelSize: Tokens.fontSmall
                     wrapMode: Text.Wrap
+                }
+
+                // 创建进度
+                Rectangle {
+                    objectName: "wizardProgressPanel"
+                    Layout.fillWidth: true
+                    visible: (typeof WizardCtl !== "undefined" && WizardCtl) ? WizardCtl.progressVisible : false
+                    implicitHeight: progressCol.implicitHeight + 20
+                    radius: Tokens.radiusMd
+                    color: Tokens.surface2
+                    border.color: Tokens.border
+                    border.width: 1
+
+                    ColumnLayout {
+                        id: progressCol
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: 12
+                        spacing: 4
+                        Rectangle {
+                            objectName: "wizardProgressTrack"
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 6
+                            radius: height / 2
+                            color: Tokens.surface3
+                            Rectangle {
+                                objectName: "wizardProgressFill"
+                                height: parent.height
+                                radius: height / 2
+                                color: Tokens.brand
+                                width: {
+                                    if (typeof WizardCtl === "undefined" || !WizardCtl)
+                                        return 0;
+                                    var p = WizardCtl.progressPercent;
+                                    if (p < 0)
+                                        return parent.width * 0.35;
+                                    return parent.width * Math.min(100, p) / 100;
+                                }
+                            }
+                        }
+                        Text {
+                            objectName: "wizardProgressText"
+                            Layout.fillWidth: true
+                            text: (typeof WizardCtl !== "undefined" && WizardCtl) ? WizardCtl.progressText : ""
+                            color: Tokens.textSecondary
+                            font.pixelSize: Tokens.fontSmall
+                            wrapMode: Text.Wrap
+                        }
+                    }
                 }
             }
         }
 
-        // 底部动作：上一步 / 取消 / 下一步（最后一步为「完成」）
-        RowLayout {
+        // 底部动作栏（chrome 底）：上一步 / 取消 / 下一步（完成）
+        Rectangle {
             Layout.fillWidth: true
-            spacing: Tokens.spacing(2)
-            D.Button {
-                objectName: "wizardBack"
-                text: qsTr("上一步")
-                enabled: (WizardCtl ? (WizardCtl.step > 0 && !WizardCtl.creating) : false)
-                onClicked: if (WizardCtl) WizardCtl.back()
-            }
-            Item { Layout.fillWidth: true }
-            D.Button {
-                objectName: "wizardCancel"
-                text: qsTr("取消")
-                enabled: WizardCtl ? !WizardCtl.creating : true
-                onClicked: {
-                    if (WizardCtl)
-                        WizardCtl.cancel();
-                    root.hideProgrammatic();
+            Layout.preferredHeight: 52
+            color: Tokens.chrome
+            Rectangle { anchors.top: parent.top; width: parent.width; height: 1; color: Tokens.border }
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 15
+                anchors.rightMargin: 15
+                spacing: 8
+                D.Button {
+                    objectName: "wizardBack"
+                    text: qsTr("上一步")
+                    height: Tokens.controlHeightSm
+                    enabled: (WizardCtl ? (WizardCtl.step > 0 && !WizardCtl.creating) : false)
+                    onClicked: if (WizardCtl) WizardCtl.back()
                 }
-            }
-            D.Button {
-                objectName: "wizardNext"
-                text: (typeof WizardCtl !== "undefined" && WizardCtl)
-                      ? (WizardCtl.step === 5
-                         ? (WizardCtl.creating ? qsTr("创建中…") : qsTr("完成"))
-                         : qsTr("下一步"))
-                      : qsTr("下一步")
-                highlighted: true
-                enabled: WizardCtl ? !WizardCtl.creating : false
-                onClicked: if (WizardCtl) WizardCtl.next()
+                Item { Layout.fillWidth: true }
+                D.Button {
+                    objectName: "wizardCancel"
+                    text: qsTr("取消")
+                    height: Tokens.controlHeightSm
+                    enabled: WizardCtl ? !WizardCtl.creating : true
+                    onClicked: {
+                        if (WizardCtl)
+                            WizardCtl.cancel();
+                        root.hideProgrammatic();
+                    }
+                }
+                D.Button {
+                    objectName: "wizardNext"
+                    text: (typeof WizardCtl !== "undefined" && WizardCtl)
+                          ? (WizardCtl.step === 5
+                             ? (WizardCtl.creating ? qsTr("创建中…") : qsTr("完成"))
+                             : qsTr("下一步"))
+                          : qsTr("下一步")
+                    highlighted: true
+                    height: Tokens.controlHeightSm
+                    leftPadding: 16; rightPadding: 16
+                    enabled: WizardCtl ? !WizardCtl.creating : false
+                    onClicked: if (WizardCtl) WizardCtl.next()
+                }
             }
         }
     }

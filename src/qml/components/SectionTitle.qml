@@ -17,7 +17,7 @@ Item {
                 objectName: "sectionLabel"
                 text: root.text
                 color: Tokens.textSecondary
-                font.pixelSize: 13; font.bold: true
+                font.pixelSize: Tokens.fontLabel; font.bold: true
                 Layout.fillWidth: true
             }
         }

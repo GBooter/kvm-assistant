@@ -4,14 +4,18 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import org.deepin.dtk 1.0 as D
+import "../dtk" as D
 import "../components"
 
 D.DialogWindow {
     id: root
     objectName: "snapshotManager"
     visible: false
-    width: 880; height: 600
+    // 响应式尺寸：不超过可用屏幕，并声明最小尺寸以启用边缘缩放。
+    width: Math.min(880, Math.max(720, Screen.width - 48))
+    height: Math.min(600, Math.max(480, Screen.height - 48))
+    minimumWidth: 720
+    minimumHeight: 480
     modality: Qt.ApplicationModal
     title: (SnapshotCtl && SnapshotCtl.domain) ? qsTr("快照管理器 - %1").arg(SnapshotCtl.domain) : qsTr("快照管理器")
 
@@ -47,21 +51,29 @@ D.DialogWindow {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: Tokens.spacing(3)
-        spacing: Tokens.spacing(2)
+        spacing: 0
 
-        // 顶部动作条
-        RowLayout {
+        // 顶部动作条（设计稿 snap-tool：surface 底 + 底部描边）
+        Rectangle {
             Layout.fillWidth: true
-            spacing: Tokens.spacing(2)
+            Layout.preferredHeight: 44
+            color: Tokens.surface
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Tokens.border }
+            RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 12
+            anchors.rightMargin: 12
+            spacing: 6
             D.Button {
                 objectName: "snapshotCreateButton"
+                height: Tokens.controlHeightSm
                 text: qsTr("拍摄快照")
                 highlighted: true
                 onClicked: { root.createVisible = !root.createVisible; snapCreateError.text = "" }
             }
             D.Button {
                 objectName: "snapshotRevertButton"
+                height: Tokens.controlHeightSm
                 text: qsTr("转到")
                 enabled: SnapshotCtl && SnapshotCtl.selectedName !== ""
                 onClicked: {
@@ -72,6 +84,7 @@ D.DialogWindow {
             }
             D.Button {
                 objectName: "snapshotCloneButton"
+                height: Tokens.controlHeightSm
                 text: qsTr("克隆…")
                 enabled: SnapshotCtl && SnapshotCtl.domain !== ""
                 onClicked: {
@@ -83,6 +96,7 @@ D.DialogWindow {
             }
             D.Button {
                 objectName: "snapshotDeleteButton"
+                height: Tokens.controlHeightSm
                 text: qsTr("删除")
                 enabled: SnapshotCtl && SnapshotCtl.selectedName !== ""
                 onClicked: {
@@ -93,6 +107,7 @@ D.DialogWindow {
             }
             D.Button {
                 objectName: "snapshotRefreshButton"
+                height: Tokens.controlHeightSm
                 text: qsTr("刷新")
                 flat: true
                 onClicked: if (SnapshotCtl) SnapshotCtl.refresh()
@@ -102,7 +117,9 @@ D.DialogWindow {
                 objectName: "snapshotCloseButton"
                 text: qsTr("关闭")
                 flat: true
+                height: Tokens.controlHeightSm
                 onClicked: root.visible = false
+            }
             }
         }
 
@@ -110,6 +127,9 @@ D.DialogWindow {
         Banner {
             objectName: "snapshotGateBanner"
             Layout.fillWidth: true
+            Layout.leftMargin: 12
+            Layout.rightMargin: 12
+            Layout.topMargin: 8
             kind: (SnapshotCtl && SnapshotCtl.gateAllowed) ? "info" : "warning"
             visible: SnapshotCtl && SnapshotCtl.loaded
             message: SnapshotCtl ? SnapshotCtl.gateReason : ""
@@ -120,8 +140,10 @@ D.DialogWindow {
             objectName: "snapshotCreatePane"
             visible: root.createVisible
             Layout.fillWidth: true
+            Layout.leftMargin: 12
+            Layout.rightMargin: 12
             color: Tokens.surface2
-            radius: Tokens.radius(8)
+            radius: Tokens.radiusMd
             border.color: Tokens.surface3
             border.width: 1
             implicitHeight: createLayout.implicitHeight + Tokens.spacing(3)
@@ -139,6 +161,7 @@ D.DialogWindow {
                         TextField {
                             id: snapCreateName
                             objectName: "snapshotCreateName"
+                            Accessible.name: qsTr("名称")
                             Layout.fillWidth: true
                         }
                     }
@@ -147,6 +170,7 @@ D.DialogWindow {
                         TextField {
                             id: snapCreateDesc
                             objectName: "snapshotCreateDescription"
+                            Accessible.name: qsTr("说明")
                             Layout.fillWidth: true
                             placeholderText: qsTr("可选")
                         }
@@ -187,7 +211,7 @@ D.DialogWindow {
                                 id: snapCreateError
                                 objectName: "snapshotCreateError"
                                 color: Tokens.danger
-                                font.pixelSize: 12
+                                font.pixelSize: Tokens.fontSmall
                             }
                         }
                     }
@@ -200,8 +224,10 @@ D.DialogWindow {
             objectName: "snapshotClonePane"
             visible: root.cloneVisible
             Layout.fillWidth: true
+            Layout.leftMargin: 12
+            Layout.rightMargin: 12
             color: Tokens.surface2
-            radius: Tokens.radius(8)
+            radius: Tokens.radiusMd
             border.color: Tokens.surface3
             border.width: 1
             implicitHeight: cloneLayout.implicitHeight + Tokens.spacing(3)
@@ -219,6 +245,7 @@ D.DialogWindow {
                         TextField {
                             id: cloneName
                             objectName: "snapshotCloneName"
+                            Accessible.name: qsTr("新名称")
                             Layout.fillWidth: true
                         }
                     }
@@ -230,11 +257,20 @@ D.DialogWindow {
                             text: qsTr("链接克隆（快速，不复制磁盘）")
                         }
                     }
+                    Text {
+                        visible: cloneLinked.checked
+                        Layout.fillWidth: true
+                        color: Tokens.warning
+                        font.pixelSize: Tokens.fontCaption
+                        wrapMode: Text.Wrap
+                        text: qsTr("链接克隆与源虚拟机共用可写基础盘，不能同时开机；需要同时运行请选择完整克隆。")
+                    }
                     FieldRow {
                         label: qsTr("目标存储池")
                         ComboBox {
                             id: clonePoolCombo
                             objectName: "snapshotClonePool"
+                            Accessible.name: qsTr("目标存储池")
                             Layout.fillWidth: true
                             model: root.pools
                             textRole: "name"
@@ -268,7 +304,7 @@ D.DialogWindow {
                                 id: cloneError
                                 objectName: "snapshotCloneError"
                                 color: Tokens.danger
-                                font.pixelSize: 12
+                                font.pixelSize: Tokens.fontSmall
                             }
                         }
                     }
@@ -283,32 +319,44 @@ D.DialogWindow {
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: Tokens.spacing(3)
+            Layout.topMargin: 8
+            spacing: 0
 
-            // 左侧：快照树（根「你在这里」+ 缩进/展开）
-            ScrollView {
-                Layout.preferredWidth: 320
+            // 左侧：快照树（设计稿 snap-body 左栏 330px surface + 右边框；对话框变窄时为详情让位）
+            Rectangle {
+                Layout.preferredWidth: Math.max(240, Math.min(330, root.width - 550))
+                Layout.minimumWidth: 240
+                Layout.maximumWidth: 330
                 Layout.fillHeight: true
-                clip: true
-                contentWidth: availableWidth
-                SnapshotTree {
-                    id: tree
-                    width: parent.width
-                    nodes: SnapshotCtl ? SnapshotCtl.tree : []
-                    selectedName: SnapshotCtl ? SnapshotCtl.selectedName : ""
-                    onSelected: function(name) { if (SnapshotCtl) SnapshotCtl.select(name) }
+                color: Tokens.surface
+                Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Tokens.border }
+                ScrollView {
+                    anchors.fill: parent
+                    anchors.margins: 8
+                    clip: true
+                    contentWidth: availableWidth
+                    SnapshotTree {
+                        id: tree
+                        width: parent.width
+                        nodes: SnapshotCtl ? SnapshotCtl.tree : []
+                        selectedName: SnapshotCtl ? SnapshotCtl.selectedName : ""
+                        onSelected: function(name) { if (SnapshotCtl) SnapshotCtl.select(name) }
+                    }
                 }
             }
-
-            Rectangle { Layout.preferredWidth: 1; Layout.fillHeight: true; color: Tokens.surface3 }
 
             // 右侧：选中快照详情
             ColumnLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                spacing: Tokens.spacing(2)
+                Layout.leftMargin: 20
+                Layout.rightMargin: 20
+                Layout.topMargin: 14
+                Layout.bottomMargin: 12
+                spacing: 10
 
                 PageHeader {
+                    titleSize: 15
                     title: qsTr("快照详情")
                     subtitle: ""
                 }
@@ -318,7 +366,7 @@ D.DialogWindow {
                         Text {
                             objectName: "snapshotDetailName"
                             color: Tokens.textPrimary
-                            font.pixelSize: 13
+                            font.pixelSize: Tokens.fontLabel
                             text: (SnapshotCtl && SnapshotCtl.selectedName !== "") ? SnapshotCtl.selected.name : qsTr("未选择快照")
                         }
                     }
@@ -327,7 +375,7 @@ D.DialogWindow {
                         Text {
                             objectName: "snapshotDetailTime"
                             color: Tokens.textPrimary
-                            font.pixelSize: 13
+                            font.pixelSize: Tokens.fontLabel
                             text: (SnapshotCtl && SnapshotCtl.selectedName !== "") ? (SnapshotCtl.selected.createdAt || "-") : "-"
                         }
                     }
@@ -336,7 +384,7 @@ D.DialogWindow {
                         Text {
                             objectName: "snapshotDetailVm"
                             color: Tokens.textPrimary
-                            font.pixelSize: 13
+                            font.pixelSize: Tokens.fontLabel
                             text: SnapshotCtl ? SnapshotCtl.domain : ""
                         }
                     }
@@ -354,7 +402,7 @@ D.DialogWindow {
                         Text {
                             objectName: "snapshotDetailDesc"
                             color: Tokens.textPrimary
-                            font.pixelSize: 13
+                            font.pixelSize: Tokens.fontLabel
                             wrapMode: Text.Wrap
                             Layout.fillWidth: true
                             text: (SnapshotCtl && SnapshotCtl.selectedName !== "") ? (SnapshotCtl.selected.description || qsTr("（无说明）")) : "-"
@@ -365,7 +413,7 @@ D.DialogWindow {
                     objectName: "snapshotStatusText"
                     Layout.fillWidth: true
                     color: Tokens.textSecondary
-                    font.pixelSize: 12
+                    font.pixelSize: Tokens.fontSmall
                     wrapMode: Text.Wrap
                     text: SnapshotCtl ? SnapshotCtl.statusMessage : ""
                     visible: text !== ""
@@ -373,6 +421,8 @@ D.DialogWindow {
                 Item { Layout.fillHeight: true }
                 CollapsibleHelp {
                     Layout.fillWidth: true
+                    // 阶段 4：底部安全说明默认完整展开，避免长句被单行 elide 截断；用户仍可手动收起。
+                    expanded: true
                     text: qsTr("删除快照不会删除虚拟机；存在子快照时子快照会保留并提升挂接。运行中回滚到不含内存的快照会自动关机。")
                 }
             }

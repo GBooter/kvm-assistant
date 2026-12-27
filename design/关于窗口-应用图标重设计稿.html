@@ -1,0 +1,681 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KVM 助手 · 关于窗口重设计稿</title>
+<style>
+  /* ============================================================
+     页面基础
+     ============================================================ */
+  * { box-sizing: border-box; }
+  html { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    font-family: "Noto Sans CJK SC", "Source Han Sans SC", "Microsoft YaHei",
+                 "PingFang SC", system-ui, -apple-system, "Segoe UI", sans-serif;
+    color: #1b232c;
+    background:
+      radial-gradient(900px 420px at 12% -8%, rgba(0, 129, 255, .08), transparent 60%),
+      radial-gradient(760px 420px at 92% 4%, rgba(122, 90, 248, .07), transparent 62%),
+      linear-gradient(180deg, #f2f5f9 0%, #e9eef4 100%);
+  }
+
+  .page {
+    width: min(1180px, 100%);
+    margin: 0 auto;
+    padding: 40px 28px 56px;
+  }
+
+  .page-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 24px;
+    margin-bottom: 26px;
+  }
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    margin-bottom: 10px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: #0062c8;
+  }
+  .eyebrow::before {
+    content: "";
+    width: 18px;
+    height: 2px;
+    border-radius: 2px;
+    background: #0081ff;
+  }
+  .page-head h1 {
+    margin: 0;
+    font-size: 26px;
+    line-height: 1.3;
+    font-weight: 700;
+    color: #17212b;
+    letter-spacing: .2px;
+  }
+  .page-head p {
+    margin: 8px 0 0;
+    font-size: 13px;
+    line-height: 1.65;
+    color: #53616f;
+    max-width: 720px;
+  }
+  .head-badge {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 30px;
+    padding: 0 12px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .72);
+    border: 1px solid rgba(199, 208, 218, .9);
+    font-size: 12px;
+    font-weight: 600;
+    color: #46535f;
+    box-shadow: 0 4px 14px -10px rgba(27, 35, 44, .35);
+  }
+  .head-badge i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #49a8ff, #7a5af8);
+    box-shadow: 0 0 0 3px rgba(0, 129, 255, .12);
+  }
+
+  /* ============================================================
+     双主题预览
+     ============================================================ */
+  .previews {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+    align-items: start;
+  }
+  .preview-col { min-width: 0; }
+  .preview-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 2px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #53616f;
+  }
+  .preview-label .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    border: 1px solid rgba(27, 35, 44, .14);
+  }
+  .preview-label.light .dot { background: #ffffff; }
+  .preview-label.dark .dot { background: #1b1f25; border-color: #44505e; }
+
+  .stage {
+    border-radius: 20px;
+    padding: 28px;
+    border: 1px solid #d9e1ea;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .75);
+  }
+  .stage.light {
+    background:
+      radial-gradient(360px 220px at 14% 4%, rgba(255, 255, 255, .9), transparent 70%),
+      linear-gradient(155deg, #eef2f7 0%, #e4eaf2 100%);
+  }
+  .stage.dark {
+    border-color: #222b35;
+    background:
+      radial-gradient(360px 220px at 16% 6%, rgba(77, 159, 255, .09), transparent 70%),
+      linear-gradient(155deg, #151a21 0%, #0d1116 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04);
+  }
+
+  /* ============================================================
+     关于窗口 · 主题变量
+     ============================================================ */
+  .about-window {
+    --window-bg: #f4f6f8;
+    --chrome: #f2f4f7;
+    --surface: #ffffff;
+    --border: #dde3ea;
+    --border-strong: #c7d0da;
+    --divider: #edf1f5;
+    --text: #1b232c;
+    --text-2: #46535f;
+    --text-3: #5a6773;
+    --accent-soft: rgba(0, 129, 255, .09);
+    --accent-border: rgba(0, 129, 255, .24);
+    --accent-text: #0062c8;
+    --hero-glow-a: rgba(0, 129, 255, .12);
+    --hero-glow-b: rgba(122, 90, 248, .07);
+    --icon-tile-a: #ffffff;
+    --icon-tile-b: #e7eef8;
+    --icon-tile-border: rgba(0, 129, 255, .20);
+    --icon-tile-shadow:
+      0 16px 28px -16px rgba(38, 68, 120, .46),
+      0 3px 8px rgba(38, 68, 120, .08),
+      inset 0 1px 0 rgba(255, 255, 255, .95);
+    --icon-shadow: drop-shadow(0 5px 8px rgba(54, 78, 132, .22));
+    --card-shadow:
+      0 1px 2px rgba(27, 35, 44, .04),
+      0 10px 22px -18px rgba(27, 35, 44, .22);
+    --win-shadow:
+      0 36px 72px -28px rgba(31, 52, 86, .42),
+      0 14px 28px -16px rgba(31, 52, 86, .20),
+      0 2px 4px rgba(31, 52, 86, .06);
+    --btn-bg: #ffffff;
+    --btn-border: #cfd8e2;
+    --btn-hover: #f0f3f7;
+    --btn-pressed: #e5eaf0;
+    --btn-text: #1b232c;
+    --btn-shadow: 0 1px 2px rgba(27, 35, 44, .06);
+    --close-hover: #d93b3b;
+    width: 520px;
+    max-width: 100%;
+    margin: 0 auto;
+    background: var(--window-bg);
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: var(--win-shadow);
+    color: var(--text);
+  }
+  .about-window.dark {
+    --window-bg: #1b1f25;
+    --chrome: #1f242b;
+    --surface: #242930;
+    --border: #333b46;
+    --border-strong: #44505e;
+    --divider: #2c333d;
+    --text: #e8edf3;
+    --text-2: #b6c2cf;
+    --text-3: #93a1af;
+    --accent-soft: rgba(77, 159, 255, .14);
+    --accent-border: rgba(77, 159, 255, .34);
+    --accent-text: #8fc5ff;
+    --hero-glow-a: rgba(77, 159, 255, .17);
+    --hero-glow-b: rgba(155, 134, 255, .11);
+    --icon-tile-a: #2e3641;
+    --icon-tile-b: #20262e;
+    --icon-tile-border: rgba(77, 159, 255, .24);
+    --icon-tile-shadow:
+      0 18px 30px -14px rgba(0, 0, 0, .68),
+      0 3px 8px rgba(0, 0, 0, .32),
+      inset 0 1px 0 rgba(255, 255, 255, .08);
+    --icon-shadow: drop-shadow(0 5px 9px rgba(0, 0, 0, .45));
+    --card-shadow: 0 12px 26px -20px rgba(0, 0, 0, .7);
+    --win-shadow:
+      0 36px 76px -22px rgba(0, 0, 0, .78),
+      0 12px 26px -10px rgba(0, 0, 0, .46);
+    --btn-bg: #242930;
+    --btn-border: #3a4350;
+    --btn-hover: #2c333d;
+    --btn-pressed: #353e4a;
+    --btn-text: #e8edf3;
+    --btn-shadow: none;
+  }
+
+  /* 标题栏（DTK DialogTitleBar 50px） */
+  .win-titlebar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 50px;
+    background: var(--chrome);
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text);
+    user-select: none;
+  }
+  .win-close {
+    position: absolute;
+    right: 0;
+    top: 0;
+    width: 50px;
+    height: 50px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    color: var(--text-2);
+    cursor: pointer;
+    transition: background .15s ease, color .15s ease;
+  }
+  .win-close svg { width: 14px; height: 14px; }
+  .win-close:hover { background: var(--close-hover); color: #ffffff; }
+  .win-close:focus-visible {
+    outline: 2px solid var(--accent-text);
+    outline-offset: -4px;
+  }
+
+  /* 内容区 */
+  .win-body { padding: 22px 24px 24px; }
+
+  /* 顶部主视觉：图标 + 名称/版本/简介 */
+  .hero {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    padding: 4px 2px 2px;
+  }
+  .hero::before {
+    content: "";
+    position: absolute;
+    inset: -10px -14px -14px -14px;
+    border-radius: 18px;
+    background:
+      radial-gradient(170px 112px at 58px 30px, var(--hero-glow-a), transparent 72%),
+      radial-gradient(250px 132px at 88% 0%, var(--hero-glow-b), transparent 72%);
+    pointer-events: none;
+  }
+  .hero > * { position: relative; z-index: 1; }
+
+  .icon-tile {
+    flex: none;
+    width: 96px;
+    height: 96px;
+    display: grid;
+    place-items: center;
+    border-radius: 24px;
+    background: linear-gradient(145deg, var(--icon-tile-a), var(--icon-tile-b));
+    border: 1px solid var(--icon-tile-border);
+    box-shadow: var(--icon-tile-shadow);
+  }
+  .icon-tile img {
+    display: block;
+    width: 84px;
+    height: 84px;
+    filter: var(--icon-shadow);
+    user-select: none;
+    -webkit-user-drag: none;
+  }
+
+  .hero-info { min-width: 0; }
+  .title-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .app-name {
+    margin: 0;
+    font-size: 22px;
+    line-height: 1.25;
+    font-weight: 700;
+    letter-spacing: .2px;
+    color: var(--text);
+  }
+  .version-pill {
+    display: inline-flex;
+    align-items: center;
+    height: 22px;
+    padding: 0 9px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    border: 1px solid var(--accent-border);
+    color: var(--accent-text);
+    font-size: 12px;
+    line-height: 1;
+    font-weight: 600;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .app-desc {
+    margin: 9px 0 0;
+    font-size: 13px;
+    line-height: 1.62;
+    color: var(--text-2);
+    text-wrap: pretty;
+  }
+
+  /* 信息卡片 */
+  .info-card {
+    margin-top: 18px;
+    padding: 4px 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: var(--card-shadow);
+  }
+  .info-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 46px;
+    padding: 8px 0;
+  }
+  .info-row + .info-row { border-top: 1px solid var(--divider); }
+  .row-icon {
+    flex: none;
+    width: 26px;
+    height: 26px;
+    display: grid;
+    place-items: center;
+    border-radius: 8px;
+    background: var(--accent-soft);
+    color: var(--accent-text);
+  }
+  .row-icon svg { width: 14px; height: 14px; }
+  .row-label {
+    flex: none;
+    width: 44px;
+    font-size: 12px;
+    color: var(--text-3);
+  }
+  .row-value {
+    min-width: 0;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--text);
+    font-weight: 500;
+  }
+  .home-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--accent-text);
+    text-decoration: none;
+    font-weight: 600;
+    word-break: break-all;
+    border-radius: 4px;
+  }
+  .home-link svg {
+    flex: none;
+    width: 12px;
+    height: 12px;
+    opacity: .78;
+    transition: transform .15s ease;
+  }
+  .home-link:hover { text-decoration: underline; text-underline-offset: 2px; }
+  .home-link:hover svg { transform: translate(1px, -1px); opacity: 1; }
+  .home-link:focus-visible {
+    outline: 2px solid var(--accent-text);
+    outline-offset: 2px;
+  }
+
+  /* 底部操作 */
+  .win-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    margin-top: 18px;
+  }
+  .btn {
+    height: 32px;
+    padding: 0 18px;
+    border-radius: 6px;
+    border: 1px solid var(--btn-border);
+    background: var(--btn-bg);
+    color: var(--btn-text);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    box-shadow: var(--btn-shadow);
+    transition: background .15s ease, border-color .15s ease;
+  }
+  .btn:hover { background: var(--btn-hover); border-color: var(--border-strong); }
+  .btn:active { background: var(--btn-pressed); }
+  .btn:focus-visible {
+    outline: 2px solid var(--accent-text);
+    outline-offset: 2px;
+  }
+
+  /* ============================================================
+     设计要点
+     ============================================================ */
+  .notes {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+    margin-top: 28px;
+  }
+  .note {
+    padding: 15px 16px 16px;
+    background: rgba(255, 255, 255, .76);
+    border: 1px solid rgba(216, 224, 233, .95);
+    border-radius: 12px;
+    box-shadow: 0 12px 26px -24px rgba(27, 35, 44, .35);
+  }
+  .note-index {
+    display: inline-grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    margin-bottom: 9px;
+    border-radius: 7px;
+    background: rgba(0, 129, 255, .10);
+    color: #0062c8;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .note h3 {
+    margin: 0 0 5px;
+    font-size: 13px;
+    font-weight: 700;
+    color: #1b232c;
+  }
+  .note p {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.62;
+    color: #53616f;
+  }
+
+  @media (max-width: 1120px) {
+    .previews { grid-template-columns: 1fr; }
+    .stage { padding: 24px; }
+    .notes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 640px) {
+    .page { padding: 28px 16px 40px; }
+    .page-head { flex-direction: column; align-items: flex-start; }
+    .stage { padding: 14px; border-radius: 16px; }
+    .about-window { width: 100%; }
+    .hero { gap: 14px; }
+    .icon-tile { width: 80px; height: 80px; border-radius: 20px; }
+    .icon-tile img { width: 70px; height: 70px; }
+    .notes { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="page-head">
+    <div>
+      <div class="eyebrow">About Dialog Redesign</div>
+      <h1>关于窗口 · 应用图标重设计稿</h1>
+      <p>为「关于 KVM 助手」加入新的应用图标，并将版本、简介与版权信息重新整理为更适合桌面端阅读的层级。窗口宽度由 460px 调整为 520px，减少纵向堆叠，亮 / 暗主题保持同一套布局。</p>
+    </div>
+    <div class="head-badge"><i></i>亮色 / 暗色双主题</div>
+  </header>
+
+  <section class="previews" aria-label="关于窗口双主题预览">
+    <!-- ================= 亮色 ================= -->
+    <div class="preview-col">
+      <div class="preview-label light"><span class="dot"></span>亮色主题</div>
+      <div class="stage light">
+        <section class="about-window" aria-label="关于 KVM 助手（亮色）">
+          <div class="win-titlebar">
+            关于 KVM 助手
+            <button class="win-close" type="button" aria-label="关闭">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+                <path d="M6 6l12 12M18 6 6 18"/>
+              </svg>
+            </button>
+          </div>
+          <div class="win-body">
+            <div class="hero">
+              <div class="icon-tile">
+                <img src="../resources/icons/hicolor/256x256/apps/io.github.kvmassistant.png" alt="KVM 助手应用图标">
+              </div>
+              <div class="hero-info">
+                <div class="title-row">
+                  <h2 class="app-name">KVM 助手</h2>
+                  <span class="version-pill">版本 2.0.19</span>
+                </div>
+                <p class="app-desc">deepin 上的 KVM 虚拟机助手：环境检查、虚拟机生命周期管理、向导安装、存储池与 ISO 镜像管理。</p>
+              </div>
+            </div>
+
+            <div class="info-card">
+              <div class="info-row">
+                <span class="row-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="8" r="3.5"/>
+                    <path d="M5 19.5a7 7 0 0 1 14 0"/>
+                  </svg>
+                </span>
+                <span class="row-label">作者</span>
+                <span class="row-value">Feelup</span>
+              </div>
+              <div class="info-row">
+                <span class="row-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/>
+                    <path d="M9 12l2 2 4-4"/>
+                  </svg>
+                </span>
+                <span class="row-label">许可证</span>
+                <span class="row-value">GPL-3.0-or-later</span>
+              </div>
+              <div class="info-row">
+                <span class="row-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.5 1.5"/>
+                    <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.5-1.5"/>
+                  </svg>
+                </span>
+                <span class="row-label">主页</span>
+                <span class="row-value">
+                  <a class="home-link" href="https://github.com/kvmassistant/kvm-assistant" target="_blank" rel="noreferrer">
+                    https://github.com/kvmassistant/kvm-assistant
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M7 17 17 7M9 7h8v8"/>
+                    </svg>
+                  </a>
+                </span>
+              </div>
+            </div>
+
+            <div class="win-footer">
+              <button class="btn" type="button">关闭</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- ================= 暗色 ================= -->
+    <div class="preview-col">
+      <div class="preview-label dark"><span class="dot"></span>暗色主题</div>
+      <div class="stage dark">
+        <section class="about-window dark" aria-label="关于 KVM 助手（暗色）">
+          <div class="win-titlebar">
+            关于 KVM 助手
+            <button class="win-close" type="button" aria-label="关闭">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+                <path d="M6 6l12 12M18 6 6 18"/>
+              </svg>
+            </button>
+          </div>
+          <div class="win-body">
+            <div class="hero">
+              <div class="icon-tile">
+                <img src="../resources/icons/hicolor/256x256/apps/io.github.kvmassistant.png" alt="KVM 助手应用图标">
+              </div>
+              <div class="hero-info">
+                <div class="title-row">
+                  <h2 class="app-name">KVM 助手</h2>
+                  <span class="version-pill">版本 2.0.19</span>
+                </div>
+                <p class="app-desc">deepin 上的 KVM 虚拟机助手：环境检查、虚拟机生命周期管理、向导安装、存储池与 ISO 镜像管理。</p>
+              </div>
+            </div>
+
+            <div class="info-card">
+              <div class="info-row">
+                <span class="row-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="8" r="3.5"/>
+                    <path d="M5 19.5a7 7 0 0 1 14 0"/>
+                  </svg>
+                </span>
+                <span class="row-label">作者</span>
+                <span class="row-value">Feelup</span>
+              </div>
+              <div class="info-row">
+                <span class="row-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/>
+                    <path d="M9 12l2 2 4-4"/>
+                  </svg>
+                </span>
+                <span class="row-label">许可证</span>
+                <span class="row-value">GPL-3.0-or-later</span>
+              </div>
+              <div class="info-row">
+                <span class="row-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.5 1.5"/>
+                    <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.5-1.5"/>
+                  </svg>
+                </span>
+                <span class="row-label">主页</span>
+                <span class="row-value">
+                  <a class="home-link" href="https://github.com/kvmassistant/kvm-assistant" target="_blank" rel="noreferrer">
+                    https://github.com/kvmassistant/kvm-assistant
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M7 17 17 7M9 7h8v8"/>
+                    </svg>
+                  </a>
+                </span>
+              </div>
+            </div>
+
+            <div class="win-footer">
+              <button class="btn" type="button">关闭</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </section>
+
+  <section class="notes" aria-label="设计要点">
+    <article class="note">
+      <span class="note-index">01</span>
+      <h3>图标主视觉</h3>
+      <p>96px 圆角底座承托新应用图标，亮 / 暗主题分别调整底色与投影，让图标自然融入窗口背景。</p>
+    </article>
+    <article class="note">
+      <span class="note-index">02</span>
+      <h3>标题与版本并排</h3>
+      <p>应用名与版本徽标放在同一行，减少纵向堆叠；简介紧随其后，首屏信息层级更清晰。</p>
+    </article>
+    <article class="note">
+      <span class="note-index">03</span>
+      <h3>信息卡片化</h3>
+      <p>作者、许可证、主页收敛到一张描边卡片中，使用语义图标与细分隔线区分，阅读更轻松。</p>
+    </article>
+    <article class="note">
+      <span class="note-index">04</span>
+      <h3>主页可点击</h3>
+      <p>主页以活动色链接呈现，悬停时显示下划线与外链图标，点击可直接在浏览器打开项目地址。</p>
+    </article>
+  </section>
+</main>
+</body>
+</html>

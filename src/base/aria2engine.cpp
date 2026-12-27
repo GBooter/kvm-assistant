@@ -36,6 +36,12 @@ Aria2Engine::~Aria2Engine()
     stop();
 }
 
+QString Aria2Engine::tempRootDir()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::TempLocation)
+           + QStringLiteral("/kvm-assistant-dl");
+}
+
 bool Aria2Engine::available() const
 {
     return !QStandardPaths::findExecutable(QStringLiteral("aria2c")).isEmpty();
@@ -80,8 +86,7 @@ bool Aria2Engine::start(QString *error, const QString &checksumSha256)
     }
 
     const QString uuid = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    const QString dir = QStandardPaths::writableLocation(QStandardPaths::TempLocation)
-                        + QStringLiteral("/kvm-assistant-dl/") + uuid;
+    const QString dir = tempRootDir() + QLatin1Char('/') + uuid;
     if (dir.isEmpty() || !QDir().mkpath(dir)) {
         if (error)
             *error = QStringLiteral("无法创建下载临时目录");
@@ -166,6 +171,9 @@ void Aria2Engine::stop()
     m_running = false;
     if (m_client)
         m_client->setEndpoint(QUrl(), QString());
+    m_downloadDir.clear();
+    m_secret.clear();
+    m_rpcPort = 0;
 
     if (!m_process)
         return;

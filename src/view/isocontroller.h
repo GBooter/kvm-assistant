@@ -11,6 +11,7 @@
 
 #include "base/downloadlogic.h"
 #include "base/isolibrary.h"
+#include "base/isoaccess.h"
 #include "base/libvirttypes.h"
 
 #include <QHash>
@@ -22,6 +23,7 @@
 #include <QVariantMap>
 
 class AppConfig;
+class HelperClient;
 class IsoDownloader;
 class LibvirtService;
 
@@ -31,6 +33,7 @@ class IsoController : public QObject
     Q_PROPERTY(QVariantList entries READ entries NOTIFY entriesChanged)
     Q_PROPERTY(QVariantList visibleEntries READ visibleEntries NOTIFY visibleEntriesChanged)
     Q_PROPERTY(QVariantList chips READ chips NOTIFY entriesChanged)
+    Q_PROPERTY(QVariantList scanDirStatus READ scanDirStatus NOTIFY scanDirStatusChanged)
     Q_PROPERTY(int entryCount READ entryCount NOTIFY entriesChanged)
     Q_PROPERTY(bool loaded READ loaded NOTIFY entriesChanged)
     Q_PROPERTY(QString sourceFilter READ sourceFilter WRITE setSourceFilter NOTIFY viewChanged)
@@ -60,6 +63,8 @@ public:
     QVariantList entries() const { return m_entriesCache; }
     QVariantList visibleEntries() const { return m_visibleCache; }
     QVariantList chips() const { return m_chipsCache; }
+    // 生效扫描目录逐条状态：{ path, exists, isoCount }（首选项/镜像库条带/弹层共用）。
+    QVariantList scanDirStatus() const { return m_scanDirStatus; }
     int entryCount() const { return m_views.size(); }
     bool loaded() const { return m_loaded; }
     QString sourceFilter() const { return m_sourceFilter; }
@@ -82,8 +87,10 @@ public:
     int downloadPercent() const { return m_downloadPercent; }
     QString downloadText() const { return m_downloadText; }
 
-    // 测试/嵌入：覆盖扫描根目录（空则用默认扫描目录 + 配置目录）。
+    // 测试/嵌入：覆盖扫描根目录（启用后严格使用该列表，空列表=不扫描任何目录）。
     void setScanDirsOverride(const QStringList &dirs);
+    void clearScanDirsOverride();
+    bool hasScanDirsOverride() const { return m_scanOverrideActive; }
     QStringList scanDirs() const;
 
     // ---- QML 可调用命令 ----
@@ -105,10 +112,14 @@ public:
     Q_INVOKABLE QString mountedDomain(const QString &path) const;
     Q_INVOKABLE QVariantList cleanupCandidates(int days) const;
     Q_INVOKABLE QString deleteIsoVolume(const QString &poolName, const QString &volumeName);
+    Q_INVOKABLE QVariantMap inspectIsoDrop(const QVariantList &urls) const;
+    Q_INVOKABLE QVariantMap checkIsoAccess(const QString &path) const;
+    Q_INVOKABLE void grantIsoAccess(const QString &path);
 
 signals:
     void entriesChanged();
     void visibleEntriesChanged();
+    void scanDirStatusChanged();
     void viewChanged();
     void selectedChanged();
     void targetsChanged();
@@ -118,6 +129,7 @@ signals:
     void progressChanged();
     void actionDispatched(const QString &action, const QVariantList &args);
     void actionRejected(const QString &message);
+    void isoAccessFinished(const QString &path, bool ok, const QString &message);
 
 private slots:
     void onPoolsReady(QVector<libvirtdata::PoolDetail> pools);
@@ -172,10 +184,12 @@ private:
     QVector<EntryView> m_views;
     QStringList m_warnings;
     QStringList m_scanOverride;
+    bool m_scanOverrideActive = false;
 
     QVariantList m_entriesCache;
     QVariantList m_visibleCache;
     QVariantList m_chipsCache;
+    QVariantList m_scanDirStatus;
     QVariantMap m_selectedCache;
 
     QStringList m_favorites;
@@ -201,6 +215,9 @@ private:
     bool m_downloadImporting = false;
     QString m_pendingImportPath;
     QString m_pendingDeleteVolume;
+    HelperClient *m_isoAccessHelper = nullptr;
+    QString m_isoGrantPath;
+    bool m_isoGranting = false;
 };
 
 #endif // KVM_ASSISTANT_VIEW_ISOCONTROLLER_H

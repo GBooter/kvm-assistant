@@ -10,8 +10,12 @@
 *.user.*
 *.autosave
 *.iso
+*.deb
 .DS_Store
 /.workbuddy/
+/.codebuddy/
+/.trae-html-share-packages/
+/.screenshots/
 /rayburst-main/
 /分析项目并继续_*.md
 debian/.debhelper/

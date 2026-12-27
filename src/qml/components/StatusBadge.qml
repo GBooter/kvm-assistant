@@ -1,5 +1,4 @@
-// 状态胶囊：运行/暂停/关机/已保存/异常/未就绪（【方案】§5 StatusBadge）
-// 文案走 qsTr 便于中英切换；颜色取 Tokens 语义色 + 配套浅背景。
+// 状态胶囊（对齐设计稿 .badge：圆角胶囊 + 语义浅底 + 圆点）
 import QtQuick 2.15
 import "."
 
@@ -9,20 +8,36 @@ Rectangle {
     // state: running | paused | off | saved | error | notready
     property string state: "off"
     property string customText: ""
-    radius: Tokens.spacing(2)
-    height: Tokens.spacing(4) + 4
-    width: label.implicitWidth + Tokens.spacing(4)
-    color: bgFor(state)
-    border.color: fgFor(state); border.width: 1
-
     readonly property string text: customText !== "" ? customText : labelFor(state)
+    // 最大宽度：长池名/长挂载目标（如「默认池：xxx」「已挂载到 xxx」）截断省略，避免撑破标题行/表格列。
+    property real maxWidth: 240
+    radius: height / 2
+    height: 21
+    width: Math.min(badgeRow.implicitWidth + 16, root.maxWidth)
+    color: bgFor(state)
+    // 无障碍：状态胶囊作为静态文本暴露当前状态
+    Accessible.role: Accessible.StaticText
+    Accessible.name: root.text
 
-    Text {
-        id: label
+    Row {
+        id: badgeRow
         anchors.centerIn: parent
-        text: root.text
-        color: fgFor(root.state)
-        font.pixelSize: 12
+        spacing: 5
+        Rectangle {
+            anchors.verticalCenter: parent.verticalCenter
+            width: 6; height: 6; radius: height / 2
+            color: fgFor(root.state)
+        }
+        Text {
+            id: label
+            anchors.verticalCenter: parent.verticalCenter
+            text: root.text
+            color: fgFor(root.state)
+            font.pixelSize: Tokens.fontCaption
+            font.bold: true
+            elide: Text.ElideRight
+            width: Math.min(implicitWidth, Math.max(0, root.maxWidth - 27))
+        }
     }
 
     function labelFor(s) {

@@ -19,6 +19,38 @@ inline QString normalizedDir(const QString &path)
     return QDir::cleanPath(trimmed);
 }
 
+// 规范化扫描目录：去空、去重、cleanPath，保持首次出现顺序（不追加任何默认目录）。
+inline QStringList normalizeScanDirs(const QStringList &dirs)
+{
+    QStringList result;
+    for (const QString &raw : dirs) {
+        const QString dir = normalizedDir(raw);
+        if (!dir.isEmpty() && !result.contains(dir))
+            result << dir;
+    }
+    return result;
+}
+
+// 镜像库实际扫描目录（唯一来源）：
+// 1) 配置列表非空 → 按配置扫描（不再隐式追加默认目录）；
+// 2) 用户已显式保存过（含删空，initialized=true）→ 返回空列表；
+// 3) 尚未初始化 → 旧版 QSettings 遗留目录；再否则回退首次默认目录（可见行）。
+inline QStringList effectiveScanDirs(const QStringList &configured,
+                                     const QStringList &legacy,
+                                     const QStringList &defaults,
+                                     bool initialized)
+{
+    const QStringList explicitDirs = normalizeScanDirs(configured);
+    if (!explicitDirs.isEmpty())
+        return explicitDirs;
+    if (initialized)
+        return QStringList();
+    const QStringList legacyDirs = normalizeScanDirs(legacy);
+    if (!legacyDirs.isEmpty())
+        return legacyDirs;
+    return normalizeScanDirs(defaults);
+}
+
 // 依次合并「内置默认 → DConfig 配置 → 旧 QSettings 遗留」，去空、去重、保持首次出现顺序。
 inline QStringList mergeScanDirs(const QStringList &defaults, const QStringList &configured,
                                  const QStringList &legacy)
@@ -54,10 +86,10 @@ inline QString resolveDefaultPool(const QString &configured, const QStringList &
     return available.isEmpty() ? QString() : available.first();
 }
 
-// 设置页「每行一个目录」文本 → 规范化去重列表。
+// 设置页「每行一个目录」文本 → 规范化去重列表（旧版 TextArea 兼容入口）。
 inline QStringList parseScanDirs(const QString &text)
 {
-    return mergeScanDirs(QStringList(), text.split(QLatin1Char('\n')), QStringList());
+    return normalizeScanDirs(text.split(QLatin1Char('\n')));
 }
 
 } // namespace settingslogic

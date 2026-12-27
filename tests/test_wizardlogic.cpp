@@ -43,7 +43,7 @@ static void testRecommendations()
     check(recommendedVcpu(2) == 2, "2 host cpus -> 2");
     check(recommendedVcpu(1) == 1, "1 host cpu -> 1");
     check(recommendedVcpu(0) == 1, "0 host cpus fallback -> 1");
-    check(recommendedMemoryMiB(OsFamily::Linux) == 2048, "linux recommended 2 GiB");
+    check(recommendedMemoryMiB(OsFamily::Linux) == 4096, "linux recommended 4 GiB");
     check(recommendedMemoryMiB(OsFamily::Windows11) == 4096, "win11 recommended 4 GiB");
     check(recommendedMemoryMiB(OsFamily::Windows98) == 512, "win98 recommended 512 MiB");
     check(recommendedMemoryMiB(OsFamily::WindowsXp) == 1024, "winxp recommended 1 GiB");
@@ -63,7 +63,7 @@ static void testRecommendations()
 
     const Limits linux = limitsFor(OsFamily::Linux, 8, 8192);
     check(linux.vcpuMax == 8 && linux.vcpuDefault == 4, "linux vcpu limits");
-    check(linux.memoryDefaultMiB == 2048 && linux.diskDefaultGiB == 30, "linux memory/disk defaults");
+    check(linux.memoryDefaultMiB == 4096 && linux.diskDefaultGiB == 64, "linux memory/disk defaults");
 
     const Limits win11 = limitsFor(OsFamily::Windows11, 8, 8192);
     check(win11.memoryMinMiB == 4096 && win11.memoryDefaultMiB == 4096, "win11 memory minimum");
@@ -77,7 +77,7 @@ static void testRecommendations()
 static void testValidation()
 {
     const DomainSpec linux = specFor(OsFamily::Linux);
-    check(validate(linux, 8, 8192, 50, {}).ok(), "valid linux spec");
+    check(validate(linux, 8, 8192, 80, {}).ok(), "valid linux spec");
 
     DomainSpec s = linux;
     s.name = QStringLiteral("taken");
@@ -95,7 +95,7 @@ static void testValidation()
 
     s = linux;
     s.memoryMiB = 7000;   // 8192 的 85%
-    const Validation warn = validate(s, 8, 8192, 50, {});
+    const Validation warn = validate(s, 8, 8192, 80, {});
     check(warn.ok() && !warn.warnings.isEmpty(), "memory above 80% warns but passes");
 
     s = linux;

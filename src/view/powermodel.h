@@ -35,6 +35,11 @@ public:
     // 默认动作 id（主按钮）：关机→start、运行→shutdown、暂停→resume、已保存→start。
     QString defaultActionId() const;
 
+    // QML 展示辅助（按稳定 itemId 查询，供菜单按状态过滤/分组渲染）。
+    Q_INVOKABLE QString labelFor(const QString &itemId) const;
+    Q_INVOKABLE bool enabledFor(const QString &itemId) const;
+    Q_INVOKABLE bool dangerFor(const QString &itemId) const;
+
 private:
     struct Row {
         console::PowerAction action;

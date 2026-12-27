@@ -3,7 +3,7 @@
 // + 包/授权状态 + 折叠日志。数据与动作全部来自 EnvCtl（EnvController）。
 import QtQuick 2.15
 import QtQuick.Layouts 1.15
-import org.deepin.dtk 1.0 as D
+import "../dtk" as D
 import "."
 
 Rectangle {
@@ -12,8 +12,8 @@ Rectangle {
     property bool showLog: false
     property var ctl: (typeof EnvCtl !== "undefined" && EnvCtl) ? EnvCtl : null
 
-    implicitHeight: col.implicitHeight + Tokens.spacing(4) * 2
-    radius: Tokens.radius(12)
+    implicitHeight: col.implicitHeight + 24
+    radius: Tokens.radiusMd
     color: Tokens.surface
     border.color: Tokens.surface3
     border.width: 1
@@ -23,8 +23,8 @@ Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.margins: Tokens.spacing(4)
-        spacing: Tokens.spacing(2)
+        anchors.margins: 12
+        spacing: 6
 
         RowLayout {
             Layout.fillWidth: true
@@ -33,24 +33,33 @@ Rectangle {
                 objectName: "envInstallTitle"
                 text: qsTr("一键安装清单（%1）").arg(root.ctl ? root.ctl.installListText : "")
                 color: Tokens.textPrimary
-                font.pixelSize: 13
+                font.pixelSize: Tokens.fontLabel
                 font.bold: true
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
             }
             D.Button {
+                height: Tokens.controlHeightSm
+                leftPadding: 10; rightPadding: 10
+                font.pixelSize: Tokens.fontSmall
                 objectName: "envRepairButton"
                 text: qsTr("一键修复")
                 enabled: root.ctl ? root.ctl.canRepair : false
                 onClicked: if (root.ctl) root.ctl.repair()
             }
             D.Button {
+                height: Tokens.controlHeightSm
+                leftPadding: 10; rightPadding: 10
+                font.pixelSize: Tokens.fontSmall
                 objectName: "envRepairPackagesButton"
                 text: qsTr("修复软件包")
                 enabled: root.ctl ? root.ctl.canRepair : false
                 onClicked: if (root.ctl) root.ctl.repairPackages()
             }
             D.Button {
+                height: Tokens.controlHeightSm
+                leftPadding: 10; rightPadding: 10
+                font.pixelSize: Tokens.fontSmall
                 objectName: "envUninstallButton"
                 text: qsTr("卸载环境…")
                 enabled: root.ctl ? root.ctl.canRepair : false
@@ -63,7 +72,7 @@ Rectangle {
             Layout.fillWidth: true
             text: qsTr("若检测到缺失，将在此显示安装进度、错误原因与修复建议；需要管理员权限时由系统 polkit 弹窗授权（最多 2 次：装包、加组/服务）。")
             color: Tokens.textSecondary
-            font.pixelSize: 12
+            font.pixelSize: Tokens.fontSmall
             wrapMode: Text.Wrap
         }
 
@@ -77,7 +86,7 @@ Rectangle {
                 objectName: "envStageText"
                 text: root.ctl ? root.ctl.stageText : ""
                 color: Tokens.textPrimary
-                font.pixelSize: 12
+                font.pixelSize: Tokens.fontSmall
                 font.bold: true
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
@@ -97,12 +106,12 @@ Rectangle {
                 objectName: "envProgressTrack"
                 Layout.fillWidth: true
                 Layout.preferredHeight: 6
-                radius: 3
+                radius: height / 2
                 color: Tokens.surface3
                 Rectangle {
                     objectName: "envProgressFill"
                     height: parent.height
-                    radius: 3
+                    radius: height / 2
                     color: Tokens.brand
                     width: {
                         if (!root.ctl)
@@ -119,7 +128,7 @@ Rectangle {
                 Layout.fillWidth: true
                 text: root.ctl ? root.ctl.progressText : ""
                 color: Tokens.textSecondary
-                font.pixelSize: 12
+                font.pixelSize: Tokens.fontSmall
                 wrapMode: Text.Wrap
             }
         }
@@ -130,7 +139,7 @@ Rectangle {
             visible: text !== ""
             text: root.ctl ? root.ctl.noticeText : ""
             color: Tokens.success
-            font.pixelSize: 12
+            font.pixelSize: Tokens.fontSmall
             wrapMode: Text.Wrap
         }
         Text {
@@ -139,7 +148,7 @@ Rectangle {
             visible: text !== ""
             text: root.ctl ? root.ctl.errorText : ""
             color: Tokens.danger
-            font.pixelSize: 12
+            font.pixelSize: Tokens.fontSmall
             wrapMode: Text.Wrap
         }
         Text {
@@ -148,7 +157,7 @@ Rectangle {
             visible: text !== ""
             text: root.ctl ? root.ctl.packageStatus : ""
             color: Tokens.textTertiary
-            font.pixelSize: 11
+            font.pixelSize: Tokens.fontSmall
             wrapMode: Text.Wrap
         }
 
@@ -168,7 +177,7 @@ Rectangle {
             visible: root.showLog
             Layout.fillWidth: true
             implicitHeight: logText.implicitHeight + Tokens.spacing(3)
-            radius: Tokens.radius(8)
+            radius: Tokens.radiusMd
             color: Tokens.surface2
             Text {
                 id: logText
@@ -181,7 +190,7 @@ Rectangle {
                                                           : qsTr("暂无日志"))
                                : qsTr("暂无日志")
                 color: Tokens.textSecondary
-                font.pixelSize: 11
+                font.pixelSize: Tokens.fontSmall
                 wrapMode: Text.Wrap
             }
         }

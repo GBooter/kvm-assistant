@@ -124,3 +124,9 @@ bool HelperClient::aptPrefetch(const QStringList &packages)
         return false;
     return invoke(QStringLiteral("apt-prefetch"), {listArg});
 }
+
+bool HelperClient::grantIsoAccess(const QString &path)
+{
+    return invoke(QStringLiteral("grant-iso-access"), QStringList{path});
+}
+

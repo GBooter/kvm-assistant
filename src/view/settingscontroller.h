@@ -7,6 +7,7 @@
 #include <QObject>
 #include <QString>
 #include <QStringList>
+#include <QVariantList>
 
 class AppConfig;
 
@@ -21,6 +22,8 @@ class SettingsController : public QObject
     Q_PROPERTY(bool downloadAccelerate READ downloadAccelerate WRITE setDownloadAccelerate NOTIFY downloadAccelerateChanged)
     Q_PROPERTY(QString isoDirectory READ isoDirectory WRITE setIsoDirectory NOTIFY isoDirectoryChanged)
     Q_PROPERTY(QStringList isoScanDirs READ isoScanDirs WRITE setIsoScanDirs NOTIFY isoScanDirsChanged)
+    // 首选项「快捷添加」候选（已存在的 下载 / 桌面）：{ key, path, added }
+    Q_PROPERTY(QVariantList isoQuickDirs READ isoQuickDirs NOTIFY isoScanDirsChanged)
     Q_PROPERTY(QString poolDefault READ poolDefault WRITE setPoolDefault NOTIFY poolDefaultChanged)
     Q_PROPERTY(QString consoleBackend READ consoleBackend WRITE setConsoleBackend NOTIFY consoleBackendChanged)
     Q_PROPERTY(QString viewerProgram READ viewerProgram WRITE setViewerProgram NOTIFY viewerProgramChanged)
@@ -47,6 +50,7 @@ public:
     void setIsoDirectory(const QString &value);
     QStringList isoScanDirs() const;
     void setIsoScanDirs(const QStringList &value);
+    QVariantList isoQuickDirs() const;
     QString poolDefault() const;
     void setPoolDefault(const QString &value);
     QString consoleBackend() const;
@@ -62,6 +66,8 @@ public:
 
     // 文本类设置保存：规范化/裁剪后写入并回读校验，返回是否真正生效（供首选项页状态提示）。
     Q_INVOKABLE bool applyIsoDirectory(const QString &directory);
+    // 立即保存扫描目录列表（空列表=不扫描任何目录，不会回退默认目录）。
+    Q_INVOKABLE bool applyIsoScanDirs(const QStringList &dirs);
     Q_INVOKABLE bool applyIsoScanDirsText(const QString &text);
     Q_INVOKABLE bool applyPoolDefault(const QString &pool);
     Q_INVOKABLE bool applyConsoleBackend(const QString &mode);

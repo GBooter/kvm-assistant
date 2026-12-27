@@ -173,21 +173,24 @@ int main(int argc, char *argv[])
         const QString sourcesPath = QStringLiteral("/etc/apt/sources.list");
         const QString backupPath = QStringLiteral("/etc/apt/sources.list.kvm-assistant.bak");
 
-        // 备份（已存在则覆盖）。
-        if (QFile::exists(backupPath) && !QFile::remove(backupPath))
-            return ioFailure(QStringLiteral("cannot replace backup %1").arg(backupPath));
-        if (!QFile::copy(sourcesPath, backupPath))
-            return ioFailure(QStringLiteral("cannot back up %1").arg(sourcesPath));
-
         QFile source(sourcesPath);
         if (!source.open(QIODevice::ReadOnly | QIODevice::Text))
             return ioFailure(QStringLiteral("cannot read %1").arg(sourcesPath));
-        const QString rewritten =
-            mirrorlogic::rewriteSourcesList(QString::fromUtf8(source.readAll()), base);
+        const QByteArray original = source.readAll();
         source.close();
+        const QString rewritten = mirrorlogic::rewriteSourcesList(QString::fromUtf8(original), base);
         if (rewritten.isEmpty())
             return reject(opName.toUtf8().constData(),
                           QStringLiteral("sources.list has no crimson source"), caller);
+
+        // 校验通过后才备份；QSaveFile 原子替换，避免先删旧备份后拷贝失败丢备份。
+        QSaveFile backup(backupPath);
+        if (!backup.open(QIODevice::WriteOnly))
+            return ioFailure(QStringLiteral("cannot open backup %1").arg(backupPath));
+        if (backup.write(original) != original.size())
+            return ioFailure(QStringLiteral("cannot write backup %1").arg(backupPath));
+        if (!backup.commit())
+            return ioFailure(QStringLiteral("cannot commit backup %1").arg(backupPath));
 
         // 原子写入：QSaveFile 先写临时文件再 rename，避免中断留下半截 sources.list。
         QSaveFile out(sourcesPath);
@@ -302,6 +305,59 @@ int main(int argc, char *argv[])
         std::fflush(stderr);
         closelog();
         return code;
+    }
+    case helperguard::Operation::GrantIsoAccess: {
+        if (args.size() < 3)
+            return reject(opName.toUtf8().constData(), QStringLiteral("missing iso path"), caller);
+        const QString input = args.at(2);
+        if (!helperguard::validIsoPathForGrant(input))
+            return reject(opName.toUtf8().constData(), QStringLiteral("invalid iso path"), caller);
+        const QString path = QFileInfo(input).canonicalFilePath();
+        QString qemuUser;
+        if (::getpwnam("libvirt-qemu"))
+            qemuUser = QStringLiteral("libvirt-qemu");
+        else if (::getpwnam("qemu"))
+            qemuUser = QStringLiteral("qemu");
+        else
+            return reject(opName.toUtf8().constData(), QStringLiteral("qemu user not found"), caller);
+        const QString setfacl = QFileInfo::exists(QStringLiteral("/usr/bin/setfacl"))
+                                    ? QStringLiteral("/usr/bin/setfacl")
+                                    : QStringLiteral("setfacl");
+        auto runSetfacl = [&](const QStringList &argv) -> bool {
+            QProcess proc;
+            proc.start(setfacl, argv);
+            if (!proc.waitForFinished(10000)) {
+                proc.kill();
+                proc.waitForFinished();
+                return false;
+            }
+            return proc.exitStatus() == QProcess::NormalExit && proc.exitCode() == 0;
+        };
+        // 祖先目录仅在缺少 other-execute 时补 qemu 用户 x（不开放目录列表）。
+        QStringList ancestors;
+        QDir dir = QFileInfo(path).absoluteDir();
+        while (true) {
+            const QString d = dir.absolutePath();
+            ancestors.prepend(d);
+            if (d == QLatin1String("/"))
+                break;
+            if (!dir.cdUp())
+                break;
+        }
+        for (const QString &d : ancestors) {
+            const QFileInfo di(d);
+            if (!(di.permissions() & QFileDevice::ExeOther)) {
+                if (!runSetfacl({QStringLiteral("-m"),
+                                 QStringLiteral("u:%1:x").arg(qemuUser), d}))
+                    return ioFailure(QStringLiteral("setfacl failed for %1").arg(d));
+            }
+        }
+        if (!runSetfacl({QStringLiteral("-m"),
+                         QStringLiteral("u:%1:r").arg(qemuUser), path}))
+            return ioFailure(QStringLiteral("setfacl failed for %1").arg(path));
+        auditAllow(opName.toUtf8().constData(), path, caller);
+        closelog();
+        return 0;
     }
     case helperguard::Operation::BridgeCtl:
         // 理论不可达（上面已 isAllowedOperation 拒绝），显式兜底。

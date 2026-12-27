@@ -3,15 +3,18 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import org.deepin.dtk 1.0 as D
+import "../dtk" as D
 import "../components"
 
 D.DialogWindow {
     id: root
     objectName: "isoImportDialog"
     visible: false
-    width: 560
-    height: 380
+    // 响应式尺寸：不超过可用屏幕，并声明最小尺寸以启用边缘缩放。
+    width: Math.min(560, Math.max(420, Screen.width - 48))
+    height: Math.min(380, Math.max(320, Screen.height - 48))
+    minimumWidth: 420
+    minimumHeight: 320
     modality: Qt.ApplicationModal
     title: root.mode === "download" ? qsTr("下载镜像") : qsTr("导入 ISO")
 
@@ -37,81 +40,97 @@ D.DialogWindow {
         anchors.margins: Tokens.spacing(4)
         spacing: Tokens.spacing(3)
 
-        // ---- 导入本地 ISO ----
-        FormGrid {
-            visible: root.mode === "import"
+        // 表单可滚动：缩到最小高度（320）或英文长文案时不裁切字段
+        ScrollView {
             Layout.fillWidth: true
-            FieldRow {
-                label: qsTr("ISO 文件")
-                TextField {
-                    id: isoImportPath
-                    objectName: "isoImportPath"
+            Layout.fillHeight: true
+            clip: true
+            contentWidth: availableWidth
+
+            ColumnLayout {
+                width: parent.width
+                spacing: Tokens.spacing(3)
+
+                // ---- 导入本地 ISO ----
+                FormGrid {
+                    visible: root.mode === "import"
                     Layout.fillWidth: true
-                    placeholderText: qsTr("/path/to/install.iso")
+                    FieldRow {
+                        label: qsTr("ISO 文件")
+                        TextField {
+                            id: isoImportPath
+                            objectName: "isoImportPath"
+                            Accessible.name: qsTr("ISO 文件")
+                            Layout.fillWidth: true
+                            placeholderText: qsTr("/path/to/install.iso")
+                        }
+                    }
+                    FieldRow {
+                        label: qsTr("目标池")
+                        ComboBox {
+                            id: isoImportPool
+                            objectName: "isoImportPool"
+                            Accessible.name: qsTr("目标池")
+                            Layout.fillWidth: true
+                            model: (typeof IsoCtl !== "undefined" && IsoCtl) ? IsoCtl.poolNames : []
+                        }
+                    }
                 }
-            }
-            FieldRow {
-                label: qsTr("目标池")
-                ComboBox {
-                    id: isoImportPool
-                    objectName: "isoImportPool"
+
+                // ---- 从 URL 下载 ----
+                FormGrid {
+                    visible: root.mode === "download"
                     Layout.fillWidth: true
-                    model: (typeof IsoCtl !== "undefined" && IsoCtl) ? IsoCtl.poolNames : []
+                    FieldRow {
+                        label: qsTr("下载地址")
+                        TextField {
+                            id: isoDownloadUrl
+                            objectName: "isoDownloadUrl"
+                            Accessible.name: qsTr("下载地址")
+                            Layout.fillWidth: true
+                            placeholderText: "https://example.com/ubuntu.iso"
+                        }
+                    }
+                    FieldRow {
+                        label: qsTr("SHA-256")
+                        TextField {
+                            id: isoDownloadSha
+                            objectName: "isoDownloadSha"
+                            Accessible.name: qsTr("SHA-256")
+                            Layout.fillWidth: true
+                            placeholderText: qsTr("可选，64 位十六进制")
+                        }
+                    }
+                    FieldRow {
+                        label: qsTr("文件名")
+                        TextField {
+                            id: isoDownloadName
+                            objectName: "isoDownloadName"
+                            Accessible.name: qsTr("文件名")
+                            Layout.fillWidth: true
+                            placeholderText: qsTr("留空则按地址自动命名")
+                        }
+                    }
+                }
+
+                CollapsibleHelp {
+                    Layout.fillWidth: true
+                    text: root.mode === "download"
+                          ? qsTr("下载需要系统已安装 aria2c；完成后自动导入默认存储池，并清理临时下载文件。")
+                          : qsTr("导入会复制到目标存储池并占用池空间，原始文件保留。目标池需处于活动状态。")
+                }
+
+                Text {
+                    id: isoImportError
+                    objectName: "isoImportError"
+                    Layout.fillWidth: true
+                    visible: text !== ""
+                    color: Tokens.danger
+                    font.pixelSize: Tokens.fontSmall
+                    wrapMode: Text.Wrap
                 }
             }
         }
-
-        // ---- 从 URL 下载 ----
-        FormGrid {
-            visible: root.mode === "download"
-            Layout.fillWidth: true
-            FieldRow {
-                label: qsTr("下载地址")
-                TextField {
-                    id: isoDownloadUrl
-                    objectName: "isoDownloadUrl"
-                    Layout.fillWidth: true
-                    placeholderText: "https://example.com/ubuntu.iso"
-                }
-            }
-            FieldRow {
-                label: qsTr("SHA-256")
-                TextField {
-                    id: isoDownloadSha
-                    objectName: "isoDownloadSha"
-                    Layout.fillWidth: true
-                    placeholderText: qsTr("可选，64 位十六进制")
-                }
-            }
-            FieldRow {
-                label: qsTr("文件名")
-                TextField {
-                    id: isoDownloadName
-                    objectName: "isoDownloadName"
-                    Layout.fillWidth: true
-                    placeholderText: qsTr("留空则按地址自动命名")
-                }
-            }
-        }
-
-        CollapsibleHelp {
-            Layout.fillWidth: true
-            text: root.mode === "download"
-                  ? qsTr("下载需要系统已安装 aria2c；完成后自动导入默认存储池，并清理临时下载文件。")
-                  : qsTr("导入会复制到目标存储池并占用池空间，原始文件保留。目标池需处于活动状态。")
-        }
-
-        Text {
-            id: isoImportError
-            objectName: "isoImportError"
-            Layout.fillWidth: true
-            visible: text !== ""
-            color: Tokens.danger
-            font.pixelSize: 12
-            wrapMode: Text.Wrap
-        }
-
-        Item { Layout.fillHeight: true }
 
         RowLayout {
             Layout.fillWidth: true

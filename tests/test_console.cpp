@@ -107,6 +107,55 @@ int main(int argc, char *argv[])
     check(rowCopyBytes(0, 4) == 0, "rowCopy zero width");
     check(rowCopyBytes(10, 0) == 0, "rowCopy zero bpp");
 
+    // ---- 旧格式显示器配置帧（兼容 spice-vdagent 0.22.1）----
+    // spice-gtk 0.42 的 send_monitor_config 无条件附带 PHYSICAL_SIZE 数组，
+    // 旧版 vdagent 按精确长度校验并丢弃；本函数构造不带该数组的旧格式消息。
+    const QByteArray legacyFrame = console::spiceframe::legacyMonitorConfigFrame(1280, 720);
+    check(legacyFrame.size() == 54, "legacy monitor frame size 54");
+    // SpiceMiniDataHeader：type=SPICE_MSGC_MAIN_AGENT_DATA(107)，size=48
+    check(static_cast<quint8>(legacyFrame.at(0)) == 107 && legacyFrame.at(1) == 0,
+          "legacy frame mini-header type");
+    check(static_cast<quint8>(legacyFrame.at(2)) == 48 && legacyFrame.at(3) == 0
+              && legacyFrame.at(4) == 0 && legacyFrame.at(5) == 0,
+          "legacy frame mini-header size");
+    // VDAgentMessage：protocol=1, type=2(MONITORS_CONFIG), size=28
+    check(static_cast<quint8>(legacyFrame.at(6)) == 1, "legacy frame agent protocol");
+    check(static_cast<quint8>(legacyFrame.at(10)) == 2, "legacy frame agent msg type");
+    check(static_cast<quint8>(legacyFrame.at(22)) == 28, "legacy frame agent msg size");
+    // VDAgentMonitorsConfig：num=1, flags=USE_POS(1)，不含 PHYSICAL_SIZE(2)
+    check(static_cast<quint8>(legacyFrame.at(26)) == 1, "legacy frame monitor count");
+    check(static_cast<quint8>(legacyFrame.at(30)) == 1, "legacy frame flags only USE_POS");
+    // VDAgentMonConfig：height=720, width=1280, depth=32
+    check(static_cast<quint8>(legacyFrame.at(34)) == 0xD0
+              && static_cast<quint8>(legacyFrame.at(35)) == 0x02,
+          "legacy frame height 720");
+    check(static_cast<quint8>(legacyFrame.at(38)) == 0x00
+              && static_cast<quint8>(legacyFrame.at(39)) == 0x05,
+          "legacy frame width 1280");
+    check(static_cast<quint8>(legacyFrame.at(42)) == 32, "legacy frame depth 32");
+    check(console::spiceframe::legacyMonitorConfigFrame(0, 720).isEmpty(),
+          "legacy frame rejects zero width");
+    check(console::spiceframe::legacyMonitorConfigFrame(1280, -1).isEmpty(),
+          "legacy frame rejects negative height");
+
+    // ---- 控制台缩放采样策略：放大用最近邻保持文字锐利，缩小平滑 ----
+    // 客户机 BIOS/GRUB/启动画面分辨率低（640×480、1024×768），窗口放大后必须
+    // 用最近邻，否则平滑插值会把小字笔画抹糊导致 GRUB 中文菜单无法辨认。
+    check(console::spiceframe::useNearestFilter(1024, 768, 1920, 1440),
+          "enlarged frame uses nearest filter");
+    check(console::spiceframe::useNearestFilter(640, 480, 1920, 1080),
+          "low-res boot frame enlarged uses nearest filter");
+    check(!console::spiceframe::useNearestFilter(1920, 1080, 1280, 720),
+          "shrunk frame keeps smooth filter");
+    check(!console::spiceframe::useNearestFilter(1920, 1200, 1920, 1200),
+          "1:1 frame does not need nearest filter");
+    check(!console::spiceframe::useNearestFilter(0, 768, 1920, 1440),
+          "zero source rejects nearest filter");
+    check(!console::spiceframe::useNearestFilter(1024, 768, 0, 0),
+          "zero target rejects nearest filter");
+    check(console::spiceframe::useNearestFilter(1024, 768, 1280, 960),
+          "enlarged in one dimension uses nearest filter");
+
     // ---- 多标签会话管理 ----
     console::ConsoleSessionManager mgr;
     int sessionChanges = 0;

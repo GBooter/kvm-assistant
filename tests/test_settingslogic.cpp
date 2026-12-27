@@ -69,6 +69,34 @@ int main()
     check(parsed.at(0) == QLatin1String("/data/iso"), "parseScanDirs keeps order");
     check(parsed.at(1) == QLatin1String("/legacy"), "parseScanDirs keeps second");
 
+    // 规范化扫描目录：去空、cleanPath、去重、保序
+    const QStringList normalized = settingslogic::normalizeScanDirs(
+        {QStringLiteral("  /data/iso/  "), QString(), QStringLiteral("/data/iso"),
+         QStringLiteral("/data/a/../b")});
+    check(normalized.size() == 2, "normalizeScanDirs drops blanks/duplicates");
+    check(normalized.at(0) == QLatin1String("/data/iso"), "normalizeScanDirs cleans path");
+    check(normalized.at(1) == QLatin1String("/data/b"), "normalizeScanDirs collapses ..");
+
+    // 生效扫描目录（唯一来源）：配置非空优先，不再隐式追加默认目录
+    const QStringList defaults{QStringLiteral("/home/u/Downloads"), QStringLiteral("/home/u/桌面")};
+    const QStringList legacy{QStringLiteral("/legacy/iso")};
+    const QStringList configured{QStringLiteral("/data/iso")};
+    check(settingslogic::effectiveScanDirs(configured, legacy, defaults, false)
+              == configured,
+          "effectiveScanDirs uses configured first without defaults");
+    check(settingslogic::effectiveScanDirs(configured, legacy, defaults, true)
+              == configured,
+          "effectiveScanDirs configured wins even after initialization");
+    // 已显式保存（含删空）：空列表不再回退默认
+    check(settingslogic::effectiveScanDirs({}, legacy, defaults, true).isEmpty(),
+          "effectiveScanDirs explicit empty stays empty");
+    // 尚未初始化：旧版遗留目录优先，其次首次默认目录（可见行）
+    check(settingslogic::effectiveScanDirs({}, legacy, defaults, false)
+              == QStringList{QStringLiteral("/legacy/iso")},
+          "effectiveScanDirs migrates legacy dirs before initialization");
+    check(settingslogic::effectiveScanDirs({}, {}, defaults, false) == defaults,
+          "effectiveScanDirs falls back to defaults on first run");
+
     std::fprintf(stderr, "%s: settingslogic %d checks, %d failures\n",
                  failures == 0 ? "PASS" : "FAIL", checks, failures);
     return failures == 0 ? 0 : 1;

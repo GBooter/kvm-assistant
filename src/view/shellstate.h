@@ -23,7 +23,10 @@ class ShellState : public QObject
     Q_PROPERTY(bool envReady READ envReady WRITE setEnvReady NOTIFY envReadyChanged)
     Q_PROPERTY(int envMissingCount READ envMissingCount WRITE setEnvMissingCount NOTIFY envReadyChanged)
     Q_PROPERTY(bool libraryVisible READ libraryVisible WRITE setLibraryVisible NOTIFY libraryVisibleChanged)
+    Q_PROPERTY(int libraryWidth READ libraryWidth WRITE setLibraryWidth NOTIFY libraryWidthChanged)
     Q_PROPERTY(bool isoImportPending READ isoImportPending WRITE setIsoImportPending NOTIFY isoImportPendingChanged)
+    // 首选项打开时定位的分类（空=常规）；ISO 库「打开首选项」经 requestPreferences("iso") 设置。
+    Q_PROPERTY(QString preferencesSection READ preferencesSection WRITE setPreferencesSection NOTIFY preferencesSectionChanged)
     Q_PROPERTY(QVariantList tabs READ tabs WRITE setTabs NOTIFY tabsChanged)
     Q_PROPERTY(QString currentTab READ currentTab WRITE setCurrentTab NOTIFY currentTabChanged)
     Q_PROPERTY(QVariantMap currentDeviceStatus READ currentDeviceStatus WRITE setCurrentDeviceStatus NOTIFY currentDeviceStatusChanged)
@@ -43,7 +46,10 @@ public:
     bool envReady() const;
     int envMissingCount() const;
     bool libraryVisible() const;
+    int libraryWidth() const;
     bool isoImportPending() const;
+    QString preferencesSection() const;
+    void setPreferencesSection(const QString &value);
     QVariantList tabs() const;
     QString currentTab() const;
     QVariantMap currentDeviceStatus() const;
@@ -58,6 +64,7 @@ public:
     void setEnvReady(bool value);
     void setEnvMissingCount(int value);
     void setLibraryVisible(bool value);
+    void setLibraryWidth(int width);
     void setIsoImportPending(bool value);
     void setTabs(const QVariantList &value);
     void setCurrentTab(const QString &value);
@@ -77,8 +84,12 @@ public slots:
     Q_INVOKABLE void openToolTab(const QString &toolId);
     // 文件 › 导入 ISO…：切到 ISO 库标签并请求其打开导入对话框（IsoLibraryView 消费 pending）。
     Q_INVOKABLE void requestIsoImport();
+    // 打开首选项并定位到指定分类（"iso" = ISO 库与下载）；空分类按常规打开。
+    Q_INVOKABLE void requestPreferences(const QString &section = QString());
     // 打开 VM 标签：同 VM 最多一个标签（幂等），并同步选中该 VM（【方案】§4.7 标签规则）。
     Q_INVOKABLE void openVmTab(const QString &domain);
+    // 直接打开当前虚拟机的设置窗口并定位到「选项 › 客户机工具」，供控制台安装引导使用。
+    Q_INVOKABLE void requestConfigTools();
     Q_INVOKABLE void activateTab(const QString &tabId);
     Q_INVOKABLE void closeTab(const QString &tabId);   // 主页不可关；关闭不改 VM 电源
     Q_INVOKABLE void invokePowerAction(const QString &actionId, const QString &domain);
@@ -87,6 +98,8 @@ public slots:
     Q_INVOKABLE bool powerActionEnabled(const QString &actionId) const;
     // 库右键扩展动作请求（clone/export/rename/note/log/delete），由 AppShell 打开对应对话框。
     Q_INVOKABLE void requestVmAction(const QString &action, const QString &domain);
+    // 在指定文件夹下新建虚拟机：打开向导并预选所属文件夹。
+    Q_INVOKABLE void requestWizardForFolder(const QString &folder);
 
 signals:
     void selectedDomainChanged();
@@ -94,7 +107,9 @@ signals:
     void powerActionsChanged();
     void envReadyChanged();
     void libraryVisibleChanged();
+    void libraryWidthChanged();
     void isoImportPendingChanged();
+    void preferencesSectionChanged();
     void isoImportRequested();
     void tabsChanged();
     void currentTabChanged();
@@ -113,9 +128,11 @@ signals:
     // QML 以函数形式调用（Shell.xxxRequested()）：信号即命令请求，AppController 连接处理。
     void preferencesRequested();
     void configRequested();
+    void configToolsRequested();
     void snapshotRequested();
     void snapshotCreateRequested();
     void wizardRequested();
+    void wizardForFolderRequested(const QString &folder);
     void importRequested();
     void mediaPickerRequested();
     void aboutRequested();
@@ -130,7 +147,9 @@ private:
     bool m_envReady = true;
     int m_envMissingCount = 0;
     bool m_libraryVisible = true;
+    int m_libraryWidth = 252;
     bool m_isoImportPending = false;
+    QString m_preferencesSection;
     QVariantList m_tabs;
     QString m_currentTab = QStringLiteral("home");
     QVariantMap m_currentDeviceStatus;

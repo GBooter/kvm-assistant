@@ -8,7 +8,7 @@ import "."
 ColumnLayout {
     id: root
     objectName: "formGrid"
-    property int rowGap: Tokens.spacing(3)
+    property int rowGap: 10
     spacing: root.rowGap
     Layout.fillWidth: true
 }

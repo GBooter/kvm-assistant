@@ -7,8 +7,8 @@ Rectangle {
     objectName: "card"
     property color surface: Tokens.surface
     property color borderColor: Tokens.surface3
-    property int pad: Tokens.spacing(3)
-    radius: Tokens.radius(12)
+    property int pad: 13
+    radius: Tokens.radiusMd
     color: surface
     border.color: borderColor
     border.width: 1

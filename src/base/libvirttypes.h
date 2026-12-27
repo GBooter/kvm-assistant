@@ -120,6 +120,10 @@ struct PoolDetail {
     QVector<PoolVolumeInfo> volumes;
 };
 
+// 快照内容比较（纯函数）：用于周期性刷新去重，避免无变化 emit 导致 UI 全量重建。
+bool sameDomainInfo(const DomainInfo &left, const DomainInfo &right);
+bool sameSnapshot(const Snapshot &left, const Snapshot &right);
+
 // virDomainState：0 NOSTATE / 1 RUNNING / 2 BLOCKED / 3 PAUSED / 4 SHUTDOWN
 // / 5 SHUTOFF / 6 CRASHED / 7 PMSUSPENDED。
 vmstate::PowerState stateFromLibvirt(int state);

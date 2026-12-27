@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(kvm-assistant
-    VERSION 2.0.0
+    VERSION 2.0.20
     DESCRIPTION "KVM assistant for deepin 25"
     HOMEPAGE_URL "https://github.com/kvmassistant/kvm-assistant"
     LANGUAGES CXX
@@ -36,7 +36,7 @@ if(NOT KVM_UI_BACKEND STREQUAL "qml")
     message(WARNING "KVM_UI_BACKEND=${KVM_UI_BACKEND} ignored: 2.0.0 ships QML backend only")
 endif()
 
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Qml Quick Test DBus LinguistTools Xml Concurrent Network)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 Test DBus LinguistTools Xml Concurrent Network)
 find_package(Dtk6 REQUIRED COMPONENTS Core Gui Declarative)
 message(STATUS "KVM_UI_BACKEND=qml (2.0.0 single backend)")
 
@@ -48,6 +48,7 @@ pkg_check_modules(LIBOSINFO REQUIRED IMPORTED_TARGET libosinfo-1.0)
 # 开发包缺失不再阻断配置：会话层按 KVM_HAVE_SPICE_GLIB 降级为明确提示，
 # QML 控制台骨架/门控仍可离屏验证；真机画面需 spice-client-glib-2.0-dev。
 option(KVM_BUILTIN_CONSOLE "Build built-in SPICE console (optional spice-client-glib-2.0)" ON)
+option(KVM_REQUIRE_SPICE "Fail configure when built-in console is ON but spice-client-glib-2.0 is missing" OFF)
 if(KVM_BUILTIN_CONSOLE)
     add_compile_definitions(KVM_BUILTIN_CONSOLE=1)
     # P6：SPICE 开发包缺失时不再硬失败——QML 控制台对象树/门控仍可离屏验证，
@@ -56,6 +57,11 @@ if(KVM_BUILTIN_CONSOLE)
     if(SPICE_FOUND)
         add_compile_definitions(KVM_HAVE_SPICE_GLIB=1)
         message(STATUS "SPICE glib found: built-in QML console enabled")
+    elseif(KVM_REQUIRE_SPICE)
+        message(FATAL_ERROR
+            "spice-client-glib-2.0 not found, but KVM_REQUIRE_SPICE=ON. "
+            "Install libspice-client-glib-2.0-dev (runtime package libspice-client-glib-2.0-8 is not enough) "
+            "or pass -DKVM_REQUIRE_SPICE=OFF for an external-only development build.")
     else()
         message(WARNING "spice-client-glib-2.0 not found: QML console runs in fallback mode (external virt-viewer recommended)")
     endif()

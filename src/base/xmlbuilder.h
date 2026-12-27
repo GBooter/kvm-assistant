@@ -48,6 +48,7 @@ enum class VideoModel {
     Vga,
     Virtio,
     Cirrus,
+    Vmware,
 };
 
 enum class SoundModel {

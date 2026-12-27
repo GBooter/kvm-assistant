@@ -2,7 +2,7 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import org.deepin.dtk 1.0 as D
+import "../dtk" as D
 import "../components"
 
 ScrollView {
@@ -29,6 +29,7 @@ ScrollView {
                     D.Button {
                         objectName: "sendCadButton"
                         text: qsTr("发送 Ctrl+Alt+Del")
+                        enabled: ConfigCtl && !ConfigCtl.isShutoff
                         onClicked: if (ConfigCtl) ConfigCtl.sendCad()
                     }
                 }
@@ -56,7 +57,7 @@ ScrollView {
                     Text {
                         text: qsTr("读取 /var/log/libvirt/qemu/%1.log（需要系统授权）").arg(ConfigCtl ? ConfigCtl.domain : "")
                         color: Tokens.textSecondary
-                        font.pixelSize: 12
+                        font.pixelSize: Tokens.fontSmall
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
                     }
@@ -69,12 +70,13 @@ ScrollView {
                     D.Button {
                         objectName: "probeSnapshotAdvanced"
                         text: qsTr("检测快照能力")
+                        enabled: ConfigCtl && ConfigCtl.isShutoff
                         onClicked: if (ConfigCtl) ConfigCtl.probeSnapshot()
                     }
                     Text {
                         text: ConfigCtl ? ConfigCtl.snapshotGateReason : ""
                         color: Tokens.textSecondary
-                        font.pixelSize: 12
+                        font.pixelSize: Tokens.fontSmall
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
                     }

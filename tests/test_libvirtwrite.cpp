@@ -7,11 +7,13 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <thread>
+#include <pwd.h>
 #include <unistd.h>
 
 namespace {
@@ -434,8 +436,19 @@ int main(int argc, char *argv[])
               qPrintable(QStringLiteral("custom storage create: %1").arg(customResult.error)));
         check(customResult.volumePath.startsWith(custom.newPoolPath),
               "disk volume in custom pool path");
-        check(QFileInfo(customResult.volumePath).ownerId() == 64055,
-              "custom disk volume owned by qemu uid");
+        struct passwd *qemuPw = getpwnam("libvirt-qemu");
+        if (!qemuPw)
+            qemuPw = getpwnam("qemu");
+        const uid_t qemuUid = qemuPw ? qemuPw->pw_uid : 64055;
+        const QFileInfo libvirtSock(QStringLiteral("/var/run/libvirt/libvirt-sock"));
+        const bool privilegedLibvirt = libvirtSock.exists() && libvirtSock.ownerId() == 0;
+        if (privilegedLibvirt) {
+            check(QFileInfo(customResult.volumePath).ownerId() == qemuUid,
+                  "custom disk volume owned by qemu uid");
+        } else {
+            std::printf("SKIP: rootless libvirt cannot chown volume to qemu uid %u\n",
+                        static_cast<unsigned>(qemuUid));
+        }
         check(waitActive(conn, "m2-test-custom", true, 15000), "custom domain running");
 
         virStoragePoolPtr customPool =

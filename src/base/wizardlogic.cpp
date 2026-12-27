@@ -20,7 +20,7 @@ int recommendedMemoryMiB(xmlbuilder::OsFamily os)
     case xmlbuilder::OsFamily::Windows98: return 512;
     case xmlbuilder::OsFamily::WindowsXp: return 1024;
     case xmlbuilder::OsFamily::Windows7:  return 2048;
-    case xmlbuilder::OsFamily::Linux:     return 2048;
+    case xmlbuilder::OsFamily::Linux:     return 4096;
     case xmlbuilder::OsFamily::Windows10:
     case xmlbuilder::OsFamily::Windows11:
     default:                              return 4096;
@@ -68,7 +68,7 @@ Limits limitsFor(xmlbuilder::OsFamily os, int hostCpus, qint64 hostMemMiB)
     case xmlbuilder::OsFamily::Linux:
     default:
         limits.memoryMinMiB = 512;
-        limits.diskDefaultGiB = os == xmlbuilder::OsFamily::Linux ? 30 : 64;
+        limits.diskDefaultGiB = 64;
         limits.diskMinGiB = 1;
         break;
     }

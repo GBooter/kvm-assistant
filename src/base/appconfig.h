@@ -45,7 +45,7 @@ public:
     QString themeMode() const;
     // 2.0.0：启动行为（home 总是显示主页 / restore 恢复上次打开的标签）。
     QString startupBehavior() const;
-    // 2.0.0：客机工具盘等下载文件的保存目录（空=默认缓存目录）。
+    // 2.0.0：客户机工具盘等下载文件的保存目录（空=默认缓存目录）。
     QString downloadDir() const;
 
     // 写入失败（后端不可用/只读）返回 false；成功时 DConfig 的 valueChanged 会触发 changed()。

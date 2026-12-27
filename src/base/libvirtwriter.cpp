@@ -218,7 +218,7 @@ virStoragePoolPtr ensurePool(virConnectPtr conn, const CreatePlan &plan, QString
         virStoragePoolFree(pool);
         return nullptr;
     }
-    virStoragePoolSetAutostart(pool, 0);
+    virStoragePoolSetAutostart(pool, 1);
     virStoragePoolRefresh(pool, 0);
     return pool;
 }
@@ -725,6 +725,129 @@ bool ensureHostOnlyNetworkOn(virConnectPtr conn, QString *error, QString *note)
     return true;
 }
 
+// 在给定连接上确保 default NAT 网络存在、活动并自启。
+// 干净系统可能未预置 default（libvirt-daemon-config-network 未装）；若主机已占用
+// 192.168.122.0/24 则选第一个不冲突的备用网段，避免虚拟机无法联网。
+bool ensureNatNetworkOn(virConnectPtr conn, QString *error, QString *note)
+{
+    const QStringList hostCidrs = hostIpv4Cidrs();
+    const QString standard = QStringLiteral("192.168.122.0/24");
+    bool standardConflict = false;
+    for (const QString &host : hostCidrs) {
+        if (netlogic::cidrOverlaps(standard, host)) {
+            standardConflict = true;
+            break;
+        }
+    }
+
+    virResetLastError();
+    virNetworkPtr network = virNetworkLookupByName(conn, "default");
+    if (!network) {
+        const QString cidr = netlogic::pickNatSubnet(hostCidrs);
+        const QString xml = netlogic::natNetworkXml(QStringLiteral("default"), cidr);
+        network = virNetworkDefineXML(conn, xml.toUtf8().constData());
+        if (!network)
+            return fail(error, QStringLiteral("定义默认网络 default 失败：%1")
+                                   .arg(libvirtdata::lastErrorText()));
+        if (note) {
+            *note = cidr != standard
+                ? QStringLiteral("检测到 %1 与主机网段冲突，default 网络已改用备用网段 %2。")
+                      .arg(standard, cidr)
+                : QStringLiteral("已自动创建默认 NAT 网络 default（%1）。").arg(cidr);
+        }
+    } else if (note && standardConflict) {
+        *note = QStringLiteral("default 网络使用 192.168.122.0/24，与主机网段冲突："
+                               "虚拟机可能无法联网；可删除并按备用网段重建 default 网络。");
+    }
+    if (virNetworkIsActive(network) != 1) {
+        virResetLastError();
+        if (virNetworkCreate(network) < 0) {
+            const QString detail = libvirtdata::lastErrorText();
+            virNetworkFree(network);
+            return fail(error, QStringLiteral("启动默认网络失败：%1").arg(detail));
+        }
+    }
+    virNetworkSetAutostart(network, 1);
+    virNetworkFree(network);
+    return true;
+}
+
+// 确保指定虚拟网络存在、活动并自启：default/hostonly0 按场景自动创建，其余要求已定义。
+bool ensureNetworkReadyOn(virConnectPtr conn, const QString &name, QString *error, QString *note)
+{
+    if (name == QLatin1String("default"))
+        return ensureNatNetworkOn(conn, error, note);
+    if (name == QLatin1String("hostonly0"))
+        return ensureHostOnlyNetworkOn(conn, error, note);
+
+    virResetLastError();
+    virNetworkPtr network = virNetworkLookupByName(conn, name.toUtf8().constData());
+    if (!network)
+        return fail(error, QStringLiteral("虚拟机引用的虚拟网络「%1」不存在：请先创建该网络，"
+                                          "或在 设置 › 网络适配器 中改用 NAT / 仅主机。")
+                               .arg(name));
+    if (virNetworkIsActive(network) != 1) {
+        virResetLastError();
+        if (virNetworkCreate(network) < 0) {
+            const QString detail = libvirtdata::lastErrorText();
+            virNetworkFree(network);
+            return fail(error, QStringLiteral("启动虚拟网络「%1」失败：%2").arg(name, detail));
+        }
+    }
+    virNetworkSetAutostart(network, 1);
+    virNetworkFree(network);
+    return true;
+}
+
+// 启动/重启虚拟机前，确保其引用的所有 type='network' 虚拟网络已定义、活动并自启。
+// 这是「虚拟机刚启动时网络无法访问」的根因修复：此前仅在环境安装/修复编排中调用
+// ensureDefaultNetwork，宿主机重启后或干净系统未预置 default 时，VM 启动后网卡无网络。
+bool ensureDomainNetworksOn(virConnectPtr conn, virDomainPtr domain, QString *error, QString *note)
+{
+    const QString xml = domainXml(domain, VIR_DOMAIN_XML_INACTIVE);
+    if (xml.isEmpty())
+        return fail(error, QStringLiteral("读取虚拟机 XML 失败"));
+    QDomDocument doc;
+    if (!doc.setContent(xml))
+        return fail(error, QStringLiteral("读取虚拟机 XML 失败"));
+
+    QStringList ensured;
+    QStringList notes;
+    const QDomNodeList interfaces = doc.elementsByTagName(QStringLiteral("interface"));
+    for (int i = 0; i < interfaces.size(); ++i) {
+        const QDomElement interface = interfaces.at(i).toElement();
+        if (interface.attribute(QStringLiteral("type")) != QLatin1String("network"))
+            continue;
+        const QDomElement source = interface.firstChildElement(QStringLiteral("source"));
+        const QString network = source.attribute(QStringLiteral("network")).trimmed();
+        if (network.isEmpty() || ensured.contains(network))
+            continue;
+        QString oneNote;
+        if (!ensureNetworkReadyOn(conn, network, error, &oneNote))
+            return false;
+        if (!oneNote.isEmpty())
+            notes << oneNote;
+        ensured << network;
+    }
+    if (note && !notes.isEmpty())
+        *note = notes.join(QStringLiteral("；"));
+    return true;
+}
+
+// 从域 XML 推断新加网卡应使用的型号：沿用已有网卡的型号（与 guest OS 匹配），否则 virtio。
+QString nicModelForDomain(const QDomDocument &doc)
+{
+    const QDomNodeList interfaces = doc.elementsByTagName(QStringLiteral("interface"));
+    for (int i = 0; i < interfaces.size(); ++i) {
+        const QDomElement interface = interfaces.at(i).toElement();
+        const QDomElement model = interface.firstChildElement(QStringLiteral("model"));
+        const QString type = model.attribute(QStringLiteral("type")).trimmed();
+        if (vmconfiglogic::nicModels().contains(type))
+            return type;
+    }
+    return QStringLiteral("virtio");
+}
+
 } // namespace
 
 QVector<uint> keyCodesFor(const QString &combo, QString *error)
@@ -737,11 +860,39 @@ QVector<uint> keyCodesFor(const QString &combo, QString *error)
         {QStringLiteral("shift"), 42},     // KEY_LEFTSHIFT
         {QStringLiteral("del"), 111},      // KEY_DELETE
         {QStringLiteral("delete"), 111},
+        {QStringLiteral("backspace"), 14},
+        {QStringLiteral("bksp"), 14},
+        {QStringLiteral("print"), 99},
+        {QStringLiteral("prtsc"), 99},
+        {QStringLiteral("printscreen"), 99},
+        {QStringLiteral("sysrq"), 99},
         {QStringLiteral("esc"), 1},        // KEY_ESC
         {QStringLiteral("escape"), 1},
         {QStringLiteral("tab"), 15},       // KEY_TAB
         {QStringLiteral("enter"), 28},     // KEY_ENTER
         {QStringLiteral("return"), 28},
+        {QStringLiteral("space"), 57},
+        {QStringLiteral("insert"), 110},
+        {QStringLiteral("home"), 102},
+        {QStringLiteral("end"), 107},
+        {QStringLiteral("pageup"), 104},
+        {QStringLiteral("pagedown"), 109},
+        {QStringLiteral("left"), 105},
+        {QStringLiteral("right"), 106},
+        {QStringLiteral("up"), 103},
+        {QStringLiteral("down"), 108},
+        {QStringLiteral("f1"), 59},
+        {QStringLiteral("f2"), 60},
+        {QStringLiteral("f3"), 61},
+        {QStringLiteral("f4"), 62},
+        {QStringLiteral("f5"), 63},
+        {QStringLiteral("f6"), 64},
+        {QStringLiteral("f7"), 65},
+        {QStringLiteral("f8"), 66},
+        {QStringLiteral("f9"), 67},
+        {QStringLiteral("f10"), 68},
+        {QStringLiteral("f11"), 87},
+        {QStringLiteral("f12"), 88},
     };
 
     QVector<uint> result;
@@ -806,9 +957,19 @@ bool canRename(bool uefi, bool active, QString *reason)
 
 bool startDomain(const QString &name, QString *error)
 {
-    return callDomainAction(name, error, "启动", [](virDomainPtr d) {
-        return virDomainCreate(d);
-    });
+    ConnectionGuard conn;
+    if (!openRw(conn, error))
+        return false;
+    DomainGuard domain{lookup(conn.conn, name, error)};
+    if (!domain.domain)
+        return false;
+    // 启动前确保 VM 引用的虚拟网络已定义、活动并自启，避免「启动后无网络」。
+    if (!ensureDomainNetworksOn(conn.conn, domain.domain, error, nullptr))
+        return false;
+    virResetLastError();
+    if (virDomainCreate(domain.domain) < 0)
+        return fail(error, QStringLiteral("启动失败：%1").arg(libvirtdata::lastErrorText()));
+    return true;
 }
 
 bool shutdownDomain(const QString &name, QString *error)
@@ -828,7 +989,7 @@ bool forceOffDomain(const QString &name, QString *error)
 bool forceRebootDomain(const QString &name, QString *error)
 {
     // 强制重启 = destroy + create。与正常 reboot(virDomainReboot) 区别：
-    // 客机系统卡死时无法响应正常重启请求，只能在宿主机层面断电再开机。
+    // 客户机系统卡死时无法响应正常重启请求，只能在宿主机层面断电再开机。
     ConnectionGuard conn;
     if (!openRw(conn, error))
         return false;
@@ -839,6 +1000,9 @@ bool forceRebootDomain(const QString &name, QString *error)
     if (virDomainDestroy(domain.domain) < 0)
         return fail(error, QStringLiteral("强制重启失败（断电）：%1").arg(
                                libvirtdata::lastErrorText()));
+    // 重新开机前同样确保虚拟网络就绪，避免重启后网络不可用。
+    if (!ensureDomainNetworksOn(conn.conn, domain.domain, error, nullptr))
+        return false;
     virResetLastError();
     if (virDomainCreate(domain.domain) < 0)
         return fail(error, QStringLiteral("强制重启失败（开机）：%1").arg(
@@ -895,6 +1059,9 @@ bool restoreState(const QString &name, QString *error)
         return fail(error, QStringLiteral("虚拟机已在运行"));
     if (virDomainHasManagedSaveImage(domain.domain, 0) != 1)
         return fail(error, QStringLiteral("没有可恢复的保存状态"));
+    // 恢复前同样确保虚拟网络就绪，避免恢复后网络不可用。
+    if (!ensureDomainNetworksOn(conn.conn, domain.domain, error, nullptr))
+        return false;
     virResetLastError();
     if (virDomainCreate(domain.domain) < 0)
         return fail(error, QStringLiteral("恢复状态失败：%1").arg(libvirtdata::lastErrorText()));
@@ -1251,7 +1418,9 @@ bool defineDirectoryPool(const QString &poolName, const QString &path, QString *
         virStoragePoolFree(pool);
         return fail(error, QStringLiteral("启动存储池失败：%1").arg(detail));
     }
-    virStoragePoolSetAutostart(pool, 0);
+    // 所有用户创建的目录池都随 libvirtd 开机自动激活，避免重启后池停用导致
+    // ISO 库、卷列表或存储池容量信息不可用。
+    virStoragePoolSetAutostart(pool, 1);
     virStoragePoolRefresh(pool, 0);
     virStoragePoolFree(pool);
     return true;
@@ -1310,6 +1479,31 @@ bool deletePool(const QString &poolName, bool deleteVolumes, QString *error)
     if (!failures.isEmpty())
         return fail(error, QStringLiteral("删除存储池失败：%1")
                                .arg(failures.join(QStringLiteral("；"))));
+    return true;
+}
+
+bool ensurePoolRunningAutostart(const QString &poolName, QString *error)
+{
+    ConnectionGuard conn;
+    if (!openRw(conn, error))
+        return false;
+
+    PoolGuard pool{virStoragePoolLookupByName(conn.conn, poolName.toUtf8().constData())};
+    if (!pool.pool) {
+        virResetLastError();
+        return fail(error, QStringLiteral("存储池不存在：%1").arg(poolName));
+    }
+    if (virStoragePoolIsActive(pool.pool) != 1) {
+        virResetLastError();
+        if (virStoragePoolCreate(pool.pool, 0) < 0)
+            return fail(error, QStringLiteral("启动存储池失败：%1")
+                                   .arg(libvirtdata::lastErrorText()));
+    }
+    virResetLastError();
+    if (virStoragePoolSetAutostart(pool.pool, 1) < 0)
+        return fail(error, QStringLiteral("设置开机自启失败：%1")
+                               .arg(libvirtdata::lastErrorText()));
+    virStoragePoolRefresh(pool.pool, 0);
     return true;
 }
 
@@ -1709,8 +1903,10 @@ bool cloneDomainLinked(const QString &sourceName, const QString &newName,
 }
 
 bool applyComputeConfig(const QString &domainName, int vcpu, int memoryMiB, bool rebootNow,
-                        QString *error)
+                        QString *error, bool *restartPending)
 {
+    if (restartPending)
+        *restartPending = false;
     ConnectionGuard conn;
     if (!openRw(conn, error))
         return false;
@@ -1758,32 +1954,45 @@ bool applyComputeConfig(const QString &domainName, int vcpu, int memoryMiB, bool
 
     if (rebootNow && virDomainIsActive(domain.domain) == 1) {
         // 冷配置（vcpu/内存）只有在 qemu 进程重建后才会生效：guest 内 reboot
-        // 不会重新加载持久 XML，因此这里做一次 ACPI 关机 + 开机。
+        // 不会重新加载持久 XML，因此这里只发送 ACPI 关机，等待与重新开机交由 worker 定时完成。
         virResetLastError();
         if (virDomainShutdown(domain.domain) < 0) {
             return fail(error, QStringLiteral("配置已保存，但发送关机请求失败：%1")
                                    .arg(libvirtdata::lastErrorText()));
         }
-        bool shutoff = false;
-        for (int i = 0; i < 80; ++i) {
-            virDomainInfo info;
-            if (virDomainGetInfo(domain.domain, &info) == 0
-                && info.state == VIR_DOMAIN_SHUTOFF) {
-                shutoff = true;
-                break;
-            }
-            usleep(500 * 1000);
-        }
-        if (!shutoff) {
-            return fail(error, QStringLiteral("配置已保存，但虚拟机未在 40 秒内关机；"
-                                              "请手动关闭后再开机生效"));
-        }
-        virResetLastError();
-        if (virDomainCreate(domain.domain) < 0) {
-            return fail(error, QStringLiteral("配置已保存，但重新开机失败：%1")
-                                   .arg(libvirtdata::lastErrorText()));
-        }
+        if (restartPending)
+            *restartPending = true;
     }
+    return true;
+}
+
+bool checkComputeRestart(const QString &domainName, bool *stillRunning, QString *error)
+{
+    if (stillRunning)
+        *stillRunning = true;
+    ConnectionGuard conn;
+    if (!openRw(conn, error))
+        return false;
+    DomainGuard domain{lookup(conn.conn, domainName, error)};
+    if (!domain.domain)
+        return false;
+    virDomainInfo info;
+    virResetLastError();
+    if (virDomainGetInfo(domain.domain, &info) < 0)
+        return fail(error, QStringLiteral("读取虚拟机状态失败：%1")
+                               .arg(libvirtdata::lastErrorText()));
+    if (info.state != VIR_DOMAIN_SHUTOFF)
+        return true;
+    // 重新开机前确保虚拟网络就绪（与 startDomain 同口径）。
+    if (!ensureDomainNetworksOn(conn.conn, domain.domain, error, nullptr))
+        return false;
+    virResetLastError();
+    if (virDomainCreate(domain.domain) < 0) {
+        return fail(error, QStringLiteral("配置已保存，但重新开机失败：%1")
+                               .arg(libvirtdata::lastErrorText()));
+    }
+    if (stillRunning)
+        *stillRunning = false;
     return true;
 }
 
@@ -1863,6 +2072,11 @@ bool addNic(const QString &domainName, const QString &model, const QString &mac,
     const QString problem = vmconfiglogic::nicError(existing, model, mac);
     if (!problem.isEmpty())
         return fail(error, problem);
+
+    // 目标网络缺失/未激活时先确保就绪（default 自动创建、hostonly0 自动创建），
+    // 否则网卡挂到不存在的网络上，虚拟机启动后依然没有网络。
+    if (!ensureNetworkReadyOn(conn.conn, network.trimmed(), error, nullptr))
+        return false;
 
     QString buildError;
     const QString deviceXml = vmconfiglogic::nicXml(model, mac, network, &buildError);
@@ -2403,7 +2617,27 @@ bool setVideoModel(const QString &domainName, const QString &model, QString *err
         modelElement = doc.createElement(QStringLiteral("model"));
         video.appendChild(modelElement);
     }
+
+    // 只保留所有显卡型号通用的属性；qxl 专有的 ram/vgamem/vram64 会让 libvirt
+    // 拒绝改写成其它型号（"不支持的配置：ram 属性仅支持视频类型 qxl"），
+    // 保存静默失败，重开配置页仍读到旧型号。
+    const QString previousType = modelElement.attribute(QStringLiteral("type"));
     modelElement.setAttribute(QStringLiteral("type"), model);
+    for (const QString &attr : {QStringLiteral("ram"), QStringLiteral("vgamem"),
+                                QStringLiteral("vram64")}) {
+        if (modelElement.hasAttribute(attr))
+            modelElement.removeAttribute(attr);
+    }
+    // 切回 qxl 时补回 QXL 默认显存配置；其它型号保留通用属性 heads/primary/vram。
+    if (model == QLatin1String("qxl")) {
+        modelElement.setAttribute(QStringLiteral("ram"), QStringLiteral("65536"));
+        modelElement.setAttribute(QStringLiteral("vgamem"), QStringLiteral("16384"));
+        modelElement.setAttribute(QStringLiteral("vram"), QStringLiteral("65536"));
+        modelElement.setAttribute(QStringLiteral("vram64"), QStringLiteral("65536"));
+    } else if (previousType == QLatin1String("qxl")) {
+        // vmvga/virtio 接受 vram，但 QXL 的 64 MiB 偏大，回落为 libvirt 常用值。
+        modelElement.removeAttribute(QStringLiteral("vram"));
+    }
 
     virResetLastError();
     virDomainPtr redefined = virDomainDefineXML(conn.conn, doc.toString(4).toUtf8().constData());
@@ -2644,48 +2878,7 @@ bool ensureDefaultNetwork(QString *error, QString *note)
     ConnectionGuard conn;
     if (!openRw(conn, error))
         return false;
-
-    const QStringList hostCidrs = hostIpv4Cidrs();
-    const QString standard = QStringLiteral("192.168.122.0/24");
-    bool standardConflict = false;
-    for (const QString &host : hostCidrs) {
-        if (netlogic::cidrOverlaps(standard, host)) {
-            standardConflict = true;
-            break;
-        }
-    }
-
-    virResetLastError();
-    virNetworkPtr network = virNetworkLookupByName(conn.conn, "default");
-    if (!network) {
-        // 干净系统可能未预置 default 网络（libvirt-daemon-config-network 未装），按标准 NAT 定义。
-        // 若主机已占用 192.168.122.0/24，则选第一个不冲突的备用网段，避免虚拟机无法联网。
-        const QString cidr = netlogic::pickNatSubnet(hostCidrs);
-        const QString xml = netlogic::natNetworkXml(QStringLiteral("default"), cidr);
-        network = virNetworkDefineXML(conn.conn, xml.toUtf8().constData());
-        if (!network)
-            return fail(error, QStringLiteral("定义默认网络 default 失败：%1")
-                                    .arg(libvirtdata::lastErrorText()));
-        if (note && cidr != standard) {
-            *note = QStringLiteral("检测到 %1 与主机网段冲突，default 网络已改用备用网段 %2。")
-                        .arg(standard, cidr);
-        }
-    } else if (note && standardConflict) {
-        // 已存在的网络不擅自改动，只提示冲突与重建方式。
-        *note = QStringLiteral("default 网络使用 192.168.122.0/24，与主机网段冲突："
-                               "虚拟机可能无法联网；可删除并按备用网段重建 default 网络。");
-    }
-    if (virNetworkIsActive(network) != 1) {
-        virResetLastError();
-        if (virNetworkCreate(network) < 0) {
-            const QString detail = libvirtdata::lastErrorText();
-            virNetworkFree(network);
-            return fail(error, QStringLiteral("启动默认网络失败：%1").arg(detail));
-        }
-    }
-    virNetworkSetAutostart(network, 1);
-    virNetworkFree(network);
-    return true;
+    return ensureNatNetworkOn(conn.conn, error, note);
 }
 
 bool ensureDefaultPool(QString *error)
@@ -2732,21 +2925,9 @@ bool connectNat(const QString &domainName, QString *error, QString *note)
     if (!domain.domain)
         return false;
 
-    virResetLastError();
-    virNetworkPtr network = virNetworkLookupByName(conn.conn, "default");
-    if (!network) {
-        return fail(error, QStringLiteral("默认网络 default 不存在：请先完成环境检查/一键安装"));
-    }
-    if (virNetworkIsActive(network) != 1) {
-        virResetLastError();
-        if (virNetworkCreate(network) < 0) {
-            const QString detail = libvirtdata::lastErrorText();
-            virNetworkFree(network);
-            return fail(error, QStringLiteral("启动默认网络失败：%1").arg(detail));
-        }
-    }
-    virNetworkSetAutostart(network, 1);
-    virNetworkFree(network);
+    // default 缺失时自动定义/启动（不再要求用户先去跑环境安装），已存在则确保活动并自启。
+    if (!ensureNatNetworkOn(conn.conn, error, nullptr))
+        return false;
 
     const QString xml = domainXml(domain.domain, VIR_DOMAIN_XML_INACTIVE);
     QDomDocument doc;
@@ -2761,9 +2942,10 @@ bool connectNat(const QString &domainName, QString *error, QString *note)
             return true;   // 已接入 NAT
     }
 
+    // 新网卡型号沿用该 VM 已有网卡（按 guest OS 匹配），无既有网卡时用 virtio。
     QString buildError;
     const QString deviceXml =
-        vmconfiglogic::nicXml(QStringLiteral("virtio"), QString(), QStringLiteral("default"),
+        vmconfiglogic::nicXml(nicModelForDomain(doc), QString(), QStringLiteral("default"),
                               &buildError);
     if (deviceXml.isEmpty())
         return fail(error, buildError);
@@ -2808,12 +2990,117 @@ bool connectHostOnly(const QString &domainName, QString *error, QString *note)
 
     QString buildError;
     const QString deviceXml =
-        vmconfiglogic::nicXml(QStringLiteral("virtio"), QString(), networkName, &buildError);
+        vmconfiglogic::nicXml(nicModelForDomain(doc), QString(), networkName, &buildError);
     if (deviceXml.isEmpty())
         return fail(error, buildError);
 
     return attachNicDevice(domain.domain, deviceXml,
                            QStringLiteral("接入仅主机网络失败：%1"), error, note);
+}
+
+// 修改指定 MAC 网卡的连接方式（<source network>），而非新增网卡。
+// 关机态：直接以修改后的 inactive XML 重定义域，下次开机生效。
+// 运行态：先持久化配置，再尝试同 MAC「热摘 + 热挂」让 guest 立即重新 DHCP；
+//         热摘/热挂失败则保留已写入的配置并回滚运行态，提示下次开机生效。
+bool setNicNetwork(const QString &domainName, const QString &mac, const QString &network,
+                   QString *error, QString *note)
+{
+    ConnectionGuard conn;
+    if (!openRw(conn, error))
+        return false;
+    DomainGuard domain{lookup(conn.conn, domainName, error)};
+    if (!domain.domain)
+        return false;
+
+    const QString target = network.trimmed();
+    if (target.isEmpty())
+        return fail(error, QStringLiteral("连接方式不能为空。"));
+
+    // 目标网络缺失/未激活时先确保就绪（default/hostonly0 自动创建）。
+    if (!ensureNetworkReadyOn(conn.conn, target, error, nullptr))
+        return false;
+
+    const QString xml = domainXml(domain.domain, VIR_DOMAIN_XML_INACTIVE);
+    QDomDocument doc;
+    if (!doc.setContent(xml))
+        return fail(error, QStringLiteral("读取虚拟机 XML 失败"));
+
+    QDomElement targetNic;
+    const QDomNodeList interfaces = doc.elementsByTagName(QStringLiteral("interface"));
+    for (int i = 0; i < interfaces.size(); ++i) {
+        const QDomElement iface = interfaces.at(i).toElement();
+        const QDomElement macEl = iface.firstChildElement(QStringLiteral("mac"));
+        if (macEl.attribute(QStringLiteral("address"))
+            .compare(mac, Qt::CaseInsensitive) == 0) {
+            targetNic = iface;
+            break;
+        }
+    }
+    if (targetNic.isNull())
+        return fail(error, QStringLiteral("未找到网卡：%1").arg(mac));
+
+    QDomElement source = targetNic.firstChildElement(QStringLiteral("source"));
+    const QString oldNetwork = source.attribute(QStringLiteral("network"));
+    if (oldNetwork == target)
+        return true;   // 幂等：已是目标连接方式
+
+    // 记录原始设备 XML，供运行中热替换失败时回滚。
+    QString oldDeviceXml;
+    QTextStream oldStream(&oldDeviceXml);
+    targetNic.save(oldStream, 4);
+
+    // 改写连接方式：统一为 type='network' + <source network='...'>。
+    targetNic.setAttribute(QStringLiteral("type"), QStringLiteral("network"));
+    if (source.isNull()) {
+        source = doc.createElement(QStringLiteral("source"));
+        targetNic.insertBefore(source, targetNic.firstChildElement(QStringLiteral("mac")));
+    }
+    const QDomNamedNodeMap attrs = source.attributes();
+    for (int i = attrs.size() - 1; i >= 0; --i)
+        source.removeAttribute(attrs.item(i).toAttr().name());
+    source.setAttribute(QStringLiteral("network"), target);
+
+    QString newDeviceXml;
+    QTextStream newStream(&newDeviceXml);
+    targetNic.save(newStream, 4);
+
+    // 1) 持久化配置（inactive XML 重定义），对所有状态都可靠。
+    virResetLastError();
+    virDomainPtr redefined = virDomainDefineXML(conn.conn, doc.toString(4).toUtf8().constData());
+    if (!redefined)
+        return fail(error, QStringLiteral("修改网卡连接方式失败：%1")
+                               .arg(libvirtdata::lastErrorText()));
+    virDomainFree(redefined);
+
+    const bool active = virDomainIsActive(domain.domain) == 1;
+    if (!active) {
+        if (note)
+            *note = QStringLiteral("已切换网卡连接方式，开机后生效。");
+        return true;
+    }
+
+    // 2) 运行态：同 MAC 热摘 + 热挂，让 guest 立即重新获取新网段地址。
+    virResetLastError();
+    if (virDomainDetachDeviceFlags(domain.domain, oldDeviceXml.toUtf8().constData(),
+                                   VIR_DOMAIN_DEVICE_MODIFY_LIVE) < 0) {
+        if (note)
+            *note = QStringLiteral("已切换网卡连接方式；运行中无法热替换，下次开机后生效。");
+        return true;
+    }
+    virResetLastError();
+    if (virDomainAttachDeviceFlags(domain.domain, newDeviceXml.toUtf8().constData(),
+                                   VIR_DOMAIN_DEVICE_MODIFY_LIVE) == 0) {
+        if (note)
+            *note = QStringLiteral("已切换网卡连接方式，立即生效。");
+        return true;
+    }
+    // 热挂失败：尽量把原网卡挂回运行态，避免运行中丢网卡；配置已持久化，下次开机生效。
+    virResetLastError();
+    virDomainAttachDeviceFlags(domain.domain, oldDeviceXml.toUtf8().constData(),
+                               VIR_DOMAIN_DEVICE_MODIFY_LIVE);
+    if (note)
+        *note = QStringLiteral("已切换网卡连接方式；运行中热替换失败，下次开机后生效。");
+    return true;
 }
 
 CreateResult createDomain(const CreatePlan &plan, const ProgressCallback &progress)
@@ -2896,6 +3183,14 @@ CreateResult createDomain(const CreatePlan &plan, const ProgressCallback &progre
 
     if (plan.start) {
         report(95, QStringLiteral("正在启动虚拟机…"));
+        // 启动前确保 VM 引用的虚拟网络（默认 default NAT）已定义、活动并自启，
+        // 避免新建虚拟机首次启动后「能开机但无法上网」。
+        QString networkError;
+        if (!ensureNetworkReadyOn(conn.conn, spec.network, &networkError, nullptr)) {
+            result.error = QStringLiteral("虚拟机已定义但启动失败：%1").arg(networkError);
+            return result;
+        }
+        virResetLastError();
         if (virDomainCreate(domain.domain) < 0) {
             result.error = QStringLiteral("虚拟机已定义但启动失败：%1")
                                .arg(libvirtdata::lastErrorText());

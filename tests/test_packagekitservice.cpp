@@ -39,6 +39,12 @@ static void testProgress()
     check(!PackageKitService::isIndeterminate(0) && !PackageKitService::isIndeterminate(100), "progress 0/100 determinate");
     check(PackageKitService::isIndeterminate(101), "progress 101 indeterminate (PackageKit unknown progress)");
     check(PackageKitService::transactionTimeoutMs() > 0, "watchdog timeout positive");
+    check(PackageKitService::transactionTimeoutMs(PackageKitService::Method::Resolve)
+              < PackageKitService::transactionTimeoutMs(PackageKitService::Method::InstallPackages),
+          "resolve timeout shorter than install timeout");
+    check(PackageKitService::transactionTimeoutMs(PackageKitService::Method::InstallPackages)
+              == PackageKitService::transactionTimeoutMs(),
+          "no-arg timeout matches default install timeout");
 }
 
 static void testSignalOwnership()

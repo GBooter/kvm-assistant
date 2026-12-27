@@ -1,11 +1,14 @@
 #include "view/spicedisplayitem.h"
 
+#include "console/spiceframe.h"
 #include "view/spicedisplaysession.h"
 
 #include <QColor>
 #include <QImage>
 #include <QPainter>
 #include <QPen>
+#include <QQuickWindow>
+#include <QtMath>
 
 SpiceDisplayItem::SpiceDisplayItem(QQuickItem *parent)
     : QQuickPaintedItem(parent)
@@ -13,7 +16,12 @@ SpiceDisplayItem::SpiceDisplayItem(QQuickItem *parent)
     setObjectName(QStringLiteral("spiceDisplayItem"));
     setAcceptedMouseButtons(Qt::AllButtons);
     setFlag(QQuickItem::ItemHasContents, true);
-    setAntialiasing(false);
+    // 外部 virt-viewer 用 GPU 纹理缩放；QQuickPaintedItem 默认离屏 QImage 画布
+    // 在缩放后会被平滑过滤成偏软的画面。改用 FBO 画布 + mipmap，按设备像素比渲染，
+    // 使内嵌控制台的清晰度接近外部查看器。
+    setRenderTarget(QQuickPaintedItem::FramebufferObject);
+    setMipmap(true);
+    setAntialiasing(true);
 }
 
 QObject *SpiceDisplayItem::session() const { return m_session; }
@@ -23,10 +31,28 @@ void SpiceDisplayItem::setSession(QObject *session)
     auto *next = qobject_cast<SpiceDisplaySession *>(session);
     if (m_session == next)
         return;
+    if (m_session) {
+        // disconnect 到 this 的信号后逐条连接，避免旧会话的 destroyed 回调把新会话指针清空。
+        disconnect(m_session, nullptr, this, nullptr);
+    }
     m_session = next;
-    connectSession();
+    if (m_session) {
+        connect(m_session, &QObject::destroyed,
+                this, &SpiceDisplayItem::onSessionDestroyed);
+        connectSession();
+    }
     recomputeFrameRect();
     emit sessionChanged();
+    emit displayChanged();
+    update();
+}
+
+void SpiceDisplayItem::onSessionDestroyed()
+{
+    // 会话可能先于 QML 绑定刷新被 deleteLater() 析构，立即清空裸指针避免悬垂访问；
+    // 不在此处发 sessionChanged，避免与 ConsoleCtl.sessionsChanged 绑定重复求值。
+    m_session = nullptr;
+    recomputeFrameRect();
     emit displayChanged();
     update();
 }
@@ -120,6 +146,14 @@ void SpiceDisplayItem::sendMouseAt(QPointF pos, int buttons, int action)
                          buttons, action);
 }
 
+void SpiceDisplayItem::sendWheelAt(QPointF pos, int delta)
+{
+    if (!m_session)
+        return;
+    const QPointF guest = mapToFrame(pos);
+    m_session->sendMouseWheel(static_cast<int>(guest.x()), static_cast<int>(guest.y()), delta);
+}
+
 void SpiceDisplayItem::sendKey(int key, bool pressed)
 {
     if (m_session)
@@ -139,24 +173,26 @@ QString SpiceDisplayItem::screenshot(const QString &path)
     return m_session->requestScreenshot(path);
 }
 
+bool SpiceDisplayItem::applyMonitorConfig(int width, int height)
+{
+    if (!m_session)
+        return false;
+    return m_session->applyMonitorConfig(width, height);
+}
+
+void SpiceDisplayItem::setPreferredDisplaySize(int width, int height)
+{
+    if (m_session)
+        m_session->setPreferredDisplaySize(width, height);
+}
+
 void SpiceDisplayItem::onFrameUpdated(const QRect &dirty)
 {
+    Q_UNUSED(dirty);
+    // QQuickPaintedItem 的部分更新会把绘制裁剪到脏矩形，背景/帧外区域无法重绘，
+    // 因此每帧都整幅重绘，保证透明/背景区域稳定。
     recomputeFrameRect();
-    if (dirty.isEmpty() || m_frameRect.isEmpty()) {
-        update();
-        return;
-    }
-    const QSize guest = m_session ? m_session->frameSize() : QSize();
-    if (!guest.isValid() || guest.width() <= 0 || guest.height() <= 0) {
-        update();
-        return;
-    }
-    const qreal sx = m_frameRect.width() / qreal(guest.width());
-    const qreal sy = m_frameRect.height() / qreal(guest.height());
-    const QRectF mapped(m_frameRect.left() + dirty.left() * sx,
-                        m_frameRect.top() + dirty.top() * sy,
-                        dirty.width() * sx, dirty.height() * sy);
-    update(mapped.adjusted(-2, -2, 2, 2).toAlignedRect());
+    update();
 }
 
 void SpiceDisplayItem::onDisplayChanged()
@@ -168,23 +204,51 @@ void SpiceDisplayItem::onDisplayChanged()
 
 void SpiceDisplayItem::paint(QPainter *painter)
 {
-    painter->fillRect(boundingRect(), QColor(QStringLiteral("#12181f")));
     const QImage frame = m_session ? m_session->frame() : QImage();
     if (frame.isNull() || m_frameRect.isEmpty())
         return;
 
-    painter->setRenderHint(QPainter::SmoothPixmapTransform, m_zoom != 1.0);
-    painter->drawImage(m_frameRect, frame);
+    // 有真实帧时才铺深色衬底（无帧时保持透明，露出 QML 设计稿壁纸/占位卡）。
+    painter->fillRect(QRectF(0, 0, width(), height()), QColor(QStringLiteral("#12181f")));
+    // 缩放采样策略：
+    // - 放大（窗口大于客户机帧，BIOS/GRUB/启动画面常为 640×480 或 1024×768）时用最近邻，
+    //   否则平滑插值会把小字号笔画抹糊，GRUB 中文菜单完全无法辨认；
+    // - 缩小（窗口小于客户机帧）时用平滑采样，避免锯齿/摩尔纹；
+    // - 1:1 时取整避免半像素导致的整体发虚。
+    const QRectF fitRect = m_frameRect;
+    const bool enlarged = console::spiceframe::useNearestFilter(
+        frame.width(), frame.height(), qRound(fitRect.width()), qRound(fitRect.height()));
+    painter->setRenderHint(QPainter::SmoothPixmapTransform, !enlarged);
+    QRectF drawRect = qFuzzyCompare(m_zoom, 1.0)
+                      && qFuzzyCompare(m_frameRect.width(), qreal(frame.width()))
+                      && qFuzzyCompare(m_frameRect.height(), qreal(frame.height()))
+                      ? QRectF(qRound(m_frameRect.left()), qRound(m_frameRect.top()),
+                               frame.width(), frame.height())
+                      : m_frameRect;
+    if (enlarged) {
+        // 最近邻放大时把目标矩形对齐到设备像素网格（高 DPI 缩放时逻辑像素不是整数），
+        // 避免分数偏移造成的边缘半像素发虚与像素宽度不均。
+        const qreal dpr = window() ? window()->devicePixelRatio() : 1.0;
+        const qreal d = dpr > 0.0 ? dpr : 1.0;
+        const qreal leftPx = qRound(drawRect.left() * d);
+        const qreal topPx = qRound(drawRect.top() * d);
+        const qreal rightPx = qRound((drawRect.left() + drawRect.width()) * d);
+        const qreal bottomPx = qRound((drawRect.top() + drawRect.height()) * d);
+        drawRect = QRectF(leftPx / d, topPx / d,
+                          (rightPx - leftPx) / d, (bottomPx - topPx) / d);
+    }
+    painter->drawImage(drawRect, frame);
 
-    const QRect cursor = m_session->cursorRect();
-    if (cursor.isEmpty() || !m_frameRect.isValid())
+    const QImage cursor = m_session->cursorVisible() ? m_session->cursorImage() : QImage();
+    if (cursor.isNull())
         return;
-    const qreal sx = m_frameRect.width() / qreal(qMax(1, frame.width()));
-    const qreal sy = m_frameRect.height() / qreal(qMax(1, frame.height()));
-    painter->setPen(Qt::NoPen);
-    painter->setBrush(QColor(255, 90, 90, 170));
-    painter->drawRect(QRectF(m_frameRect.left() + cursor.left() * sx,
-                             m_frameRect.top() + cursor.top() * sy,
-                             qMax(2.0, cursor.width() * sx),
-                             qMax(2.0, cursor.height() * sy)));
+    const qreal sx = drawRect.width() / qreal(qMax(1, frame.width()));
+    const qreal sy = drawRect.height() / qreal(qMax(1, frame.height()));
+    const QPoint pos = m_session->cursorPosition();
+    const QPoint hot = m_session->cursorHotSpot();
+    const QRectF target(drawRect.left() + (pos.x() - hot.x()) * sx,
+                        drawRect.top() + (pos.y() - hot.y()) * sy,
+                        cursor.width() * sx, cursor.height() * sy);
+    painter->setRenderHint(QPainter::SmoothPixmapTransform, true);
+    painter->drawImage(target, cursor);
 }

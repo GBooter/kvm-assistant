@@ -1,13 +1,17 @@
 #include "base/appconfig.h"
 
+#include <DConfig>
 #include <QCoreApplication>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTemporaryDir>
+#include <QVariantMap>
 
 #include <cstdio>
+
+DCORE_USE_NAMESPACE
 
 static int failures = 0;
 static int checks = 0;
@@ -126,15 +130,57 @@ static void checkAppConfigDefaults()
     }
 }
 
+namespace {
+// DConfig 经系统配置服务持久化，XDG_CONFIG_HOME 不能隔离；测试前临时 reset，
+// 结束时恢复宿主原值，避免污染用户配置，也避免宿主历史值造成默认值断言假失败。
+struct DConfigTestGuard {
+    DConfig *config = nullptr;
+    QVariantMap saved;
+
+    DConfigTestGuard()
+    {
+        config = DConfig::create(AppConfig::appId(), AppConfig::configId(), QString());
+        if (!config || !config->isValid()) {
+            delete config;
+            config = nullptr;
+            return;
+        }
+        const QStringList keys{
+            QStringLiteral("isoDirectory"), QStringLiteral("isoScanDirs"),
+            QStringLiteral("autoOpenViewer"), QStringLiteral("tabbedViewerMode"),
+            QStringLiteral("confirmForceOff"), QStringLiteral("autoResumeSetup"),
+            QStringLiteral("poolDefault"), QStringLiteral("downloadAccelerate"),
+            QStringLiteral("ui/language"), QStringLiteral("consoleBackend"),
+            QStringLiteral("viewerProgram"), QStringLiteral("themeMode"),
+            QStringLiteral("startupBehavior"), QStringLiteral("downloadDir")};
+        for (const QString &key : keys) {
+            if (!config->isDefaultValue(key)) {
+                saved.insert(key, config->value(key));
+                config->reset(key);
+            }
+        }
+    }
+
+    ~DConfigTestGuard()
+    {
+        if (!config)
+            return;
+        for (auto it = saved.cbegin(); it != saved.cend(); ++it)
+            config->setValue(it.key(), it.value());
+        delete config;
+    }
+};
+} // namespace
+
 int main(int argc, char *argv[])
 {
-    // 隔离 DConfig 用户配置：系统残留的旧值会让 isoDirectory 等默认值断言假失败。
-    // 用临时目录保证每次从干净状态读取，断言结果可复现，不依赖宿主历史配置。
+    // 仍保留 XDG_CONFIG_HOME 隔离，覆盖 QSettings 回退路径。
     QTemporaryDir isolatedConfig;
     if (isolatedConfig.isValid())
         qputenv("XDG_CONFIG_HOME", isolatedConfig.path().toUtf8());
 
     QCoreApplication app(argc, argv);
+    DConfigTestGuard configGuard;
 
     checkMetaDefaults();
     checkAppConfigDefaults();

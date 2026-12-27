@@ -4,15 +4,16 @@
 // 动作走 Shell（ShellState）统一门控；危险项确认汇入 AppShell 全局 ConfirmDialog。
 import QtQuick 2.15
 import QtQuick.Layouts 1.15
-import org.deepin.dtk 1.0 as D
+import "dtk" as D
 import "components"
 
 Item {
     id: root
     objectName: "menuBar"
-    height: 34
+    height: 30
     signal actionRequested(string actionId)
     signal confirmRequested(string actionId, string message)
+    property string activeKey: ""
 
     function withShortcut(label, keys) {
         return keys && keys !== "" ? (label + "    " + keys) : label;
@@ -44,6 +45,7 @@ Item {
             { id: "viewEnv",     label: qsTr("环境管家") },
             { id: "viewIso",     label: qsTr("ISO 镜像库") },
             { id: "viewStorage", label: qsTr("存储池") },
+            { id: "viewSerial",  label: qsTr("串口控制台") },
             { sep: true },
             { id: "fitWindow",  label: qsTr("适应窗口"), vmTab: true },
             { id: "fullscreen", label: withShortcut(qsTr("全屏"), "Ctrl+Alt+Enter"), vmTab: true },
@@ -62,11 +64,12 @@ Item {
             { id: "snapshotMenu", label: qsTr("快照 ▸"), sub: true, needsVm: true },
             { sep: true },
             { id: "media",        label: qsTr("更换 ISO…"), needsVm: true },
-            { id: "cad",          label: qsTr("发送 Ctrl+Alt+Del") },
+            { id: "sendKeyMenu",  label: qsTr("发送按键 ▸"), sub: true, needsVm: true },
             { sep: true },
             { id: "clone",        label: qsTr("克隆…"), needsVm: true },
             { id: "export",       label: qsTr("备份导出…"), needsVm: true },
             { id: "openConsole",  label: qsTr("打开控制台"), needsVm: true },
+            { id: "builtinConsole", label: qsTr("内置控制台"), needsVm: true },
             { id: "openExternal", label: qsTr("外部显示"), needsVm: true },
             { sep: true },
             { id: "delete",       label: qsTr("删除…"), needsVm: true, danger: true } ] },
@@ -100,18 +103,39 @@ Item {
         return true;
     }
 
+    Rectangle {
+        anchors.fill: parent
+        color: Tokens.chrome
+        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Tokens.border }
+    }
+
+    // 大字号（系统字体缩放 > 1.2）下自动收紧菜单按钮的内边距与字号，避免 5 个顶级菜单
+    // 在英文长标签 + 大字号时撑破菜单栏（Row 仍为内容宽度，不改变按钮文本/objectName）。
+    readonly property bool dense: Tokens.fontScale > 1.2
     Row {
         anchors.left: parent.left
-        anchors.leftMargin: 6
+        anchors.leftMargin: 4
         anchors.verticalCenter: parent.verticalCenter
-        spacing: 2
+        spacing: 1
         Repeater {
             model: root.menus
             delegate: D.Button {
+                id: menuBtn
                 objectName: "menu_" + modelData.key
                 text: modelData.label
                 flat: true
-                onClicked: menuLoader.show(root, modelData)
+                flatStrong: true
+                checked: root.activeKey === modelData.key
+                showAccent: false
+                font.pixelSize: root.dense ? Tokens.fontSmall : Tokens.menuFontSize
+                height: 26
+                leftPadding: root.dense ? 6 : 10
+                rightPadding: root.dense ? 6 : 10
+                onClicked: {
+                    if (actionMenu.visible) actionMenu.close();
+                    root.activeKey = modelData.key;
+                    menuLoader.show(menuBtn, modelData);
+                }
             }
         }
     }
@@ -120,13 +144,19 @@ Item {
     D.Menu {
         id: actionMenu
         objectName: "menuPopup"
+        onClosed: { if (!visible) root.activeKey = "" }
         Repeater {
             model: actionMenu._items || []
             delegate: D.MenuItem {
                 objectName: "menuItem_" + (modelData.id || "sep")
                 text: modelData.sub ? modelData.label : (modelData.label || "")
-                enabled: root.itemEnabled(modelData)
-                onTriggered: root.dispatch(modelData.id)
+                separator: modelData.sep === true
+                enabled: modelData.sep === true ? false : root.itemEnabled(modelData)
+                onTriggered: {
+                    actionMenu.close();
+                    root.activeKey = "";
+                    root.dispatch(modelData.id);
+                }
             }
         }
         property var _items: []
@@ -163,6 +193,13 @@ Item {
         }
     }
 
+    // 虚拟机›发送按键▸：复用统一 SendKeyMenu，与工具栏/控制台浮层同一入口。
+    SendKeyMenu {
+        id: sendKeyPopup
+        objectName: "menuSendKeyPopup"
+        onKeyRequested: function(combo) { root.actionRequested("sendKey:" + combo) }
+    }
+
     QtObject {
         id: menuLoader
         property var lastBtn: null
@@ -174,7 +211,7 @@ Item {
     }
 
     function requiresVm(id) {
-        return ["settings", "rename", "note", "media", "clone", "export",
+        return ["sendKeyMenu", "builtinConsole", "settings", "rename", "note", "media", "clone", "export",
                 "openConsole", "openExternal", "delete"].indexOf(id) >= 0;
     }
 
@@ -217,6 +254,7 @@ Item {
         if (id === "viewEnv" || id === "helpEnv") { if (Shell) Shell.openToolTab("env"); return; }
         if (id === "viewIso")       { if (Shell) Shell.openToolTab("iso"); return; }
         if (id === "viewStorage")   { if (Shell) Shell.openToolTab("storage"); return; }
+        if (id === "viewSerial")    { if (Shell) Shell.openToolTab("serial"); return; }
         if (id === "helpDocs")      { root.actionRequested("helpDocs"); return; }
         if (id === "refresh") {
             if (typeof Vm !== "undefined" && Vm) Vm.refresh();
@@ -260,8 +298,16 @@ Item {
             return;
         }
         if (id === "media")        { if (Shell) Shell.mediaPickerRequested(); return; }
+        if (id === "sendKeyMenu") {
+            if (Shell) {
+                actionMenu.close();
+                sendKeyPopup.popupAt(menuLoader.lastBtn || root, 0, 0);
+            }
+            return;
+        }
         if (id === "cad")          { root.actionRequested("ctrlAltdel"); return; }
         if (id === "openConsole")  { if (Shell) Shell.openVmTab(Shell.selectedDomain); return; }
+        if (id === "builtinConsole") { root.actionRequested("builtinConsole"); return; }
         if (id === "openExternal") { root.actionRequested("openExternal"); return; }
         root.actionRequested(id);
     }

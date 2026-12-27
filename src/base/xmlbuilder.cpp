@@ -41,6 +41,7 @@ const char *videoModelName(VideoModel model)
     case VideoModel::Vga:    return "vga";
     case VideoModel::Virtio: return "virtio";
     case VideoModel::Cirrus: return "cirrus";
+    case VideoModel::Vmware: return "vmvga";
     case VideoModel::Qxl:
     default:                 return "qxl";
     }
@@ -195,8 +196,10 @@ DomainSpec defaultsFor(OsFamily os)
         break;
     case OsFamily::Linux:
     default:
-        spec.memoryMiB = 2048;
-        spec.diskSizeGiB = 30;
+        // deepin 25 等现代桌面发行版在 2 GiB 内存 / 30 GiB 磁盘下安装器会黑屏或失败；
+        // 默认给 4 GiB 内存 / 64 GiB 磁盘，向导仍按宿主资源自动裁剪。
+        spec.memoryMiB = 4096;
+        spec.diskSizeGiB = 64;
         spec.firmware = Firmware::Bios;
         spec.diskBus = DiskBus::Virtio;
         spec.nic = NicModel::Virtio;
@@ -219,7 +222,7 @@ QString nameError(const QString &name)
                                 || (u >= '0' && u <= '9');
         if (!asciiAlnum && c != QLatin1Char('.') && c != QLatin1Char('_')
             && c != QLatin1Char('-'))
-            return QStringLiteral("名称只能包含字母、数字、点、下划线和连字符");
+            return QStringLiteral("名称只能包含英文字母、数字、点、下划线和连字符（不支持中文）");
     }
     return QString();
 }
@@ -341,14 +344,16 @@ BuildResult build(const DomainSpec &spec)
         w.writeEndElement();
     }
 
+    // 硬盘优先：空盘或未完成安装时 BIOS/UEFI 会自动回落到下一项光盘启动；
+    // 系统安装完成后重启将直接从硬盘引导，避免再次进入 ISO 安装器。
+    w.writeStartElement(QStringLiteral("boot"));
+    w.writeAttribute(QStringLiteral("dev"), QStringLiteral("hd"));
+    w.writeEndElement();
     if (!spec.isoPath.isEmpty()) {
         w.writeStartElement(QStringLiteral("boot"));
         w.writeAttribute(QStringLiteral("dev"), QStringLiteral("cdrom"));
         w.writeEndElement();
     }
-    w.writeStartElement(QStringLiteral("boot"));
-    w.writeAttribute(QStringLiteral("dev"), QStringLiteral("hd"));
-    w.writeEndElement();
     w.writeEndElement(); // os
 
     // ---- 通用特性（E6：UEFI 缺 ACPI 会直接 define 失败）----
@@ -565,6 +570,21 @@ BuildResult build(const DomainSpec &spec)
     w.writeAttribute(QStringLiteral("model"),
                      spec.os == OsFamily::Linux ? QStringLiteral("virtio")
                                                 : QStringLiteral("none"));
+    w.writeEndElement();
+
+    // 串口控制台：独立于客户机图形栈，系统升级/Xorg 重启时仍能看到文本日志。
+    w.writeStartElement(QStringLiteral("serial"));
+    w.writeAttribute(QStringLiteral("type"), QStringLiteral("pty"));
+    w.writeStartElement(QStringLiteral("target"));
+    w.writeAttribute(QStringLiteral("port"), QStringLiteral("0"));
+    w.writeEndElement();
+    w.writeEndElement();
+    w.writeStartElement(QStringLiteral("console"));
+    w.writeAttribute(QStringLiteral("type"), QStringLiteral("pty"));
+    w.writeStartElement(QStringLiteral("target"));
+    w.writeAttribute(QStringLiteral("type"), QStringLiteral("serial"));
+    w.writeAttribute(QStringLiteral("port"), QStringLiteral("0"));
+    w.writeEndElement();
     w.writeEndElement();
 
     w.writeEndElement(); // devices

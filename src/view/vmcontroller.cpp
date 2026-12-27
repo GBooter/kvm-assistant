@@ -9,11 +9,15 @@
 #include "shellstate.h"
 #include "vmlistmodel.h"
 
+#include <QDateTime>
 #include <QDebug>
+#include <QSet>
 #include <QFileInfo>
 #include <QSettings>
 #include <QStringList>
 #include <QVariantList>
+
+#include <functional>
 
 namespace {
 
@@ -253,10 +257,21 @@ void VmController::applyDomainMeta(const QString &domain)
         for (const libvirtdata::DiskInfo &disk : detail.disks) {
             if (disk.device == QLatin1String("cdrom") || disk.path.isEmpty())
                 continue;
-            const QFileInfo info(disk.path);
-            meta.location = info.absolutePath();
-            if (info.exists() && info.lastModified().isValid())
-                meta.lastModified = info.lastModified().toString(QStringLiteral("yyyy-MM-dd HH:mm"));
+            meta.location = QFileInfo(disk.path).absolutePath();
+            const qint64 now = QDateTime::currentMSecsSinceEpoch();
+            constexpr qint64 kLastModifiedTtlMs = 30 * 1000;
+            const auto cached = m_lastModifiedCache.constFind(disk.path);
+            if (cached != m_lastModifiedCache.constEnd()
+                && now - cached->checkedAtMs < kLastModifiedTtlMs) {
+                meta.lastModified = cached->text;
+            } else {
+                QString text;
+                const QFileInfo info(disk.path);
+                if (info.exists() && info.lastModified().isValid())
+                    text = info.lastModified().toString(QStringLiteral("yyyy-MM-dd HH:mm"));
+                m_lastModifiedCache.insert(disk.path, LastModifiedCache{now, text});
+                meta.lastModified = text;
+            }
             break;
         }
     }
@@ -402,18 +417,172 @@ QString VmController::removeVm(const QString &domain, bool removeDisks)
 
 QString VmController::createFolder(const QString &name)
 {
+    return createFolderIn(name, QString());
+}
+
+QString VmController::createFolderIn(const QString &name, const QString &parent)
+{
     const QString cleaned = name.trimmed();
+    const QString parentId = parent.trimmed();
     vmorg::Data data = m_model->organization();
-    const QString problem = vmorg::validateFolderName(cleaned, data.folders);
+
+    auto folderById = [&data](const QString &id) -> const vmorg::Folder * {
+        if (id.isEmpty())
+            return nullptr;
+        for (const vmorg::Folder &folder : data.folders) {
+            if (vmorg::folderId(folder) == id)
+                return &folder;
+        }
+        return nullptr;
+    };
+    if (!parentId.isEmpty() && !folderById(parentId))
+        return QStringLiteral("父文件夹不存在");
+
+    // 仅校验同一父级下是否重名：不同分支允许同名文件夹。
+    const QString problem = vmorg::validateFolderName(cleaned, data.folders, parentId);
     if (!problem.isEmpty())
         return problem;
+
+    // 优先沿用可读名称作为 id（兼容历史 objectName/数据），冲突时追加序号。
+    QString baseId = cleaned;
+    if (baseId == QLatin1String("__all__") || baseId == QLatin1String("__uncategorized__")
+        || baseId == QLatin1String("__machine__")) {
+        baseId += QLatin1String("#");
+    }
+    auto idInUse = [&data](const QString &id) {
+        for (const vmorg::Folder &folder : data.folders) {
+            if (vmorg::folderId(folder) == id)
+                return true;
+        }
+        return false;
+    };
+    QString newId = baseId;
+    int suffix = 2;
+    while (idInUse(newId))
+        newId = baseId + QLatin1Char('#') + QString::number(suffix++);
+
     vmorg::Folder folder;
     folder.name = cleaned;
+    folder.parent = parentId;
+    folder.id = newId;
     data.folders.append(folder);
+
+    // 新建后展开自身与所有祖先，确保新文件夹立即可见。
+    QString cur = newId;
+    QSet<QString> seen;
+    while (!cur.isEmpty() && !seen.contains(cur)) {
+        seen.insert(cur);
+        m_folderExpanded.insert(cur, true);
+        const vmorg::Folder *found = folderById(cur);
+        if (!found)
+            break;
+        cur = found->parent;
+    }
+
     m_model->setOrganization(data);
     m_store.save(data);
     rebuildShellTree();
     return QString();
+}
+
+QString VmController::removeFolder(const QString &folder)
+{
+    const QString key = folder.trimmed();
+    if (key.isEmpty())
+        return QStringLiteral("文件夹名不能为空");
+    vmorg::Data data = m_model->organization();
+
+    auto findTargetId = [&data](const QString &needle) -> QString {
+        for (const vmorg::Folder &f : data.folders) {
+            if (vmorg::folderId(f) == needle)
+                return needle;
+        }
+        // 兼容旧调用/测试：按显示名唯一匹配。
+        for (const vmorg::Folder &f : data.folders) {
+            if (f.name == needle)
+                return vmorg::folderId(f);
+        }
+        return QString();
+    };
+    const QString targetId = findTargetId(key);
+    if (targetId.isEmpty())
+        return QStringLiteral("文件夹不存在");
+
+    // 递归收集该文件夹及其所有后代文件夹（parent 存父级 id）。
+    QSet<QString> removed;
+    removed.insert(targetId);
+    bool changed = true;
+    while (changed) {
+        changed = false;
+        for (const vmorg::Folder &f : data.folders) {
+            const QString id = vmorg::folderId(f);
+            if (!removed.contains(id) && removed.contains(f.parent)) {
+                removed.insert(id);
+                changed = true;
+            }
+        }
+    }
+
+    QVector<vmorg::Folder> kept;
+    kept.reserve(data.folders.size());
+    for (const vmorg::Folder &f : data.folders) {
+        if (!removed.contains(vmorg::folderId(f)))
+            kept.append(f);
+    }
+    data.folders = kept;
+
+    // 仅删除分组：被删文件夹（含子文件夹）内的虚拟机移出所有文件夹（不再归属任何文件夹），不触碰虚拟机本身。
+    for (auto it = data.assignments.begin(); it != data.assignments.end();) {
+        if (removed.contains(it.value()))
+            it = data.assignments.erase(it);
+        else
+            ++it;
+    }
+    for (const QString &id : removed)
+        m_folderExpanded.remove(id);
+
+    const bool wasActive = removed.contains(m_activeFolder);
+    if (wasActive) {
+        m_activeFolder.clear();
+        m_model->setCurrentFolder(QString());
+    }
+    m_model->setOrganization(data);
+    m_store.save(data);
+    rebuildShellTree();
+    if (wasActive)
+        emit activeFolderChanged();
+    return QString();
+}
+
+QString VmController::folderDisplayName(const QString &folderId) const
+{
+    const QString id = folderId.trimmed();
+    if (id.isEmpty())
+        return QString();
+    const vmorg::Data org = m_model->organization();
+    for (const vmorg::Folder &f : org.folders) {
+        if (vmorg::folderId(f) == id)
+            return f.name;
+    }
+    return id;
+}
+
+void VmController::toggleFolderExpanded(const QString &key)
+{
+    if (key.isEmpty())
+        return;
+    m_folderExpanded.insert(key, !isFolderExpanded(key));
+    rebuildShellTree();
+}
+
+bool VmController::isFolderExpanded(const QString &key) const
+{
+    const auto it = m_folderExpanded.constFind(key);
+    if (it != m_folderExpanded.constEnd())
+        return it.value();
+    // 默认展开根节点与“全部虚拟机”，其余分组默认收起，避免初始列表重复显示。
+    return key == QLatin1String("__machine__")
+        || key == QLatin1String(VmListModel::kAllFolders);
 }
 
 QStringList VmController::runningVmNames() const
@@ -526,6 +695,18 @@ void VmController::syncSelected()
 void VmController::onSnapshotReady(const libvirtdata::Snapshot &snapshot)
 {
     applySnapshot(snapshot);
+    // 2.0.3：旧版本默认把光驱排在硬盘之前；升级后首次发现此类虚拟机时改为硬盘优先，
+    // 防止系统安装完成后重启又回到 ISO 安装器。每台域仅迁移一次，之后尊重用户在“引导选项”中的排序。
+    if (m_connected && m_libvirt) {
+        QSettings settings;
+        for (const libvirtdata::DomainInfo &domain : snapshot.domains) {
+            if (domain.name.isEmpty())
+                continue;
+            const QString key = QStringLiteral("vmMeta/bootOrderDiskFirstV1/") + domain.name;
+            if (!settings.value(key, false).toBool())
+                m_libvirt->requestDomainDetail(domain.name);
+        }
+    }
 }
 
 void VmController::onDomainStateChanged(const QString &name, int state)
@@ -598,7 +779,23 @@ void VmController::onDomainDetailReady(const QString &name,
 {
     if (name.isEmpty())
         return;
-    m_detailCache.insert(name, detail);
+    libvirtdata::DomainDetail effective = detail;
+    if (m_connected && m_libvirt) {
+        QSettings settings;
+        const QString key = QStringLiteral("vmMeta/bootOrderDiskFirstV1/") + name;
+        if (!settings.value(key, false).toBool()) {
+            settings.setValue(key, true);
+            if (effective.bootOrder.size() >= 2
+                && effective.bootOrder.at(0) == QLatin1String("cdrom")
+                && effective.bootOrder.at(1) == QLatin1String("hd")) {
+                QStringList fixed = effective.bootOrder;
+                fixed.swapItemsAt(0, 1);
+                m_libvirt->setBootOrder(name, fixed);
+                effective.bootOrder = fixed;
+            }
+        }
+    }
+    m_detailCache.insert(name, effective);
     applyDomainMeta(name);
     ++m_detailRevision;
     emit detailChanged();
@@ -635,62 +832,180 @@ void VmController::rebuildShellTree()
     if (!m_shell)
         return;
     QVariantList rows;
-    // 本机（根）
+    const vmorg::Data org = m_model->organization();
+    const QVector<libvirtdata::DomainInfo> all = m_model->orderedDomains();
+
+    // 文件夹以唯一 id 组织；不同父级下允许同名。对旧数据/异常数据中的缺失父级或环做兜底。
+    QSet<QString> knownFolders;
+    QHash<QString, QString> rawParent;
+    QHash<QString, QString> folderNames;
+    QStringList folderOrder;
+    for (const auto &folder : org.folders) {
+        const QString id = vmorg::folderId(folder);
+        if (id.isEmpty() || knownFolders.contains(id))
+            continue;
+        knownFolders.insert(id);
+        rawParent.insert(id, folder.parent);
+        folderNames.insert(id, folder.name);
+        folderOrder.append(id);
+    }
+    auto effectiveParent = [&knownFolders, &rawParent](const QString &id) -> QString {
+        QString cur = rawParent.value(id);
+        if (cur.isEmpty() || !knownFolders.contains(cur))
+            return QString();
+        QSet<QString> seen;
+        seen.insert(id);
+        QString walk = cur;
+        while (!walk.isEmpty() && knownFolders.contains(walk)) {
+            if (seen.contains(walk))
+                return QString();
+            seen.insert(walk);
+            walk = rawParent.value(walk);
+        }
+        return cur;
+    };
+    QHash<QString, QStringList> childFolders;
+    QStringList rootFolders;
+    for (const QString &id : folderOrder) {
+        const QString parent = effectiveParent(id);
+        if (parent.isEmpty())
+            rootFolders.append(id);
+        else
+            childFolders[parent].append(id);
+    }
+
+    auto assignedFolder = [&org, &knownFolders](const QString &domain) -> QString {
+        const QString assigned = org.assignments.value(domain);
+        if (assigned.isEmpty() || !knownFolders.contains(assigned))
+            return QString::fromLatin1(VmListModel::kUncategorized);
+        return assigned;
+    };
+    QHash<QString, QVector<libvirtdata::DomainInfo>> directMembers;
+    for (const auto &d : all)
+        directMembers[assignedFolder(d.name)].append(d);
+
+    auto stateKeyFor = [this](const libvirtdata::DomainInfo &d) {
+        const QString key = VmListModel::stateKey(d.state);
+        const bool saved = m_model->hasSavedState(d.name);
+        return (key == QLatin1String("shutoff") && saved) ? QStringLiteral("saved") : key;
+    };
+    auto appendVmRows = [&rows, &stateKeyFor](const QString &parentKey, int depth,
+                                              const QVector<libvirtdata::DomainInfo> &domains) {
+        if (domains.isEmpty()) {
+            rows.append(QVariantMap{
+                {QStringLiteral("kind"), QStringLiteral("placeholder")},
+                {QStringLiteral("isGroup"), true},
+                {QStringLiteral("depth"), depth},
+                {QStringLiteral("parentFolder"), parentKey},
+                {QStringLiteral("folder"), parentKey},
+                {QStringLiteral("label"), QString()},
+            });
+            return;
+        }
+        for (const auto &d : domains) {
+            rows.append(QVariantMap{
+                {QStringLiteral("kind"), QStringLiteral("vm")},
+                {QStringLiteral("isGroup"), false},
+                {QStringLiteral("depth"), depth},
+                {QStringLiteral("domain"), d.name},
+                {QStringLiteral("label"), d.name},
+                {QStringLiteral("parentFolder"), parentKey},
+                {QStringLiteral("stateKey"), stateKeyFor(d)},
+            });
+        }
+    };
+    auto appendFolderRow = [this, &rows](const QString &label,
+                                        const QString &special,
+                                        const QString &folderKey,
+                                        const QString &expandKey,
+                                        bool canDelete,
+                                        int depth,
+                                        int directCount,
+                                        int subfolderCount,
+                                        int subtreeVmCount) {
+        rows.append(QVariantMap{
+            {QStringLiteral("kind"), QStringLiteral("folder")},
+            {QStringLiteral("isGroup"), true},
+            {QStringLiteral("depth"), depth},
+            {QStringLiteral("special"), special},
+            {QStringLiteral("folder"), folderKey},
+            {QStringLiteral("label"), label},
+            {QStringLiteral("expandKey"), expandKey},
+            {QStringLiteral("expanded"), isFolderExpanded(expandKey)},
+            {QStringLiteral("canDelete"), canDelete},
+            {QStringLiteral("count"), directCount},
+            {QStringLiteral("subfolderCount"), subfolderCount},
+            {QStringLiteral("subtreeVmCount"), subtreeVmCount},
+        });
+    };
+
+    QHash<QString, int> subtreeFolderCount;
+    QHash<QString, int> subtreeVmCount;
+    std::function<void(const QString &)> computeSubtree = [&](const QString &id) {
+        int folders = 0;
+        int vms = directMembers.value(id).size();
+        for (const QString &child : childFolders.value(id)) {
+            computeSubtree(child);
+            folders += 1 + subtreeFolderCount.value(child);
+            vms += subtreeVmCount.value(child);
+        }
+        subtreeFolderCount.insert(id, folders);
+        subtreeVmCount.insert(id, vms);
+    };
+    for (const QString &root : rootFolders)
+        computeSubtree(root);
+
+    std::function<void(const QString &, int)> appendUserFolder = [&](const QString &id, int depth) {
+        const auto members = directMembers.value(id);
+        const QString label = folderNames.value(id, id);
+        appendFolderRow(label, QString(), id, id, true, depth, members.size(),
+                        subtreeFolderCount.value(id), subtreeVmCount.value(id));
+        if (!isFolderExpanded(id))
+            return;
+        const QStringList children = childFolders.value(id);
+        if (children.isEmpty() && members.isEmpty()) {
+            appendVmRows(id, depth + 1, members);
+            return;
+        }
+        for (const QString &child : children)
+            appendUserFolder(child, depth + 1);
+        if (!members.isEmpty())
+            appendVmRows(id, depth + 1, members);
+    };
+
+    const bool machineExpanded = isFolderExpanded(QStringLiteral("__machine__"));
     rows.append(QVariantMap{
         {QStringLiteral("kind"), QStringLiteral("machine")},
         {QStringLiteral("isGroup"), true},
         {QStringLiteral("depth"), 0},
         {QStringLiteral("special"), QStringLiteral("all")},
         {QStringLiteral("folder"), QString::fromLatin1(VmListModel::kAllFolders)},
+        {QStringLiteral("expandKey"), QStringLiteral("__machine__")},
+        {QStringLiteral("expanded"), machineExpanded},
+        {QStringLiteral("canDelete"), false},
+        {QStringLiteral("count"), all.size()},
         {QStringLiteral("label"), QString()},
     });
-
-    const vmorg::Data org = m_model->organization();
-    // 文件夹（单层）：全部 / 用户文件夹 / 未分类。
-    rows.append(QVariantMap{
-        {QStringLiteral("kind"), QStringLiteral("folder")},
-        {QStringLiteral("isGroup"), true},
-        {QStringLiteral("depth"), 1},
-        {QStringLiteral("special"), QStringLiteral("all")},
-        {QStringLiteral("folder"), QString::fromLatin1(VmListModel::kAllFolders)},
-        {QStringLiteral("label"), QString()},
-    });
-    for (const auto &f : org.folders) {
-        rows.append(QVariantMap{
-            {QStringLiteral("kind"), QStringLiteral("folder")},
-            {QStringLiteral("isGroup"), true},
-            {QStringLiteral("depth"), 1},
-            {QStringLiteral("special"), QString()},
-            {QStringLiteral("folder"), f.name},
-            {QStringLiteral("label"), f.name},
-        });
+    if (!machineExpanded) {
+        m_shell->setVmGroups(rows);
+        return;
     }
-    rows.append(QVariantMap{
-        {QStringLiteral("kind"), QStringLiteral("folder")},
-        {QStringLiteral("isGroup"), true},
-        {QStringLiteral("depth"), 1},
-        {QStringLiteral("special"), QStringLiteral("uncategorized")},
-        {QStringLiteral("folder"), QString::fromLatin1(VmListModel::kUncategorized)},
-        {QStringLiteral("label"), QString()},
-    });
 
-    // 当前文件夹下的虚拟机节点。
-    for (int i = 0; i < m_model->rowCount(); ++i) {
-        const libvirtdata::DomainInfo *d = m_model->domainAt(i);
-        if (!d)
-            continue;
-        const bool saved = m_model->hasSavedState(d->name);
-        const QString key = VmListModel::stateKey(d->state);
-        rows.append(QVariantMap{
-            {QStringLiteral("kind"), QStringLiteral("vm")},
-            {QStringLiteral("isGroup"), false},
-            {QStringLiteral("depth"), 2},
-            {QStringLiteral("domain"), d->name},
-            {QStringLiteral("label"), d->name},
-            {QStringLiteral("stateKey"), key == QLatin1String("shutoff") && saved
-                                            ? QStringLiteral("saved") : key},
-        });
-    }
+    // 智能分组：全部虚拟机。
+    const QString allKey = QString::fromLatin1(VmListModel::kAllFolders);
+    appendFolderRow(QString(), QStringLiteral("all"), allKey, allKey, false, 1,
+                    all.size(), 0, all.size());
+    if (isFolderExpanded(allKey))
+        appendVmRows(allKey, 2, all);
+
+    // 用户文件夹（支持嵌套与不同分支同名；各自独立展开/收起）。
+    for (const QString &root : rootFolders)
+        appendUserFolder(root, 1);
+
+    // “未分类”节点已彻底移除（2.0.18）：未归属虚拟机统一在“全部虚拟机”中展示，
+    // 库树不再单列该分组，避免与“全部虚拟机”内容重复造成理解成本。
+    // 拖拽移出文件夹：拖到“全部虚拟机”节点上即清除归属（moveVmToFolder 原有逻辑）。
+
     m_shell->setVmGroups(rows);
 }
 

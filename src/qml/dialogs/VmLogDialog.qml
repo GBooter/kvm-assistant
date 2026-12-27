@@ -3,14 +3,18 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import org.deepin.dtk 1.0 as D
+import "../dtk" as D
 import "../components"
 
 D.DialogWindow {
     id: root
     objectName: "vmLogDialog"
     visible: false
-    width: 760; height: 520
+    // 响应式尺寸：不超过可用屏幕，并声明最小尺寸以启用边缘缩放。
+    width: Math.min(760, Math.max(520, Screen.width - 48))
+    height: Math.min(520, Math.max(360, Screen.height - 48))
+    minimumWidth: 520
+    minimumHeight: 360
     modality: Qt.ApplicationModal
     title: qsTr("虚拟机日志 - %1").arg(root.domain)
 
@@ -39,7 +43,7 @@ D.DialogWindow {
             visible: (typeof Vm !== "undefined" && Vm) ? Vm.logLoading : false
             text: qsTr("正在读取日志…（可能需要授权）")
             color: Tokens.textSecondary
-            font.pixelSize: 12
+            font.pixelSize: Tokens.fontSmall
         }
         Text {
             objectName: "vmLogError"
@@ -47,7 +51,7 @@ D.DialogWindow {
             visible: text !== ""
             text: (typeof Vm !== "undefined" && Vm) ? Vm.logError : ""
             color: Tokens.danger
-            font.pixelSize: 12
+            font.pixelSize: Tokens.fontSmall
             wrapMode: Text.Wrap
         }
 
@@ -57,10 +61,11 @@ D.DialogWindow {
             clip: true
             TextArea {
                 objectName: "vmLogText"
+                Accessible.name: qsTr("虚拟机日志")
                 readOnly: true
                 text: (typeof Vm !== "undefined" && Vm) ? Vm.logText : ""
                 color: Tokens.textPrimary
-                font.pixelSize: 12
+                font.pixelSize: Tokens.fontSmall
                 wrapMode: TextArea.Wrap
                 placeholderText: qsTr("暂无日志内容")
             }

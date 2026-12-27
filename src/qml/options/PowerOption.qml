@@ -2,7 +2,7 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import org.deepin.dtk 1.0 as D
+import "../dtk" as D
 import "../components"
 
 ScrollView {
@@ -29,12 +29,13 @@ ScrollView {
                     Text {
                         text: qsTr("ACPI 软关机（推荐）")
                         color: Tokens.textPrimary
-                        font.pixelSize: 13
+                        font.pixelSize: Tokens.fontLabel
                         Layout.fillWidth: true
                     }
                     D.Button {
                         objectName: "powerAcpiButton"
                         text: qsTr("立即关机")
+                        enabled: ConfigCtl && !ConfigCtl.isShutoff
                         onClicked: if (Shell) Shell.invokePowerAction("shutdown", ConfigCtl ? ConfigCtl.domain : Shell.selectedDomain)
                     }
                 }
@@ -46,12 +47,13 @@ ScrollView {
                     Text {
                         text: qsTr("强制关机（可能丢失未保存数据）")
                         color: Tokens.textSecondary
-                        font.pixelSize: 12
+                        font.pixelSize: Tokens.fontSmall
                         Layout.fillWidth: true
                     }
                     D.Button {
                         objectName: "powerForceOffButton"
                         text: qsTr("强制关机…")
+                        enabled: ConfigCtl && !ConfigCtl.isShutoff
                         onClicked: if (Shell) {
                             var d = ConfigCtl ? ConfigCtl.domain : Shell.selectedDomain
                             Shell.selectDomain(d)

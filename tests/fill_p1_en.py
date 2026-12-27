@@ -593,8 +593,8 @@ M.update({
     "自动续装": "Auto Resume",
     "重启系统后自动续装环境":
         "Resume environment setup automatically after system restart",
-    "2.0.0 默认使用内置 SPICE 控制台；缺少 SPICE 组件时自动回退外部 virt-viewer。":
-        "2.0.0 uses the built-in SPICE console by default; falls back to external virt-viewer when SPICE components are missing.",
+    "默认使用内置 SPICE 控制台；缺少 SPICE 组件时自动回退外部 virt-viewer。":
+        "Uses the built-in SPICE console by default; falls back to external virt-viewer when SPICE components are missing.",
     "外部查看器": "External Viewer",
     "自动打开显示": "Open Display Automatically",
     "创建或开机后自动打开显示":
@@ -810,6 +810,206 @@ M.update({
     "已激活，未设开机自启": "Active, autostart disabled",
     "缺少 %1": "Missing %1",
     "无法连接 libvirt": "Unable to connect to libvirt",
+})
+
+# P16（ISO 选择与更换流程 + QEMU 最小只读授权）：IsoMediaPanel / MediaPickerPopup / MediaStep 及少量补齐项
+M.update({
+    "%1 MiB": "%1 MiB",
+    "%1 核": "%1 cores",
+    "%1 块磁盘": "%1 disk(s)",
+    "无磁盘": "No disks",
+    "安装镜像": "Install image",
+    "%1 块网卡": "%1 NIC(s)",
+    "无网卡": "No NICs",
+    "名称、位置、备注": "Name, location, notes",
+    "关机方式 · 自启": "Power off / autostart",
+    "%1 个快照": "%1 snapshot(s)",
+    "共享目录": "Shared folders",
+    "自动安装 · 增强会话": "Auto install / enhanced session",
+    "固件 · 引导": "Firmware / boot",
+    "SPICE": "SPICE",
+    "内嵌显示 · %1": "Embedded display · %1",
+    "鼠标键盘已捕获 · Ctrl+Alt 释放": "Mouse/keyboard captured · Ctrl+Alt to release",
+    "已暂停": "Paused",
+    "运行中": "Running",
+    "已保存状态": "Saved State",
+    "已关机": "Shut Down",
+    "虚拟机": "Virtual Machine",
+    "刷新": "Refresh",
+    "工具": "Tools",
+    "已保存": "Saved",
+    "已崩溃": "Crashed",
+    "本地文件": "Local file",
+    "本地文件 · 仅本次": "Local file · This session only",
+    "搜索 ISO 文件名或来源…": "Search ISO name or source…",
+    "无法识别拖入的文件": "Unable to recognize the dropped file",
+    "仅支持 .iso 镜像文件": "Only .iso image files are supported",
+    "选择 ISO 镜像": "Select ISO Image",
+    "ISO 镜像 (*.iso)": "ISO Images (*.iso)",
+    "所有文件 (*)": "All Files (*)",
+    "移除": "Remove",
+    "拖拽 ISO 文件到此处，或点击浏览本地文件":
+        "Drag an ISO file here, or click to browse for a local file",
+    "仅用于本次，不加入 ISO 库；也可直接从下方 ISO 库选择":
+        "Used for this session only; not added to the ISO Library. You can also pick from the ISO Library below.",
+    "浏览文件…": "Browse Files…",
+    "仅授予 QEMU 用户只读权限，不复制文件，不加入 ISO 库。":
+        "Grants read-only access to the QEMU user only; does not copy the file or add it to the ISO Library.",
+    "正在申请授权…": "Requesting permission…",
+    "允许 QEMU 读取此文件（需管理员授权）":
+        "Allow QEMU to Read This File (admin authorization required)",
+    "允许 QEMU 读取此文件": "Allow QEMU to Read This File",
+    "将弹出系统授权窗口": "A system authorization dialog will appear",
+    "从 ISO 库选择": "Choose from ISO Library",
+    "仅显示库中已有镜像 · 单击即可选用":
+        "Only images already in the library are shown · Click to select",
+    "ISO 库": "ISO Library",
+    "已挂载": "Mounted",
+    "未找到匹配的 ISO 镜像": "No matching ISO images found",
+    "ISO 库中暂无镜像；可点击“浏览文件…”选择本地 ISO":
+        "No images in the ISO Library yet; click “Browse Files…” to select a local ISO",
+    "授权失败": "Authorization failed",
+    "更换 ISO 镜像": "Change ISO Image",
+    "QEMU 当前无法读取此文件，需要授予只读访问权限。":
+        "QEMU cannot read this file. Read-only access is required.",
+    "请先允许 QEMU 读取该文件，或改选 ISO 库中的镜像。":
+        "Allow QEMU to read this file first, or choose an image from the ISO Library.",
+    "ISO 库仅展示库中已有镜像；浏览的本地文件仅本次使用，不写入库。":
+        "The ISO Library shows only images already in it; browsed local files are used for this session only and are not added to the library.",
+    "使用此 ISO": "Use This ISO",
+    "本次仅创建空磁盘；创建完成后可在虚拟机设置中挂载 ISO。":
+        "An empty disk will be created; you can attach an ISO later in the virtual machine settings.",
+    "浏览或拖入的本地 ISO 仅用于本次，不加入 ISO 库；若 QEMU 无法读取，将仅申请该文件的最小只读权限，不复制文件。":
+        "Browsed or dropped local ISOs are used for this session only and are not added to the ISO Library. If QEMU cannot read the file, only minimal read-only access to that file will be requested; the file will not be copied.",
+    "设置修改会立即保存": "Settings changes are saved immediately",
+    "关闭": "Close",
+    "语言、主题、确认与启动": "Language, theme, confirmations and startup",
+    "显示后端与外部程序": "Display backend and external programs",
+    "扫描目录与下载设置": "Scan directories and download settings",
+    "版本与许可证": "Version and license",
+    "虚拟机已保存运行状态，恢复后可继续使用。":
+        "The virtual machine has a saved state and can be resumed later.",
+    "虚拟机处于异常状态，请打开设置或查看日志排查。":
+        "The virtual machine is in an error state. Open settings or check the logs.",
+    "正在读取虚拟机状态…": "Reading virtual machine state…",
+    "此虚拟机当前处于关机状态。启动后将在内嵌控制台中显示画面。":
+        "This virtual machine is powered off. The embedded console will display its screen once started.",
+})
+
+# P17（向导硬件步骤：名称校验提示、内存单位、网络选择）
+M.update({
+    "GB": "GB",
+    "（未激活）": " (inactive)",
+    "= %1 MiB": "= %1 MiB",
+    "CPU 与内存范围按宿主资源与所选系统自动限制（Windows 98/XP/11 有额外下限/上限）；网络可选本机已定义的虚拟网络，显卡在自定义配置中可选。":
+        "CPU and memory ranges are limited automatically by host resources and the selected OS (Windows 98/XP/11 have extra lower/upper limits); choose from virtual networks defined on this host; the video model is configurable in custom mode.",
+    "例如 win11-lab": "e.g. win11-lab",
+    "仅支持英文字母、数字、点、下划线和连字符（不支持中文和空格）":
+        "Only letters, digits, dots, underscores and hyphens are allowed (no Chinese characters or spaces)",
+})
+
+# P18（设置界面重构：网络适配器三卡片 + 高级折叠区、移除顶部提醒条、各子页文案统一）
+M.update({
+    "修改多个字段后点击保存会合并为一次保存；运行中的冷修改（内存/处理器/显卡/引导顺序）保存后需重启生效；磁盘增删改、克隆、备份导出与快照探测需关机后进行，运行中已置灰。":
+        "Multiple field changes are combined into one save; cold changes on a running VM (memory/processor/video/boot order) take effect after rebooting; adding/removing/resizing disks, cloning, backup export and snapshot probing require the VM to be shut down and are disabled while running.",
+    "当前配置": "Current Configuration",
+    "运行状态": "Running State",
+    "范围 256 MB 至宿主物理内存；支持切换 MB/GB 显示单位，实际大小不变。":
+        "Range: 256 MB to host physical memory; switch between MB/GB display units without changing the actual size.",
+    "可分配范围 1 至宿主核心数 %1；多于 1 核时需客户机系统支持多核。":
+        "Range: 1 to %1 host cores; more than 1 core requires guest OS multi-core support.",
+    "调整启动设备顺序；冷修改保存后需重启虚拟机生效。":
+        "Adjust the boot device order; this cold change takes effect after saving and rebooting the virtual machine.",
+    "默认硬盘优先，系统安装完成后会自动从硬盘启动；如需重新从 ISO 安装，请把 CD/DVD 上移到硬盘之前。开机自启开关在 选项 › 电源管理 设置。":
+        "Hard disk is preferred by default, so after installation the system boots from disk automatically. To reinstall from an ISO, move CD/DVD above the hard disk. Configure autostart in Options › Power Management.",
+    "选择显卡型号；冷修改保存后需重启虚拟机生效。":
+        "Choose the video model; this cold change takes effect after saving and rebooting the virtual machine.",
+    "选择 ISO 镜像并挂载到光驱；挂载/弹出会立即生效，无需保存。":
+        "Select an ISO image to mount in the optical drive; mounting/ejecting takes effect immediately without saving.",
+    "磁盘增删改需在关机状态下进行；运行中相关操作已置灰。":
+        "Adding, removing, or resizing disks requires the virtual machine to be shut down; these actions are disabled while running.",
+    "正在添加磁盘…": "Adding disk…",
+    "正在扩容磁盘…": "Resizing disk…",
+    "正在迁移磁盘…": "Migrating disk…",
+    "正在挂载 ISO…": "Mounting ISO…",
+    "正在弹出光驱…": "Ejecting disc…",
+    "正在移除磁盘…": "Removing disk…",
+    "扩容后需在客户机内扩展分区/文件系统（Linux：growpart + resize2fs/xfs_growfs；Windows：磁盘管理）。":
+        "After resizing, extend the partition/filesystem inside the guest (Linux: growpart + resize2fs/xfs_growfs; Windows: Disk Management).",
+    "“浏览…”以上次使用的 ISO 目录作为起始位置；也可从 ISO 库选择已扫描或池内的镜像；本地文件仅本次使用，不写入 ISO 库。":
+        "“Browse…” starts from the last used ISO directory; you can also choose a scanned or pooled image from the ISO library; local files are used for this session only and are not added to the ISO Library.",
+    # 网络适配器（三卡片 + 摘要 + 表头 + 高级区）
+    "已接入": "Connected",
+    "未接入": "Not connected",
+    "已连接": "Connected",
+    "仅主机": "Host-Only",
+    "选择虚拟机如何上网；修改会立即生效，无需点击保存。":
+        "Choose how the virtual machine connects; changes take effect immediately without saving.",
+    "正在读取网络配置…": "Reading network configuration…",
+    "已接入 NAT，可上网": "Connected to NAT — internet access available",
+    "已接入 NAT，正在获取 IP 地址": "Connected to NAT — obtaining IP address",
+    "仅接入仅主机网络（不能上外网）": "Host-Only network only (no internet access)",
+    "尚未接入任何网络，虚拟机无法上网":
+        "Not connected to any network; the virtual machine cannot access the internet",
+    "IP 地址：%1": "IP address: %1",
+    "IP 地址：-": "IP address: -",
+    "可上网": "Online",
+    "未联网": "Offline",
+    "能上网，适合大多数场景；外部机器访问不到虚拟机。":
+        "Internet access, suitable for most cases; not reachable from external machines.",
+    "重新接入 NAT": "Reconnect NAT",
+    "接入 NAT（推荐）": "Connect NAT (recommended)",
+    "仅主机（Host-Only）": "Host-Only",
+    "仅与宿主机互通，不能上外网；适合隔离测试。":
+        "Communicates with the host only, no internet access; suitable for isolated testing.",
+    "重新接入仅主机": "Reconnect Host-Only",
+    "接入仅主机": "Connect Host-Only",
+    "桥接": "Bridged",
+    "二期": "Phase 2",
+    "局域网内可见；宿主仅无线网卡，桥接入口暂未开放。":
+        "Visible on the LAN; the host has only a wireless NIC, so bridging is not yet available.",
+    "暂不可用": "Unavailable",
+    "虚拟机已关机：接入状态与网卡配置会写入，IP 地址需开机后获取。":
+        "The virtual machine is shut down: connection state and adapter settings are written; the IP address appears after powering on.",
+    "型号": "Model",
+    "MAC 地址": "MAC Address",
+    "没有网卡：请在下方「高级设置」中添加，或直接选择上方的上网方式。":
+        "No adapters: add one under \"Advanced\" below, or choose a connection mode above.",
+    "▾ 高级设置：添加 / 移除网卡": "▾ Advanced: add / remove adapters",
+    "▸ 高级设置：添加 / 移除网卡": "▸ Advanced: add / remove adapters",
+    "多网卡 / 指定 MAC 时使用": "For multiple adapters or a specific MAC",
+    "自动（按客户机系统选择）": "Auto (by guest OS)",
+    "连接网络": "Connect to Network",
+    "NAT 网络（default）· 能上网": "NAT network (default) · internet access",
+    "仅主机（hostonly0）· 不能上外网": "Host-Only (hostonly0) · no internet access",
+    "添加网卡": "Add Adapter",
+    "正在添加网卡…": "Adding adapter…",
+    "移除所选（%1）": "Remove Selected (%1)",
+    "移除所选网卡": "Remove Selected Adapter",
+    "正在移除网卡…": "Removing adapter…",
+    "网卡操作会立即生效；运行中新增网卡若热插失败，会在下次开机后生效。":
+        "Adapter changes take effect immediately; if hot-plugging fails on a running VM, the new adapter takes effect after the next boot.",
+    # 第 2 批窗口装饰：标题栏按钮 ToolTip / 无障碍名称
+    "最小化": "Minimize",
+    "最大化": "Maximize",
+    "还原": "Restore",
+    # 第 4 批控件状态与可访问性：数值步进按钮 / 折叠帮助无障碍名称
+    "增加": "Increase",
+    "减少": "Decrease",
+    "展开说明": "Show Help",
+    "收起说明": "Hide Help",
+    # 第 4 批：快照树节点折叠/展开无障碍名称
+    "折叠": "Collapse",
+    "展开": "Expand",
+    # 第 6 批：原生输入控件无障碍名称新增源串（单位/排序/串口控制台）
+    "排序方式": "Sort By",
+    "内存单位": "Memory Unit",
+    "单位": "Unit",
+    "串口输出": "Serial Output",
+    "串口命令": "Serial Command",
+    "串口控制台": "Serial Console",
+    "输入命令后回车发送到客户机串口…":
+        "Type a command and press Enter to send it to the guest serial port…",
 })
 
 text = TS.read_text(encoding="utf-8")

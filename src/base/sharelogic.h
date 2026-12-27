@@ -14,7 +14,7 @@ QString shareName(const QString &domainName);
 // 共享目录校验：绝对路径、已存在、是目录、当前用户可读写。返回空串表示可用。
 QString validateFolder(const QString &path, bool readOnly);
 
-// 客机访问地址（宿主机 NAT/隔离网桥地址，如 10.0.122.1）；找不到返回空串。
+// 客户机访问地址（宿主机 NAT/隔离网桥地址，如 10.0.122.1）；找不到返回空串。
 QString hostShareAddress();
 
 QString smbUrl(const QString &host, const QString &share);

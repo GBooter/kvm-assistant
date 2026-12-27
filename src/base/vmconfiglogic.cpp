@@ -2,6 +2,8 @@
 
 #include "base/domaincopy.h"
 
+#include <QCoreApplication>
+
 namespace vmconfiglogic {
 
 namespace {
@@ -31,7 +33,35 @@ QStringList bootDevices()
 
 QStringList videoModels()
 {
-    return {QStringLiteral("qxl"), QStringLiteral("virtio"), QStringLiteral("vga")};
+    return {QStringLiteral("qxl"), QStringLiteral("virtio"), QStringLiteral("vga"),
+            QStringLiteral("vmvga")};
+}
+
+QVariantList videoModelOptions()
+{
+    // 每个显卡型号的展示名与简短说明；顺序与 videoModels() 一致。
+    QVariantList list;
+    const auto add = [&list](const QString &value, const QString &label,
+                             const QString &tag, const QString &description) {
+        QVariantMap item;
+        item.insert(QStringLiteral("value"), value);
+        item.insert(QStringLiteral("label"),
+                    QCoreApplication::translate("vmconfiglogic", label.toUtf8().constData()));
+        item.insert(QStringLiteral("tag"),
+                    QCoreApplication::translate("vmconfiglogic", tag.toUtf8().constData()));
+        item.insert(QStringLiteral("description"),
+                    QCoreApplication::translate("vmconfiglogic", description.toUtf8().constData()));
+        list << item;
+    };
+    add(QStringLiteral("qxl"), QStringLiteral("QXL"), QStringLiteral("推荐"),
+        QStringLiteral("SPICE 默认，支持动态分辨率与多屏"));
+    add(QStringLiteral("virtio"), QStringLiteral("Virtio"), QStringLiteral("高性能"),
+        QStringLiteral("性能较好，需客户机安装 virtio 显卡驱动"));
+    add(QStringLiteral("vga"), QStringLiteral("标准 VGA"), QStringLiteral("通用兼容"),
+        QStringLiteral("兼容性最好，不支持动态分辨率"));
+    add(QStringLiteral("vmvga"), QStringLiteral("VMware SVGA"), QStringLiteral("升级可见"),
+        QStringLiteral("升级时仍显示文本控制台；KVM 下仅支持放大分辨率，缩小受限，建议改用 QXL/Virtio"));
+    return list;
 }
 
 QString computeError(int vcpu, int memoryMiB, int hostCores, int hostMemoryMiB)

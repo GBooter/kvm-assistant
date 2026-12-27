@@ -81,7 +81,7 @@ bool isActionEnabled(PowerAction action, vmstate::PowerState state, bool hasSave
     case PowerAction::Shutdown:
         return state == vmstate::PowerState::Running; // 与 vmstate::canShutdown 一致
     case PowerAction::Reboot:
-        return state == vmstate::PowerState::Running; // 正常重启需客机响应
+        return state == vmstate::PowerState::Running; // 正常重启需客户机响应
     case PowerAction::Pause:
         // 运行中→暂停；已暂停→继续。其余状态该菜单位不可用。
         return state == vmstate::PowerState::Running

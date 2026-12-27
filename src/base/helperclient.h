@@ -45,6 +45,8 @@ public:
     // M1-⑯：安装/升级前用 aria2c 把 deb 预取进 /var/cache/apt/archives（best-effort）。
     // 包名经 prefetchlogic::packageListArg 校验后以空格分隔单参数传入；非法或空列表返回 false。
     bool aptPrefetch(const QStringList &packages);
+    // 给 QEMU 用户授予单个 ISO 的最小只读 ACL（目录仅 x，文件仅 r）。
+    bool grantIsoAccess(const QString &path);
 
     // 纯函数：退出码 → 结果（126/127 = pkexec 授权取消）。
     static Result resultFromExitCode(int exitCode);

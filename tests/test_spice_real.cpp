@@ -7,6 +7,7 @@
 
 #include <QFileInfo>
 #include <QImage>
+#include <QProcess>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -33,7 +34,34 @@ private slots:
     void test_realConnectFrameInputScreenshot();
     void test_authFailureAndSuccess();
     void test_unreachableReportsError();
+    void test_serverDisconnectKeepsProcessAlive();
+    void test_destroySessionAfterDisconnectKeepsProcessAlive();
+    void test_repeatedConnectDisconnectKeepsProcessAlive();
+    void test_reconnectSameSessionKeepsProcessAlive();
 };
+
+namespace {
+
+// 启动一个最小 QEMU SPICE 服务端，返回进程对象；调用方负责 kill/wait。
+bool startSpiceQemu(QProcess &qemu, quint16 port)
+{
+    qemu.setProgram(QStringLiteral("qemu-system-x86_64"));
+    qemu.setArguments({QStringLiteral("-machine"), QStringLiteral("q35"),
+                       QStringLiteral("-m"), QStringLiteral("256"),
+                       QStringLiteral("-display"), QStringLiteral("none"),
+                       QStringLiteral("-spice"),
+                       QStringLiteral("port=%1,disable-ticketing=on").arg(port),
+                       QStringLiteral("-vga"), QStringLiteral("qxl"),
+                       QStringLiteral("-nodefaults"),
+                       QStringLiteral("-serial"), QStringLiteral("none")});
+    qemu.start();
+    if (!qemu.waitForStarted(5000))
+        return false;
+    QTest::qWait(600);
+    return true;
+}
+
+} // namespace
 
 void TestSpiceReal::test_realConnectFrameInputScreenshot()
 {
@@ -83,6 +111,17 @@ void TestSpiceReal::test_realConnectFrameInputScreenshot()
     session.sendMouse(10, 10, 1, 2);
     session.sendCtrlAltDel();
     QTRY_VERIFY_WITH_TIMEOUT(session.stats().contains(QStringLiteral("输入事件")), 2000);
+
+    // 分辨率下发：客户机需安装并启动 spice-vdagent。先等 agent 上线，再请求
+    // 一个非常规尺寸，确认客户机真的把主画面切到该尺寸（而不是只缩放宿主画面）。
+    QTRY_VERIFY_WITH_TIMEOUT(session.isAgentConnected(), 20000);
+    qInfo() << "AGENT_CONNECTED" << session.isAgentConnected()
+            << "FRAME_BEFORE" << session.frameSize() << "STATS_BEFORE" << session.stats();
+    QVERIFY2(session.applyMonitorConfig(1280, 720), "显示器配置未发送成功");
+    qInfo() << "STATS_AFTER_SEND" << session.stats();
+    QTRY_VERIFY_WITH_TIMEOUT(session.frameSize() == QSize(1280, 720), 15000);
+    qInfo() << "FRAME_AFTER" << session.frameSize() << "STATS_AFTER" << session.stats();
+    QVERIFY(session.stats().contains(QStringLiteral("1280×720")));
 
     // 截图落盘：真实帧 QImage 保存为 PNG，可重新读回且尺寸一致。
     QTemporaryDir dir;
@@ -147,6 +186,110 @@ void TestSpiceReal::test_unreachableReportsError()
     QVERIFY(!session.isConnected());
     QVERIFY2(!session.lastError().isEmpty(), "连接失败未给出原因");
     session.disconnect();
+}
+
+void TestSpiceReal::test_serverDisconnectKeepsProcessAlive()
+{
+    QProcess qemu;
+    qemu.setProgram(QStringLiteral("qemu-system-x86_64"));
+    qemu.setArguments({QStringLiteral("-machine"), QStringLiteral("q35"),
+                       QStringLiteral("-m"), QStringLiteral("256"),
+                       QStringLiteral("-display"), QStringLiteral("none"),
+                       QStringLiteral("-spice"), QStringLiteral("port=15933,disable-ticketing=on"),
+                       QStringLiteral("-vga"), QStringLiteral("qxl"),
+                       QStringLiteral("-nodefaults"),
+                       QStringLiteral("-serial"), QStringLiteral("none")});
+    qemu.start();
+    if (!qemu.waitForStarted(5000))
+        QSKIP("qemu-system-x86_64 不可用，跳过 SPICE 服务端断开测试");
+    QTest::qWait(600);
+
+    SpiceDisplaySession session;
+    const QString problem = session.connectTo(QStringLiteral("127.0.0.1"),
+                                              QStringLiteral("15933"));
+    QVERIFY2(problem.isEmpty(), qPrintable(problem));
+    QTRY_VERIFY_WITH_TIMEOUT(session.isConnected(), 15000);
+
+    // 模拟虚拟机关机：SPICE 服务端先断开，客户端随后清理会话。
+    qemu.kill();
+    qemu.waitForFinished(3000);
+    QTest::qWait(300);
+    session.disconnect();
+    QVERIFY(!session.isConnected());
+}
+
+void TestSpiceReal::test_destroySessionAfterDisconnectKeepsProcessAlive()
+{
+    // 回归：打开虚拟机后点击主页 / 关闭虚拟机时，ConsoleView 析构会调用
+    // ConsoleController::closeConsole → session->disconnect() + deleteLater()。
+    // spice_session_disconnect() 的通道销毁是 GLib idle 异步执行；若 GLib 信号回调
+    // 仍携带已释放的 Private*，后续主循环派发 main-agent-update/channel-destroy 就会
+    // 触发 SIGSEGV。这里直接复现“断开后立即销毁”，再驱动 GLib 主循环验证进程存活。
+    QProcess qemu;
+    const quint16 port = 15934;
+    if (!startSpiceQemu(qemu, port))
+        QSKIP("qemu-system-x86_64 不可用，跳过 SPICE 会话销毁回归测试");
+    {
+        auto *session = new SpiceDisplaySession();
+        const QString problem = session->connectTo(QStringLiteral("127.0.0.1"),
+                                                   QString::number(port));
+        QVERIFY2(problem.isEmpty(), qPrintable(problem));
+        QTRY_VERIFY_WITH_TIMEOUT(session->isConnected(), 15000);
+        session->disconnect();
+        delete session;
+    }
+    // 让 Qt/GLib 主循环继续派发，覆盖异步 idle 销毁与残留信号。
+    for (int i = 0; i < 12; ++i)
+        QTest::qWait(50);
+    qemu.kill();
+    qemu.waitForFinished(3000);
+    QVERIFY(true);
+}
+
+void TestSpiceReal::test_repeatedConnectDisconnectKeepsProcessAlive()
+{
+    // 回归：反复切标签/重连控制台（openConsole 多次进入 connectTo）时不能在重连
+    // 的 disconnect 路径上留下悬垂回调。
+    QProcess qemu;
+    const quint16 port = 15935;
+    if (!startSpiceQemu(qemu, port))
+        QSKIP("qemu-system-x86_64 不可用，跳过 SPICE 重连回归测试");
+    for (int i = 0; i < 5; ++i) {
+        auto *session = new SpiceDisplaySession();
+        const QString problem = session->connectTo(QStringLiteral("127.0.0.1"),
+                                                   QString::number(port));
+        QVERIFY2(problem.isEmpty(), qPrintable(problem));
+        QTRY_VERIFY_WITH_TIMEOUT(session->isConnected(), 15000);
+        session->disconnect();
+        delete session;
+        QTest::qWait(80);
+    }
+    qemu.kill();
+    qemu.waitForFinished(3000);
+    QVERIFY(true);
+}
+
+void TestSpiceReal::test_reconnectSameSessionKeepsProcessAlive()
+{
+    // 回归：双击虚拟机名/重复进入控制台会在已有会话上再次 openConsole → connectTo，
+    // 内部先 disconnect 旧 SpiceSession 再建新连接；旧会话的 GLib 回调不能悬垂。
+    QProcess qemu;
+    const quint16 port = 15936;
+    if (!startSpiceQemu(qemu, port))
+        QSKIP("qemu-system-x86_64 不可用，跳过 SPICE 同会话重连回归测试");
+    SpiceDisplaySession session;
+    for (int i = 0; i < 4; ++i) {
+        const QString problem = session.connectTo(QStringLiteral("127.0.0.1"),
+                                                  QString::number(port));
+        QVERIFY2(problem.isEmpty(), qPrintable(problem));
+        QTRY_VERIFY_WITH_TIMEOUT(session.isConnected(), 15000);
+    }
+    session.disconnect();
+    for (int i = 0; i < 10; ++i)
+        QTest::qWait(50);
+    qemu.kill();
+    qemu.waitForFinished(3000);
+    QVERIFY(true);
 }
 
 QTEST_GUILESS_MAIN(TestSpiceReal)

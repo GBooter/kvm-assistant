@@ -58,6 +58,13 @@ public:
     Q_INVOKABLE QString deleteConfirmText(const QString &name) const;
     Q_INVOKABLE QString deletePool(const QString &name);
     Q_INVOKABLE QString setDefaultPool(const QString &name);
+    Q_INVOKABLE QString ensurePoolReady(const QString &name);
+
+    // ---- 目录选择支持（新建目录池弹窗）----
+    Q_INVOKABLE QString poolNameError(const QString &name) const;
+    Q_INVOKABLE QString poolPathError(const QString &path) const;
+    Q_INVOKABLE QVariantMap directoryInfo(const QString &path) const;
+    Q_INVOKABLE QString homeDirectory() const;
 
 signals:
     void poolsChanged();

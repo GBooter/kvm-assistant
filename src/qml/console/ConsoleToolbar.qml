@@ -2,7 +2,7 @@
 // 更换 ISO 复用 MediaPickerPopup；CAD/缩放/全屏/截图/外部显示只发意图，不直接碰电源。
 import QtQuick 2.15
 import QtQuick.Layouts 1.15
-import org.deepin.dtk 1.0 as D
+import "../dtk" as D
 import "../components"
 
 Item {
@@ -43,7 +43,11 @@ Item {
             objectName: "consolePowerButton"
             menuObjectName: "consolePowerMenu"
             Layout.preferredWidth: 160
+            Layout.minimumWidth: 96
             defaultLabel: root.powerDefaultLabel
+            defaultActionId: root.powerDefault
+            defaultDanger: root.powerDefault === "forceoff" || root.powerDefault === "forcereboot"
+                           || root.powerDefault === "abortstate"
             enabledAction: (typeof Shell !== "undefined" && Shell)
                            && Shell.selectedDomain === root.domain
             actions: (typeof Shell !== "undefined" && Shell) ? Shell.powerActions : undefined
@@ -58,7 +62,8 @@ Item {
             flat: true
             leftPadding: Tokens.spacing(2)
             rightPadding: Tokens.spacing(2)
-            Layout.preferredWidth: 56
+            Layout.preferredWidth: implicitWidth
+            Layout.minimumWidth: 44
             Layout.fillWidth: false
             onClicked: root.isoRequested()
         }
@@ -68,7 +73,8 @@ Item {
             flat: true
             leftPadding: Tokens.spacing(2)
             rightPadding: Tokens.spacing(2)
-            Layout.preferredWidth: 56
+            Layout.preferredWidth: implicitWidth
+            Layout.minimumWidth: 44
             Layout.fillWidth: false
             onClicked: root.cadRequested()
         }
@@ -78,7 +84,8 @@ Item {
             flat: true
             leftPadding: Tokens.spacing(2)
             rightPadding: Tokens.spacing(2)
-            Layout.preferredWidth: 56
+            Layout.preferredWidth: implicitWidth
+            Layout.minimumWidth: 44
             Layout.fillWidth: false
             onClicked: root.fitRequested()
         }
@@ -88,7 +95,8 @@ Item {
             flat: true
             leftPadding: Tokens.spacing(2)
             rightPadding: Tokens.spacing(2)
-            Layout.preferredWidth: 96
+            Layout.preferredWidth: implicitWidth
+            Layout.minimumWidth: 44
             Layout.fillWidth: false
             onClicked: root.fullRequested()
         }
@@ -98,17 +106,20 @@ Item {
             flat: true
             leftPadding: Tokens.spacing(2)
             rightPadding: Tokens.spacing(2)
-            Layout.preferredWidth: 98
+            Layout.preferredWidth: implicitWidth
+            Layout.minimumWidth: 44
             Layout.fillWidth: false
             onClicked: root.screenshotRequested()
         }
         D.Button {
             objectName: "consoleExternalButton"
-            text: qsTr("外部显示")
+            text: ((typeof ConsoleCtl !== "undefined" && ConsoleCtl) ? ConsoleCtl.backend : "builtin") === "external"
+                  ? qsTr("内置控制台") : qsTr("外部显示")
             flat: true
             leftPadding: Tokens.spacing(2)
             rightPadding: Tokens.spacing(2)
-            Layout.preferredWidth: 124
+            Layout.preferredWidth: implicitWidth
+            Layout.minimumWidth: 44
             Layout.fillWidth: false
             visible: (typeof ConsoleCtl !== "undefined" && ConsoleCtl)
                      ? ConsoleCtl.backend === "external" : false
@@ -121,7 +132,8 @@ Item {
             flat: true
             leftPadding: Tokens.spacing(2)
             rightPadding: Tokens.spacing(2)
-            Layout.preferredWidth: 92
+            Layout.preferredWidth: implicitWidth
+            Layout.minimumWidth: 44
             Layout.fillWidth: false
             onClicked: root.closeDisplayRequested()
         }

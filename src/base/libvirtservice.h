@@ -61,6 +61,7 @@ public slots:
                         bool deleteChildren);
     void createPool(const QString &poolName, const QString &path);
     void deletePool(const QString &poolName, bool deleteVolumes);
+    void ensurePoolRunningAutostart(const QString &poolName);
     void resizeDisk(const QString &domainName, const QString &diskTarget,
                     qint64 newCapacityBytes);
     void migrateDisks(const QString &domainName, const QString &targetPoolName,
@@ -76,6 +77,7 @@ public slots:
     void addNic(const QString &domainName, const QString &model, const QString &mac,
                 const QString &network);
     void removeNic(const QString &domainName, const QString &mac);
+    void setNicNetwork(const QString &domainName, const QString &mac, const QString &network);
     void importIso(const QString &poolName, const QString &sourcePath);
     void deleteIsoVolume(const QString &poolName, const QString &volumeName);
     void exportDomainDisks(const QString &domainName, const QString &destDir);

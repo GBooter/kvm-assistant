@@ -79,13 +79,29 @@ public:
     QString txPath;                 // 当前事务对象路径；空 = 无有效事务（已结束/已超时）
     bool busy = false;
     bool sawRequireRestart = false;
+    Method method = Method::InstallPackages;
     QTimer *watchdog = nullptr;      // 事务看门狗：守护进程崩溃不发 Finished 时兜底释放 busy
 };
 
 int PackageKitService::transactionTimeoutMs()
 {
-    // 装包可能耗时较久；10 分钟无 Finished 视为守护进程异常，兜底释放 busy。
-    return 600000;
+    // 默认保留 10 分钟上限，兼容既有调用与测试。
+    return transactionTimeoutMs(Method::InstallPackages);
+}
+
+int PackageKitService::transactionTimeoutMs(Method method)
+{
+    switch (method) {
+    case Method::Resolve:
+    case Method::GetUpdates:
+        return 60000;
+    case Method::InstallPackages:
+    case Method::RemovePackages:
+    case Method::UpdatePackages:
+    case Method::RepairSystem:
+    default:
+        return 600000;
+    }
 }
 
 bool PackageKitService::isSignalForTransaction(const QString &currentTxPath, const QString &signalPath)
@@ -273,7 +289,8 @@ bool PackageKitService::beginTransaction(Method method, const QStringList &packa
     cleanupTransaction();   // 清掉上一事务残留（正常路径应为空）
     d->busy = true;
     d->sawRequireRestart = false;
-    d->watchdog->start(transactionTimeoutMs());   // 整周期兜底：超时未见 Finished 则释放 busy
+    d->method = method;
+    d->watchdog->start(transactionTimeoutMs(method));   // 分级兜底：超时未见 Finished 则释放 busy
 
     QDBusConnection bus = QDBusConnection::systemBus();
     if (!bus.isConnected()) {
@@ -408,17 +425,25 @@ void PackageKitService::onTxSignal(const QDBusMessage &message)
     const QList<QVariant> a = message.arguments();
     const auto argUInt = [&a](int i) -> uint { return i < a.size() ? a.at(i).toUInt() : 0; };
     const auto argStr  = [&a](int i) -> QString { return i < a.size() ? a.at(i).toString() : QString(); };
+    // 有效进度/包信息到达即续期看门狗，避免长下载/大包安装被误判为守护进程无响应。
+    const auto touchWatchdog = [this]() {
+        if (d->busy && d->watchdog)
+            d->watchdog->start(transactionTimeoutMs(d->method));
+    };
 
     if (member == QLatin1String("ItemProgress")) {
         // ItemProgress(s id, u status, u percentage)：第三参 percentage；101 = 无法计算 → indeterminate。
         PackageKitService::Progress p = progressFromPercentage(static_cast<int>(argUInt(2)));
         p.packageName = argStr(0);
+        touchWatchdog();
         emit progressChanged(p);
     } else if (member == QLatin1String("Package")) {
         // Package(u info, s package_id, s summary)
+        touchWatchdog();
         emit package(argStr(1), argUInt(0));
     } else if (member == QLatin1String("Details")) {
         // Details(s id, s summary, s license, s group, u size, s url)：size 为下载字节数。
+        touchWatchdog();
         emit details(argStr(0), argUInt(4));
     } else if (member == QLatin1String("ErrorCode")) {
         // ErrorCode(u code, s detail)
@@ -441,6 +466,7 @@ void PackageKitService::onTxSignal(const QDBusMessage &message)
     } else if (member == QLatin1String("RequireRestart")) {
         // RequireRestart(u type, s package_id)
         d->sawRequireRestart = true;
+        touchWatchdog();
     }
 }
 
@@ -450,7 +476,15 @@ void PackageKitService::onWatchdogTimeout()
     // 必须释放 busy，否则 UI 永久停在"装包中"且无法重试。
     if (!d->busy)
         return;
+    // 超时先 best-effort 请求取消，避免守护进程只是卡顿却继续占用事务/包锁。
+    if (!d->txPath.isEmpty()) {
+        const QDBusMessage cancelMsg = QDBusMessage::createMethodCall(
+            QLatin1String(PK_SERVICE), d->txPath, QLatin1String(PK_TX_IFACE),
+            QStringLiteral("Cancel"));
+        QDBusConnection::systemBus().asyncCall(cancelMsg);
+    }
     d->busy = false;
+    d->watchdog->stop();
     cleanupTransaction();   // 清空路径：守护进程稍后补发的 Finished 会被归属判定丢弃
     emit errorOccurred(0, QStringLiteral("包管理服务无响应，操作已中止，可重试"));
     emit finished(Exit::Failed, QStringLiteral("transaction timeout"));

@@ -52,7 +52,8 @@ private:
     struct State;
     State *m_state = nullptr;
     int m_refCount = 0;
-    int m_intervalMs = 4;
+    // 默认 8ms：4ms 会让控制台打开期间主线程约 250Hz 唤醒；8ms 保留流畅度同时降低 CPU。
+    int m_intervalMs = 8;
 };
 
 } // namespace console

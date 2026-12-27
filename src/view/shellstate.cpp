@@ -20,6 +20,17 @@ PowerModel *ShellState::powerActions() const { return m_powerActions; }
 bool ShellState::envReady() const { return m_envReady; }
 int ShellState::envMissingCount() const { return m_envMissingCount; }
 bool ShellState::libraryVisible() const { return m_libraryVisible; }
+int ShellState::libraryWidth() const { return m_libraryWidth; }
+
+void ShellState::setLibraryWidth(int width)
+{
+    // 用户可拖拽调整库宽度；限制最小/最大值，保证右侧工作区仍有足够展示空间。
+    const int clamped = qBound(200, width, 480);
+    if (m_libraryWidth == clamped)
+        return;
+    m_libraryWidth = clamped;
+    emit libraryWidthChanged();
+}
 bool ShellState::isoImportPending() const { return m_isoImportPending; }
 QVariantList ShellState::tabs() const { return m_tabs; }
 QString ShellState::currentTab() const { return m_currentTab; }
@@ -90,6 +101,22 @@ void ShellState::requestIsoImport()
 {
     setIsoImportPending(true);
     emit isoImportRequested();
+}
+
+QString ShellState::preferencesSection() const { return m_preferencesSection; }
+
+void ShellState::setPreferencesSection(const QString &value)
+{
+    if (m_preferencesSection == value)
+        return;
+    m_preferencesSection = value;
+    emit preferencesSectionChanged();
+}
+
+void ShellState::requestPreferences(const QString &section)
+{
+    setPreferencesSection(section);
+    emit preferencesRequested();
 }
 
 void ShellState::setTabs(const QVariantList &value)
@@ -210,6 +237,11 @@ void ShellState::openVmTab(const QString &domain)
     selectDomain(domain);
 }
 
+void ShellState::requestConfigTools()
+{
+    emit configToolsRequested();
+}
+
 void ShellState::activateTab(const QString &tabId)
 {
     if (m_currentTab != tabId)
@@ -266,4 +298,9 @@ bool ShellState::powerActionEnabled(const QString &actionId) const
 void ShellState::requestVmAction(const QString &action, const QString &domain)
 {
     emit vmActionRequested(action, domain);
+}
+
+void ShellState::requestWizardForFolder(const QString &folder)
+{
+    emit wizardForFolderRequested(folder);
 }

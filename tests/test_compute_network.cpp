@@ -285,11 +285,62 @@ int main(int argc, char *argv[])
     check(detail.nics.size() == 1, "one nic after remove");
     check(!hasNic(detail, QLatin1String(NEW_MAC), QString()), "removed nic absent");
 
+    // 改连接方式（关机态）：就地修改现有网卡 <source network>，不新增网卡。
+    // 这是 NAT 双网卡默认路由冲突的根治点：切换连接方式后网卡数量必须保持 1。
+    {
+        auto sourceOf = [](const libvirtdata::DomainDetail &d, const QString &mac) {
+            for (const libvirtdata::NicInfo &nic : d.nics) {
+                if (nic.mac.compare(mac, Qt::CaseInsensitive) == 0)
+                    return nic.source;
+            }
+            return QString();
+        };
+        QString modeNote;
+        check(libvirtwrite::setNicNetwork(QLatin1String(DOMAIN), QLatin1String(NIC_MAC),
+                                          QStringLiteral("hostonly0"), &error, &modeNote),
+              "set nic network hostonly0 (shutoff)");
+        detail = readDetail(&error);
+        check(detail.nics.size() == 1, "still one nic after setNicNetwork");
+        check(sourceOf(detail, QLatin1String(NIC_MAC)) == QLatin1String("hostonly0"),
+              "nic source switched to hostonly0");
+        check(hasNic(detail, QLatin1String(NIC_MAC), QStringLiteral("virtio")),
+              "nic model preserved after setNicNetwork");
+        // 幂等：已是目标连接方式时直接成功，不重复改写。
+        check(libvirtwrite::setNicNetwork(QLatin1String(DOMAIN), QLatin1String(NIC_MAC),
+                                          QStringLiteral("hostonly0"), &error, &modeNote),
+              "idempotent setNicNetwork");
+        check(libvirtwrite::setNicNetwork(QLatin1String(DOMAIN), QLatin1String(NIC_MAC),
+                                          QStringLiteral("default"), &error, &modeNote),
+              "restore nic network default");
+        detail = readDetail(&error);
+        check(sourceOf(detail, QLatin1String(NIC_MAC)) == QLatin1String("default"),
+              "nic source restored to default");
+        // 不存在的 MAC 必须报错而不是静默成功。
+        check(!libvirtwrite::setNicNetwork(QLatin1String(DOMAIN),
+                                           QStringLiteral("52:54:00:ff:ff:ff"),
+                                           QStringLiteral("default"), &error, &modeNote),
+              "unknown mac rejected");
+    }
+
     // ---- D8：显示 / 磁盘增删 / 光驱 / 快照探测 ----
     check(libvirtwrite::setVideoModel(QLatin1String(DOMAIN), QStringLiteral("virtio"), &error),
           "set video model");
     detail = readDetail(&error);
     check(detail.videoModel == QLatin1String("virtio"), "video model persisted");
+
+    // qxl 的 ram/vgamem/vram64 属性在切到其它型号时必须清理，否则 libvirt 拒绝定义，保存被静默丢弃。
+    check(libvirtwrite::setVideoModel(QLatin1String(DOMAIN), QStringLiteral("qxl"), &error),
+          "set video model qxl");
+    detail = readDetail(&error);
+    check(detail.videoModel == QLatin1String("qxl"), "qxl video model persisted");
+    check(libvirtwrite::setVideoModel(QLatin1String(DOMAIN), QStringLiteral("vmvga"), &error),
+          "switch qxl to vmvga");
+    detail = readDetail(&error);
+    check(detail.videoModel == QLatin1String("vmvga"), "qxl to vmvga persisted");
+    check(libvirtwrite::setVideoModel(QLatin1String(DOMAIN), QStringLiteral("vga"), &error),
+          "switch qxl to vga");
+    detail = readDetail(&error);
+    check(detail.videoModel == QLatin1String("vga"), "qxl to vga persisted");
 
     check(libvirtwrite::addDisk(QLatin1String(DOMAIN), QLatin1String(POOL), 1, &error),
           "add disk 1 GiB");
@@ -365,6 +416,22 @@ int main(int argc, char *argv[])
               "hot-unplug nic");
         detail = readDetail(&error);
         check(!hasNic(detail, QLatin1String(HOTPLUG_MAC), QString()), "hot-unplug nic absent");
+
+        // 运行态切连接方式：先持久化配置，再尝试同 MAC 热摘/热挂；失败也必须保留配置与网卡。
+        {
+            QString modeNote;
+            check(libvirtwrite::setNicNetwork(QLatin1String(DOMAIN), QLatin1String(NIC_MAC),
+                                              QStringLiteral("hostonly0"), &error, &modeNote),
+                  "set nic network while running");
+            std::printf("NOTE: live setNicNetwork -> %s\n", qPrintable(modeNote));
+            detail = readDetail(&error);
+            check(hasNic(detail, QLatin1String(NIC_MAC), QString()),
+                  "nic kept after live setNicNetwork");
+            check(libvirtwrite::setNicNetwork(QLatin1String(DOMAIN), QLatin1String(NIC_MAC),
+                                              QStringLiteral("default"), &error, &modeNote),
+                  "restore nic network while running");
+            std::printf("NOTE: live setNicNetwork restore -> %s\n", qPrintable(modeNote));
+        }
 
         libvirtwrite::forceOffDomain(QLatin1String(DOMAIN), &error);
         waitActive(DOMAIN, false, 5000);

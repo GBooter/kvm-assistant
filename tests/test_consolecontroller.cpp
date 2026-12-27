@@ -158,6 +158,9 @@ void TestConsoleController::test_inputScreenshotAndExternal()
 
     ctl.sendCtrlAltDel();
     QCOMPARE(dispatched.last().at(0).toString(), QStringLiteral("sendCtrlAltDel"));
+    ctl.sendKeyCombo(QStringLiteral("ctrl+alt+f1"));
+    QCOMPARE(dispatched.last().at(0).toString(), QStringLiteral("sendKey"));
+    QCOMPARE(dispatched.last().at(1).toList().at(1).toString(), QStringLiteral("ctrl+alt+f1"));
     QCOMPARE(powerSpy.count(), 0);
 
     // 外部回退：缺 virt-viewer 时返回明确错误，不伪装成功。

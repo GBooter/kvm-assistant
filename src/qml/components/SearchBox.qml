@@ -1,23 +1,46 @@
-// 搜索框：D.LineEdit + 前置搜索图标 + 原生占位文案（【方案】§5 SearchBox，库搜索）
-// 不用 D.SearchEdit：其内部 centerIndicator 行在窄侧栏中按 0 宽居中布局，会溢出错位，
-// 且其内部文案 qsTr("Search") 按系统 locale 解析，英文界面下会显示成「搜索」。
+// 设计稿搜索框（纯 QtQuick 自绘，规避 DTK SearchEdit 内置占位文案本地化冲突）
 import QtQuick 2.15
-import org.deepin.dtk 1.0 as D
+import "."
 
-D.LineEdit {
+Rectangle {
     id: root
-    objectName: "searchBox"
+    property alias text: input.text
     property string placeholder: qsTr("搜索虚拟机…")
-    placeholderText: root.placeholder
-    leftPadding: 32
+    implicitHeight: Tokens.controlHeightSm
+    radius: Tokens.radiusSm
+    color: Tokens.surface
+    border.color: input.activeFocus ? Tokens.brand : Tokens.border
+    border.width: 1
 
-    D.DciIcon {
+    Icon {
         anchors.left: parent.left
-        anchors.leftMargin: 10
+        anchors.leftMargin: 8
         anchors.verticalCenter: parent.verticalCenter
-        name: "action_search"
-        sourceSize.width: 16
-        sourceSize.height: 16
-        palette: D.DTK.makeIconPalette(root.palette)
+        name: "search"; size: Tokens.iconMd; color: Tokens.textTertiary
+    }
+    TextInput {
+        id: input
+        objectName: "searchBoxInput"
+        anchors.left: parent.left
+        anchors.leftMargin: 28
+        anchors.right: parent.right
+        anchors.rightMargin: 8
+        anchors.verticalCenter: parent.verticalCenter
+        color: Tokens.textPrimary
+        selectionColor: Tokens.brand
+        selectedTextColor: Tokens.inverseText
+        font.pixelSize: Tokens.fontLabel
+        clip: true
+        selectByMouse: true
+        // 无障碍：搜索框以占位文案作为可访问名称（已有译文，不新增文案）
+        Accessible.role: Accessible.EditableText
+        Accessible.name: root.placeholder
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            text: root.placeholder
+            visible: input.text.length === 0
+            color: Tokens.textTertiary
+            font.pixelSize: Tokens.fontLabel
+        }
     }
 }

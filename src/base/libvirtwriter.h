@@ -65,6 +65,8 @@ bool deleteSnapshot(const QString &domainName, const QString &snapshotName,
 // 存储池：新建目录池、删除池（可选连带删卷；引用检查由调用方先做）。
 bool defineDirectoryPool(const QString &poolName, const QString &path, QString *error);
 bool deletePool(const QString &poolName, bool deleteVolumes, QString *error);
+// 启动存储池（若尚未活动）并开启开机自启；用于存储池详情的“启动/设为开机自启”。
+bool ensurePoolRunningAutostart(const QString &poolName, QString *error);
 
 // 磁盘扩容（T-09）：仅增长；含内部快照时拒绝。运行中走 virDomainBlockResize，
 // 关机态直接扩卷（qcow2），下次启动生效。
@@ -96,7 +98,10 @@ bool cloneDomainLinked(const QString &sourceName, const QString &newName,
 
 // ---- 计算 / 网络 / 引导（M3a-D5 / T-14、T-15）----
 bool applyComputeConfig(const QString &domainName, int vcpu, int memoryMiB, bool rebootNow,
-                        QString *error);
+                        QString *error, bool *restartPending = nullptr);
+// 异步重启阶段：运行中 VM 修改计算配置并请求重启时，由 worker 周期调用；
+// 域已关机则重新开机（*stillRunning=false），仍运行则返回 true 等待下一次轮询。
+bool checkComputeRestart(const QString &domainName, bool *stillRunning, QString *error);
 bool setAutostart(const QString &domainName, bool enabled, QString *error);
 bool setBootOrder(const QString &domainName, const QStringList &devices, QString *error);
 bool addNic(const QString &domainName, const QString &model, const QString &mac,
@@ -148,6 +153,13 @@ bool connectNat(const QString &domainName, QString *error, QString *note = nullp
 bool ensureHostOnlyNetwork(QString *error, QString *note = nullptr);
 // 确保 hostonly0 就绪；域无 hostonly0 网卡时自动添加一块 virtio 网卡。
 bool connectHostOnly(const QString &domainName, QString *error, QString *note = nullptr);
+
+// 修改指定 MAC 网卡的连接方式（<source network>），而非新增网卡。
+// 这是「每块网卡就地切换连接方式」的底层能力：关机态写 CONFIG；运行态优先热替换
+// （同 MAC detach + attach），失败则降级为只写 CONFIG 并在 note 中提示下次开机生效。
+// 避免 connectNat/connectHostOnly「追加网卡」造成双网卡默认路由冲突（NAT 上不了网）。
+bool setNicNetwork(const QString &domainName, const QString &mac, const QString &network,
+                   QString *error, QString *note = nullptr);
 
 // ---- 创建向导编排（C6~C12）----
 struct CreatePlan {

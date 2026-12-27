@@ -4,6 +4,7 @@
 #include "base/capabilitytable.h"
 #include "base/envdetector.h"
 #include "base/errorl10n.h"
+#include "base/helperclient.h"
 #include "base/libvirtservice.h"
 #include "base/libvirtwriter.h"
 #include "base/settingslogic.h"
@@ -25,6 +26,7 @@ QString videoLabelFor(xmlbuilder::VideoModel video)
     case xmlbuilder::VideoModel::Vga:    return QStringLiteral("vga");
     case xmlbuilder::VideoModel::Virtio: return QStringLiteral("virtio");
     case xmlbuilder::VideoModel::Cirrus: return QStringLiteral("cirrus");
+    case xmlbuilder::VideoModel::Vmware: return QStringLiteral("vmvga");
     }
     return QStringLiteral("qxl");
 }
@@ -35,6 +37,7 @@ bool parseVideo(const QString &model, xmlbuilder::VideoModel *out)
     if (model == QLatin1String("vga"))        { *out = xmlbuilder::VideoModel::Vga; return true; }
     if (model == QLatin1String("virtio"))     { *out = xmlbuilder::VideoModel::Virtio; return true; }
     if (model == QLatin1String("cirrus"))     { *out = xmlbuilder::VideoModel::Cirrus; return true; }
+    if (model == QLatin1String("vmvga"))      { *out = xmlbuilder::VideoModel::Vmware; return true; }
     return false;
 }
 
@@ -94,6 +97,7 @@ void WizardController::refreshHostDefaults()
 {
     // 默认按 Linux 规格起步；随后由 reset()/setOs() 调整。
     const xmlbuilder::DomainSpec defaults = xmlbuilder::defaultsFor(m_osFamily);
+    m_firmware = defaults.firmware;
     m_vcpu = defaults.vcpu;
     m_memoryMiB = defaults.memoryMiB;
     m_diskGiB = int(defaults.diskSizeGiB);
@@ -122,13 +126,46 @@ void WizardController::setHostOverride(int cpus, qint64 memoryMiB)
 void WizardController::reloadFolders()
 {
     m_folders.clear();
+    m_folderLabels.clear();
     vmorg::Store store;
     const vmorg::Data data = store.load();
+    auto folderById = [&data](const QString &id) -> const vmorg::Folder * {
+        if (id.isEmpty())
+            return nullptr;
+        for (const vmorg::Folder &f : data.folders) {
+            if (vmorg::folderId(f) == id)
+                return &f;
+        }
+        return nullptr;
+    };
     for (const vmorg::Folder &folder : data.folders) {
-        if (!folder.name.trimmed().isEmpty())
-            m_folders << folder.name;
+        if (folder.name.trimmed().isEmpty())
+            continue;
+        const QString id = vmorg::folderId(folder);
+        m_folders << id;
+        // 显示完整文件夹路径（如“父级 / 子级”），避免不同分支同名时无法区分。
+        QStringList parts;
+        const vmorg::Folder *cur = &folder;
+        QSet<QString> seen;
+        while (cur) {
+            const QString curId = vmorg::folderId(*cur);
+            if (seen.contains(curId))
+                break;
+            seen.insert(curId);
+            parts.prepend(cur->name);
+            cur = folderById(cur->parent);
+        }
+        m_folderLabels << parts.join(QStringLiteral(" / "));
     }
     emit foldersChanged();
+}
+
+QString WizardController::folderDisplayName(const QString &id) const
+{
+    const int idx = m_folders.indexOf(id);
+    if (idx >= 0 && idx < m_folderLabels.size())
+        return m_folderLabels.at(idx);
+    return id;
 }
 
 void WizardController::reloadPools()
@@ -149,6 +186,91 @@ void WizardController::reloadPools()
         m_poolName = settingslogic::resolveDefaultPool(configured, names);
     }
     emit poolsChanged();
+}
+
+void WizardController::reloadNetworks()
+{
+    m_networks.clear();
+    QStringList names;
+    QSet<QString> seen;
+    for (const libvirtdata::NetworkInfo &net : m_snapshot.networks) {
+        if (net.name.isEmpty() || seen.contains(net.name))
+            continue;
+        seen.insert(net.name);
+        names << net.name;
+        QVariantMap map;
+        map.insert(QStringLiteral("name"), net.name);
+        map.insert(QStringLiteral("active"), net.active);
+        map.insert(QStringLiteral("autostart"), net.autostart);
+        m_networks << map;
+    }
+    // 未取得 libvirt 网络列表时保留默认 NAT 网络，保证离线/首次启动仍可创建。
+    if (m_networks.isEmpty()) {
+        QVariantMap map;
+        map.insert(QStringLiteral("name"), QStringLiteral("default"));
+        map.insert(QStringLiteral("active"), true);
+        map.insert(QStringLiteral("autostart"), true);
+        m_networks << map;
+        names << QStringLiteral("default");
+    }
+    if (!names.contains(m_network)) {
+        QString pick = names.contains(QStringLiteral("default")) ? QStringLiteral("default")
+                                                                  : QString();
+        if (pick.isEmpty()) {
+            for (const QVariant &v : m_networks) {
+                const QVariantMap map = v.toMap();
+                if (map.value(QStringLiteral("active")).toBool()) {
+                    pick = map.value(QStringLiteral("name")).toString();
+                    break;
+                }
+            }
+        }
+        if (pick.isEmpty() && !m_networks.isEmpty())
+            pick = m_networks.constFirst().toMap().value(QStringLiteral("name")).toString();
+        m_network = pick;
+    }
+    emit networksChanged();
+}
+
+bool WizardController::networkKnown(const QString &name) const
+{
+    for (const QVariant &v : m_networks) {
+        if (v.toMap().value(QStringLiteral("name")).toString() == name)
+            return true;
+    }
+    return false;
+}
+
+QString WizardController::networkDisplayText() const
+{
+    const QString name = m_network.isEmpty() ? QStringLiteral("default") : m_network;
+    bool active = true;
+    for (const QVariant &v : m_networks) {
+        const QVariantMap map = v.toMap();
+        if (map.value(QStringLiteral("name")).toString() == name) {
+            active = map.value(QStringLiteral("active")).toBool();
+            break;
+        }
+    }
+    if (name == QLatin1String("default"))
+        return active ? QStringLiteral("default（NAT）")
+                      : QStringLiteral("default（NAT，未激活）");
+    return active ? name : QStringLiteral("%1（未激活）").arg(name);
+}
+
+QString WizardController::networkHint() const
+{
+    if (m_network.isEmpty())
+        return QString();
+    for (const QVariant &v : m_networks) {
+        const QVariantMap map = v.toMap();
+        if (map.value(QStringLiteral("name")).toString() == m_network) {
+            if (!map.value(QStringLiteral("active")).toBool())
+                return QStringLiteral("所选网络当前未激活，创建后请先激活该网络再启动虚拟机。");
+            return QString();
+        }
+    }
+    return QString();
 }
 
 const osidentity::OsOption *WizardController::curatedOption(const QString &id) const
@@ -221,11 +343,92 @@ QString WizardController::osLabel() const
     return m_osId;
 }
 
+QString WizardController::firmware() const
+{
+    return m_firmware == xmlbuilder::Firmware::Uefi ? QStringLiteral("UEFI")
+                                                    : QStringLiteral("BIOS");
+}
+
 QString WizardController::firmwareLabel() const
 {
-    const xmlbuilder::DomainSpec defaults = xmlbuilder::defaultsFor(m_osFamily);
-    return defaults.firmware == xmlbuilder::Firmware::Uefi ? QStringLiteral("UEFI")
-                                                            : QStringLiteral("BIOS");
+    return firmware();
+}
+
+bool WizardController::ovmfAvailable()
+{
+    return QFileInfo::exists(QStringLiteral("/usr/share/OVMF/OVMF_CODE_4M.fd"))
+        && QFileInfo::exists(QStringLiteral("/usr/share/OVMF/OVMF_VARS_4M.fd"));
+}
+
+bool WizardController::firmwareAllowed(xmlbuilder::OsFamily family,
+                                       xmlbuilder::Firmware firmwareValue)
+{
+    if (family == xmlbuilder::OsFamily::Windows10
+        || family == xmlbuilder::OsFamily::Windows11)
+        return firmwareValue == xmlbuilder::Firmware::Uefi;
+    if (family != xmlbuilder::OsFamily::Linux)
+        return firmwareValue == xmlbuilder::Firmware::Bios;   // 98/XP/7 只能 BIOS
+    return true;   // Linux/deepin 可选 BIOS 或 UEFI
+}
+
+QVariantList WizardController::firmwareOptions() const
+{
+    QVariantList options;
+    const bool ovmf = ovmfAvailable();
+    const bool linux = m_osFamily == xmlbuilder::OsFamily::Linux;
+    const auto add = [&options, ovmf, linux](xmlbuilder::Firmware value) {
+        const bool uefi = value == xmlbuilder::Firmware::Uefi;
+        QVariantMap option;
+        option.insert(QStringLiteral("value"), uefi ? QStringLiteral("UEFI")
+                                                    : QStringLiteral("BIOS"));
+        option.insert(QStringLiteral("label"),
+                      !uefi ? QStringLiteral("BIOS")
+                            : (ovmf ? QStringLiteral("UEFI（OVMF）")
+                                    : QStringLiteral("UEFI（需安装 OVMF）")));
+        // Windows 10/11 默认固件就是 UEFI（缺 OVMF 时由 osHint 提示补齐），
+        // 不允许因缺件而把唯一选项置灰；Linux 则按 OVMF 是否可用开放切换。
+        option.insert(QStringLiteral("enabled"), !uefi || ovmf || !linux);
+        options << option;
+    };
+    if (firmwareAllowed(m_osFamily, xmlbuilder::Firmware::Bios))
+        add(xmlbuilder::Firmware::Bios);
+    if (firmwareAllowed(m_osFamily, xmlbuilder::Firmware::Uefi))
+        add(xmlbuilder::Firmware::Uefi);
+    return options;
+}
+
+void WizardController::setFirmware(const QString &value)
+{
+    const xmlbuilder::Firmware wanted = value.compare(QStringLiteral("UEFI"), Qt::CaseInsensitive) == 0
+                                      ? xmlbuilder::Firmware::Uefi
+                                      : xmlbuilder::Firmware::Bios;
+    if (!firmwareAllowed(m_osFamily, wanted))
+        return;
+    if (wanted == xmlbuilder::Firmware::Uefi && !ovmfAvailable())
+        return;
+    if (m_firmware == wanted)
+        return;
+    m_firmware = wanted;
+    emit formChanged();
+}
+
+QString WizardController::firmwareHint() const
+{
+    switch (m_osFamily) {
+    case xmlbuilder::OsFamily::Windows11:
+        return QStringLiteral("Windows 11 固定使用 UEFI + TPM 2.0；固件不可切换。");
+    case xmlbuilder::OsFamily::Windows10:
+        return QStringLiteral("Windows 10 固定使用 UEFI（OVMF）；固件不可切换。");
+    case xmlbuilder::OsFamily::Windows98:
+    case xmlbuilder::OsFamily::WindowsXp:
+    case xmlbuilder::OsFamily::Windows7:
+        return QStringLiteral("旧版 Windows 仅支持 BIOS + IDE；固件不可切换。");
+    case xmlbuilder::OsFamily::Linux:
+    default:
+        return ovmfAvailable()
+             ? QStringLiteral("Linux/deepin 可选 BIOS 或 UEFI（OVMF）；UEFI 安装请使用支持 EFI 的发行版镜像。")
+             : QStringLiteral("未检测到 OVMF 固件，当前仅能使用 BIOS；在环境管家中安装 OVMF 后可切换 UEFI。");
+    }
 }
 
 QString WizardController::osHint() const
@@ -266,7 +469,7 @@ QString WizardController::osHint() const
         return QStringLiteral("Windows 7 使用 BIOS 固件与 IDE 磁盘（免驱动兼容）。");
     case xmlbuilder::OsFamily::Linux:
     default:
-        return QStringLiteral("Linux 使用 BIOS 固件与 virtio 设备（默认推荐）。");
+        return QStringLiteral("Linux 默认使用 BIOS 固件与 virtio 设备；如已安装 OVMF，可在下方将固件切换为 UEFI。");
     }
 }
 
@@ -275,13 +478,161 @@ QString WizardController::isoHint() const
     if (m_isoLater)
         return QStringLiteral("稍后安装操作系统：仅创建空磁盘，稍后可在虚拟机设置中挂载 ISO。");
     if (m_isoPath.isEmpty())
-        return QStringLiteral("选择本地 ISO 文件，或从 ISO 镜像库中选择；识别失败可手动选择系统类型。");
+        return QStringLiteral("选择本地 ISO 文件，或从下方 ISO 镜像库中选择；识别失败可手动选择系统类型。");
     const QFileInfo info(m_isoPath);
     if (!info.isFile() || info.suffix().compare(QStringLiteral("iso"), Qt::CaseInsensitive) != 0)
         return QStringLiteral("请选择有效的 ISO 文件（.iso）。");
-    if (m_isoNeedsImport)
-        return QStringLiteral("该 ISO 当前权限 qemu 不可读，创建时将自动导入存储池。");
+    if (m_isoNeedsImport) {
+        if (m_isoGranting)
+            return QStringLiteral("正在申请授权，请稍候…");
+        return QStringLiteral("QEMU 当前无法读取该 ISO，请点击“允许 QEMU 读取此文件”后继续。");
+    }
     return QStringLiteral("ISO 可直接使用。");
+}
+
+QString WizardController::isoPermissionText() const
+{
+    if (!m_isoAccess.exists || !m_isoAccess.isIso || m_isoAccess.accessible)
+        return QString();
+    return isoaccess::permissionSummary(m_isoAccess).join(QLatin1Char('\n'));
+}
+
+QString WizardController::isoFileName() const
+{
+    return m_isoPath.isEmpty() ? QString() : QFileInfo(m_isoPath).fileName();
+}
+
+QString WizardController::isoSizeText() const
+{
+    const QFileInfo info(m_isoPath);
+    if (!info.isFile())
+        return QString();
+    const qint64 bytes = info.size();
+    constexpr double MiB = 1024.0 * 1024.0;
+    if (bytes >= qint64(1024.0 * MiB))
+        return QStringLiteral("%1 GB").arg(QString::number(bytes / (1024.0 * MiB), 'f', 1));
+    return QStringLiteral("%1 MB").arg(QString::number(bytes / MiB, 'f', 0));
+}
+
+void WizardController::refreshIsoAccess()
+{
+    m_isoAccess = isoaccess::AccessInfo();
+    m_isoNeedsImport = false;
+    if (m_isoLater || m_isoPath.isEmpty())
+        return;
+    const QFileInfo info(m_isoPath);
+    if (!info.isFile()
+        || info.suffix().compare(QStringLiteral("iso"), Qt::CaseInsensitive) != 0)
+        return;
+    m_isoAccess = isoaccess::inspect(m_isoPath);
+    m_isoNeedsImport = !m_isoAccess.accessible;
+}
+
+void WizardController::onIsoGrantFinished(int result, const QString &output, const QString &error)
+{
+    Q_UNUSED(output)
+    if (!m_isoGranting)
+        return;
+    m_isoGranting = false;
+    const auto res = static_cast<HelperClient::Result>(result);
+    if (res == HelperClient::Result::Cancelled) {
+        m_isoAccessError = QStringLiteral("已取消授权，QEMU 仍无法读取该 ISO。");
+        emit formChanged();
+        return;
+    }
+    if (res == HelperClient::Result::Failed) {
+        m_isoAccessError = error.isEmpty()
+                               ? QStringLiteral("授权失败，请检查系统 ACL 支持或安全策略。")
+                               : error;
+        emit formChanged();
+        return;
+    }
+    refreshIsoAccess();
+    if (m_isoNeedsImport) {
+        m_isoAccessError = QStringLiteral("已设置 ACL，但 QEMU 仍无法读取（可能受 AppArmor 或挂载限制）。");
+        emit formChanged();
+        return;
+    }
+    m_isoAccessError.clear();
+    emit formChanged();
+}
+
+void WizardController::grantIsoAccess()
+{
+    if (m_isoGranting || m_isoLater || m_isoPath.isEmpty())
+        return;
+    refreshIsoAccess();
+    if (!m_isoNeedsImport) {
+        m_isoAccessError.clear();
+        emit formChanged();
+        return;
+    }
+    m_isoAccessError.clear();
+    if (!m_isoAccess.requiresAdmin) {
+        QString err;
+        if (!isoaccess::grantUnprivileged(m_isoAccess, &err)) {
+            m_isoAccessError = err.isEmpty() ? QStringLiteral("授权失败") : err;
+            emit formChanged();
+            return;
+        }
+        refreshIsoAccess();
+        if (m_isoNeedsImport)
+            m_isoAccessError = QStringLiteral("已设置 ACL，但 QEMU 仍无法读取（可能受 AppArmor 或挂载限制）。");
+        emit formChanged();
+        return;
+    }
+    if (!m_isoHelper) {
+        m_isoHelper = new HelperClient(this);
+        connect(m_isoHelper, &HelperClient::finished, this,
+                [this](HelperClient::Result result, const QString &output, const QString &error) {
+                    onIsoGrantFinished(int(result), output, error);
+                });
+    }
+    m_isoGranting = true;
+    emit formChanged();
+    if (!m_isoHelper->grantIsoAccess(m_isoAccess.path)) {
+        m_isoGranting = false;
+        m_isoAccessError = QStringLiteral("无法启动系统授权助手");
+        emit formChanged();
+    }
+}
+
+void WizardController::clearIsoAccessError()
+{
+    if (m_isoAccessError.isEmpty())
+        return;
+    m_isoAccessError.clear();
+    emit formChanged();
+}
+
+QVariantMap WizardController::inspectIsoDrop(const QVariantList &urls) const
+{
+    QList<QUrl> list;
+    for (const QVariant &v : urls) {
+        QUrl url = v.toUrl();
+        if (!url.isValid())
+            url = QUrl(v.toString());
+        list << url;
+    }
+    const QString err = wizardlogic::dropIsoError(list);
+    QVariantMap out;
+    out.insert(QStringLiteral("ok"), err.isEmpty());
+    out.insert(QStringLiteral("error"), err);
+    out.insert(QStringLiteral("path"), err.isEmpty() ? list.constFirst().toLocalFile() : QString());
+    return out;
+}
+
+QString WizardController::setIsoPathFromUrl(const QString &urlOrPath)
+{
+    QString path = urlOrPath.trimmed();
+    const QUrl url(path);
+    if (url.isLocalFile())
+        path = url.toLocalFile();
+    const QString err = wizardlogic::dropIsoError({QUrl::fromLocalFile(path)});
+    if (!err.isEmpty())
+        return err;
+    setIsoPath(path);
+    return QString();
 }
 
 qint64 WizardController::poolFreeGiB() const
@@ -317,7 +668,7 @@ QString WizardController::summaryText() const
                                        ? QStringLiteral("未选择")
                                        : QFileInfo(m_isoPath).fileName()
                                              + (m_isoNeedsImport
-                                                    ? QStringLiteral("（将导入存储池）")
+                                                    ? QStringLiteral("（需授权 QEMU 读取）")
                                                     : QString()));
     QStringList lines;
     lines << QStringLiteral("名称：%1").arg(displayName);
@@ -333,9 +684,9 @@ QString WizardController::summaryText() const
                  .arg(m_poolName.isEmpty() ? QStringLiteral("未选择") : m_poolName)
                  .arg(poolFreeGiB());
     lines << QStringLiteral("所属文件夹：%1")
-                 .arg(m_folder.isEmpty() ? QStringLiteral("未分类") : m_folder);
+                 .arg(m_folder.isEmpty() ? QStringLiteral("不归入文件夹") : folderDisplayName(m_folder));
     lines << QStringLiteral("安装介质：%1").arg(isoText);
-    lines << QStringLiteral("网络：default（NAT）");
+    lines << QStringLiteral("网络：%1").arg(networkDisplayText());
     lines << QStringLiteral("显卡：%1").arg(m_videoModel);
     return lines.join(QLatin1Char('\n'));
 }
@@ -344,6 +695,7 @@ xmlbuilder::DomainSpec WizardController::buildSpec() const
 {
     xmlbuilder::DomainSpec spec = xmlbuilder::defaultsFor(m_osFamily);
     spec.name = m_name.trimmed();
+    spec.firmware = m_firmware;
     spec.vcpu = m_vcpu;
     spec.memoryMiB = m_memoryMiB;
     spec.diskSizeGiB = m_diskGiB;
@@ -351,7 +703,7 @@ xmlbuilder::DomainSpec WizardController::buildSpec() const
     xmlbuilder::VideoModel video = spec.video;
     parseVideo(m_videoModel, &video);
     spec.video = video;
-    spec.network = QStringLiteral("default");
+    spec.network = m_network.isEmpty() ? QStringLiteral("default") : m_network;
     spec.diskPath.clear();
     if (!m_isoLater && !m_isoPath.isEmpty()) {
         const QFileInfo info(m_isoPath);
@@ -363,6 +715,7 @@ xmlbuilder::DomainSpec WizardController::buildSpec() const
 void WizardController::applyOsDefaults()
 {
     const xmlbuilder::DomainSpec defaults = xmlbuilder::defaultsFor(m_osFamily);
+    m_firmware = defaults.firmware;
     m_vcpu = defaults.vcpu;
     m_memoryMiB = defaults.memoryMiB;
     m_diskGiB = int(defaults.diskSizeGiB);
@@ -405,16 +758,19 @@ void WizardController::setIsoPath(const QString &path)
     if (m_isoPath == trimmed && !m_isoLater)
         return;
     m_isoPath = trimmed;
+    m_isoAccessError.clear();
+    m_isoGranting = false;
     if (!trimmed.isEmpty())
         m_isoLater = false;
     const QFileInfo info(m_isoPath);
     if (!trimmed.isEmpty() && info.isFile()
         && info.suffix().compare(QStringLiteral("iso"), Qt::CaseInsensitive) == 0) {
-        m_isoNeedsImport = wizardlogic::needsImportForQemu(m_isoPath);
+        refreshIsoAccess();
         const osidentity::OsOption detected = osidentity::detectFromIso(m_isoPath);
         m_detectedOsLabel = detected.label;
         applyDetectedOs(detected);
     } else {
+        m_isoAccess = isoaccess::AccessInfo();
         m_isoNeedsImport = false;
         m_detectedOsLabel.clear();
     }
@@ -426,15 +782,18 @@ void WizardController::setIsoLater(bool later)
     if (m_isoLater == later)
         return;
     m_isoLater = later;
+    m_isoAccessError.clear();
     if (!later && !m_isoPath.isEmpty()) {
         const QFileInfo info(m_isoPath);
         if (info.isFile()
             && info.suffix().compare(QStringLiteral("iso"), Qt::CaseInsensitive) == 0) {
-            m_isoNeedsImport = wizardlogic::needsImportForQemu(m_isoPath);
+            refreshIsoAccess();
             const osidentity::OsOption detected = osidentity::detectFromIso(m_isoPath);
             m_detectedOsLabel = detected.label;
             applyDetectedOs(detected);
         }
+    } else {
+        m_isoNeedsImport = false;
     }
     emit formChanged();
 }
@@ -458,6 +817,19 @@ void WizardController::setName(const QString &name)
         return;
     m_name = name;
     emit formChanged();
+}
+
+QString WizardController::nameError() const
+{
+    const QString trimmed = m_name.trimmed();
+    if (trimmed.isEmpty())
+        return QString();
+    const QString problem = xmlbuilder::nameError(trimmed);
+    if (!problem.isEmpty())
+        return problem;
+    if (m_existingNames.contains(trimmed))
+        return QStringLiteral("名称已存在，请换一个");
+    return QString();
 }
 
 void WizardController::setFolder(const QString &folder)
@@ -504,12 +876,32 @@ void WizardController::setMemoryMiB(int value)
     emit formChanged();
 }
 
+void WizardController::setMemoryUnit(const QString &unit)
+{
+    const QString normalized = (unit.compare(QStringLiteral("GB"), Qt::CaseInsensitive) == 0
+                                || unit.compare(QStringLiteral("GiB"), Qt::CaseInsensitive) == 0)
+                                   ? QStringLiteral("GB")
+                                   : QStringLiteral("MiB");
+    if (m_memoryUnit == normalized)
+        return;
+    m_memoryUnit = normalized;
+    emit formChanged();
+}
+
 void WizardController::setDiskGiB(int value)
 {
     const int clamped = qBound(int(m_limits.diskMinGiB), value, 4096);
     if (m_diskGiB == clamped)
         return;
     m_diskGiB = clamped;
+    emit formChanged();
+}
+
+void WizardController::setNetwork(const QString &name)
+{
+    if (!networkKnown(name) || m_network == name)
+        return;
+    m_network = name;
     emit formChanged();
 }
 
@@ -536,6 +928,9 @@ void WizardController::reset()
     m_isoPath.clear();
     m_isoLater = false;
     m_isoNeedsImport = false;
+    m_isoGranting = false;
+    m_isoAccessError.clear();
+    m_isoAccess = isoaccess::AccessInfo();
     m_detectedOsLabel.clear();
     m_osId = QStringLiteral("linux-other");
     if (const osidentity::OsOption *option = curatedOption(m_osId)) {
@@ -546,6 +941,8 @@ void WizardController::reset()
     m_name.clear();
     m_folder.clear();
     m_poolName.clear();
+    m_network.clear();
+    m_memoryUnit = QStringLiteral("MiB");
     m_startAfterCreate = true;
     m_errorText.clear();
     m_creating = false;
@@ -555,6 +952,7 @@ void WizardController::reset()
     refreshHostDefaults();
     reloadFolders();
     reloadPools();
+    reloadNetworks();
     emit stepChanged();
     emit formChanged();
     emit errorChanged();
@@ -586,6 +984,8 @@ QString WizardController::validateStep(int index) const
         if (!info.isFile()
             || info.suffix().compare(QStringLiteral("iso"), Qt::CaseInsensitive) != 0)
             return QStringLiteral("请选择有效的 ISO 文件");
+        if (m_isoNeedsImport)
+            return QStringLiteral("QEMU 无法读取该 ISO，请先点击“允许 QEMU 读取此文件”完成授权");
         return QString();
     }
     if (index == 2) {
@@ -620,6 +1020,8 @@ QString WizardController::validateStep(int index) const
         return QString();
     }
     if (index == 4) {
+        if (!networkKnown(m_network))
+            return QStringLiteral("请选择可用的虚拟网络");
         const xmlbuilder::DomainSpec spec = buildSpec();
         const wizardlogic::Validation validation = wizardlogic::validate(
             spec, m_hostCpus, m_hostMemMiB, poolFreeGiB(), m_existingNames);
@@ -711,7 +1113,7 @@ void WizardController::create()
     plan.poolName = m_poolName;
     plan.volumeName = spec.name + QStringLiteral(".qcow2");
     plan.diskSizeGiB = m_diskGiB;
-    plan.importIso = m_isoNeedsImport && !m_isoLater;
+    plan.importIso = false;   // 采用最小只读 ACL，不自动复制 ISO 到存储池
     plan.start = m_startAfterCreate;
 
     setError(QString());
@@ -734,6 +1136,7 @@ void WizardController::onSnapshotReady(const libvirtdata::Snapshot &snapshot)
     for (const libvirtdata::DomainInfo &domain : snapshot.domains)
         m_existingNames << domain.name;
     reloadPools();
+    reloadNetworks();
     emit formChanged();
 }
 

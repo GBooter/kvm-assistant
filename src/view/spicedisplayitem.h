@@ -34,9 +34,12 @@ public:
 
     Q_INVOKABLE QPointF mapToFrame(QPointF pos) const;
     Q_INVOKABLE void sendMouseAt(QPointF pos, int buttons, int action);
+    Q_INVOKABLE void sendWheelAt(QPointF pos, int delta);
     Q_INVOKABLE void sendKey(int key, bool pressed);
     Q_INVOKABLE void sendCtrlAltDel();
     Q_INVOKABLE QString screenshot(const QString &path);
+    Q_INVOKABLE bool applyMonitorConfig(int width, int height);
+    Q_INVOKABLE void setPreferredDisplaySize(int width, int height);
 
 signals:
     void sessionChanged();
@@ -48,6 +51,7 @@ signals:
 private slots:
     void onFrameUpdated(const QRect &dirty);
     void onDisplayChanged();
+    void onSessionDestroyed();
 
 private:
     void connectSession();

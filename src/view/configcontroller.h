@@ -23,7 +23,9 @@ class AppConfig;
 class LibvirtService;
 class QNetworkAccessManager;
 class QNetworkReply;
+class QProcess;
 class QSaveFile;
+class SystemFileDialog;
 
 class ConfigController : public QObject
 {
@@ -41,6 +43,7 @@ class ConfigController : public QObject
     Q_PROPERTY(QVariantList snapshots READ snapshots NOTIFY snapshotsChanged)
     Q_PROPERTY(QVariantList bootDevices READ bootDevices NOTIFY detailChanged)
     Q_PROPERTY(QStringList videoModels READ videoModels CONSTANT)
+    Q_PROPERTY(QVariantList videoModelOptions READ videoModelOptions CONSTANT)
     Q_PROPERTY(QStringList nicModels READ nicModels CONSTANT)
     Q_PROPERTY(int hostCores READ hostCores CONSTANT)
     Q_PROPERTY(int hostMemoryMiB READ hostMemoryMiB CONSTANT)
@@ -68,7 +71,7 @@ class ConfigController : public QObject
 
     // ---- 操作反馈 ----
     Q_PROPERTY(QString statusMessage READ statusMessage NOTIFY statusMessageChanged)
-    // ---- 客机工具 Windows 工具盘下载/检查更新（spice-space.org 官方安装包 → 生成 ISO） ----
+    // ---- 客户机工具 Windows 工具盘下载/检查更新（spice-space.org 官方安装包 → 生成 ISO） ----
     Q_PROPERTY(bool guestToolsBusy READ guestToolsBusy NOTIFY guestToolsChanged)
     Q_PROPERTY(int guestToolsPercent READ guestToolsPercent NOTIFY guestToolsChanged)
     Q_PROPERTY(QString guestToolsStatus READ guestToolsStatus NOTIFY guestToolsChanged)
@@ -90,6 +93,7 @@ public:
     QVariantList snapshots() const;
     QVariantList bootDevices() const;
     QStringList videoModels() const;
+    QVariantList videoModelOptions() const;
     QStringList nicModels() const;
     int hostCores() const;
     int hostMemoryMiB() const;
@@ -117,7 +121,7 @@ public:
     QString guestToolsStatus() const { return m_toolsStatus; }
     QString guestToolsUpdateText() const { return m_toolsUpdateText; }
 
-    // 可选注入配置（downloadDir 决定客机工具盘缓存目录；未注入时使用默认缓存目录）。
+    // 可选注入配置（downloadDir 决定客户机工具盘缓存目录；未注入时使用默认缓存目录）。
     void setConfig(AppConfig *config);
 
     // ---- 供 AppController / 测试注入调度 ----
@@ -143,7 +147,22 @@ public:
     Q_INVOKABLE QString migrateDisks(const QString &targetPool, bool deleteOld);
     Q_INVOKABLE QString insertMedia(const QString &isoPath);
     Q_INVOKABLE QString ejectMedia();
-    // 客机工具：检测本机缓存的 Windows 工具盘（默认 AppDataLocation/guest-tools/spice-guest-tools.iso）并挂载。
+    // 浏览本地 ISO：调用 deepin 系统文件选择器（dde-file-dialog），选中后发 isoFileDialogSelected，
+    // 由 CD/DVD 页进入「准备挂载」确认，不自动挂载。失败/取消分别发 isoFileDialogFailed / isoFileDialogRejected。
+    Q_INVOKABLE void browseIsoFile(const QString &title, const QString &startDir,
+                                   const QString &selectedPath, const QStringList &nameFilters);
+    // 浏览本地目录（首选项扫描目录 / 起始位置 / 下载目录）：调起 deepin 文件管理器目录选择模式，
+    // 不依赖当前虚拟机；选中后发 directoryDialogSelected。
+    Q_INVOKABLE void browseDirectory(const QString &title, const QString &startDir,
+                                     const QString &selectedPath = QString());
+    // 浏览任意本地文件（新建向导安装介质 / 介质选择面板）：调起 deepin 系统文件选择器（dde-file-dialog），
+    // 不依赖当前虚拟机；选中后发 localFileDialogSelected。失败/取消分别发 localFileDialogFailed / localFileDialogRejected。
+    Q_INVOKABLE void browseLocalFile(const QString &title, const QString &startDir,
+                                     const QStringList &nameFilters,
+                                     const QString &selectedPath = QString());
+    // 本地 ISO 文件元信息（存在/是否 .iso/大小文本），用于待挂载条与手动路径校验。
+    Q_INVOKABLE QVariantMap isoFileInfo(const QString &path) const;
+    // 客户机工具：检测本机缓存的 Windows 工具盘（默认 AppDataLocation/guest-tools/spice-guest-tools.iso）并挂载。
     Q_INVOKABLE QString guestToolsIsoPath() const;
     Q_INVOKABLE QString guestToolsCacheText() const;
     Q_INVOKABLE QString mountGuestTools();
@@ -155,6 +174,8 @@ public:
     Q_INVOKABLE QString addNic(const QString &model, const QString &mac,
                                const QString &network);
     Q_INVOKABLE QString removeNic(const QString &mac);
+    // 修改指定 MAC 网卡的连接方式（default/hostonly0），而非新增网卡。
+    Q_INVOKABLE QString setNicNetwork(const QString &mac, const QString &network);
     Q_INVOKABLE void connectNat();
     Q_INVOKABLE void connectHostOnly();
     Q_INVOKABLE void probeSnapshot();
@@ -168,6 +189,12 @@ public:
 
     // 覆盖快照探测结果（测试/运行时探测反馈用）。
     void setProbeOverride(bool done, bool allowed, const QString &reason = QString());
+    // 测试注入：替换 deepin 文件对话框 D-Bus 服务名（传空恢复默认）。
+    void setFileDialogServiceForTest(const QString &serviceName);
+    // 测试注入：替换目录选择对话框 D-Bus 服务名（传空恢复默认）。
+    void setDirFileDialogServiceForTest(const QString &serviceName);
+    // 测试注入：替换通用文件选择对话框 D-Bus 服务名（传空恢复默认）。
+    void setLocalFileDialogServiceForTest(const QString &serviceName);
 
 public slots:
     void onDomainDetailReady(const QString &name, const libvirtdata::DomainDetail &detail);
@@ -185,6 +212,15 @@ signals:
     void shareChanged();
     void transactionChanged();
     void statusMessageChanged();
+    void isoFileDialogSelected(const QString &path);
+    void isoFileDialogRejected();
+    void isoFileDialogFailed(const QString &message);
+    void directoryDialogSelected(const QString &path);
+    void directoryDialogRejected();
+    void directoryDialogFailed(const QString &message);
+    void localFileDialogSelected(const QString &path);
+    void localFileDialogRejected();
+    void localFileDialogFailed(const QString &message);
     void guestToolsChanged();
     void actionDispatched(const QString &action, const QVariantMap &args);
     void applyRejected(const QString &message);
@@ -197,7 +233,7 @@ private:
     void dispatch(const QString &action, const QVariantMap &args);
     const libvirtdata::SnapshotInfo *snapshotInfo(const QString &name) const;
 
-    // 客机工具盘下载/检查更新内部流程。
+    // 客户机工具盘下载/检查更新内部流程。
     QString guestToolsCacheDir() const;
     QString guestToolsIsoFile() const;
     QString guestToolsMetaFile() const;
@@ -207,9 +243,12 @@ private:
                             const QString &updateText = QString());
     void startNextGuestToolsDownload();
     void finishGuestToolsDownload();
-    QString buildGuestToolsIso();
+    void startGuestToolsIsoBuild();
+    void finishGuestToolsIsoBuild(bool ok, const QString &error);
     void startNextGuestToolsCheck();
 
+    SystemFileDialog *ensureDirDialog();
+    SystemFileDialog *ensureLocalFileDialog();
     LibvirtService *m_libvirt = nullptr;
     AppConfig *m_config = nullptr;
     QString m_domain;
@@ -219,14 +258,20 @@ private:
     QVector<libvirtdata::PoolDetail> m_pools;
     ConfigTransaction m_transaction;
     QString m_statusMessage;
+    SystemFileDialog *m_fileDialog = nullptr;
+    SystemFileDialog *m_dirDialog = nullptr;
+    SystemFileDialog *m_localFileDialog = nullptr;
     bool m_probeDone = false;
     bool m_probeAllowed = false;
     QString m_probeReason;
 
-    // 客机工具盘下载/检查更新状态（异步 QNetworkAccessManager）。
+    // 客户机工具盘下载/检查更新状态（异步 QNetworkAccessManager）。
     QNetworkAccessManager *m_toolsNetwork = nullptr;
     QNetworkReply *m_toolsReply = nullptr;
     QSaveFile *m_toolsSave = nullptr;
+    QProcess *m_toolsProcess = nullptr;
+    QString m_toolsStageDir;
+    bool m_toolsIsoTimedOut = false;
     bool m_toolsBusy = false;
     bool m_toolsCancelled = false;
     int m_toolsPercent = 0;

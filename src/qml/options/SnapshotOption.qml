@@ -2,7 +2,7 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import org.deepin.dtk 1.0 as D
+import "../dtk" as D
 import "../components"
 
 ScrollView {
@@ -48,14 +48,14 @@ ScrollView {
                         Text {
                             text: (modelData.current ? qsTr("%1（当前）").arg(modelData.name) : modelData.name)
                             color: Tokens.textPrimary
-                            font.pixelSize: 13
+                            font.pixelSize: Tokens.fontLabel
                             Layout.fillWidth: true
                             elide: Text.ElideRight
                         }
                         Text {
                             text: modelData.createdAt || ""
                             color: Tokens.textTertiary
-                            font.pixelSize: 12
+                            font.pixelSize: Tokens.fontSmall
                         }
                     }
                 }
@@ -65,7 +65,7 @@ ScrollView {
                 visible: !ConfigCtl || ConfigCtl.snapshots.length === 0
                 text: qsTr("尚无快照")
                 color: Tokens.textTertiary
-                font.pixelSize: 13
+                font.pixelSize: Tokens.fontLabel
             }
         }
 
@@ -83,6 +83,7 @@ ScrollView {
             D.Button {
                 objectName: "probeSnapshotOption"
                 text: qsTr("检测快照能力")
+                enabled: ConfigCtl && ConfigCtl.isShutoff
                 onClicked: if (ConfigCtl) ConfigCtl.probeSnapshot()
             }
         }

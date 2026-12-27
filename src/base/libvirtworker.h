@@ -55,6 +55,7 @@ public:
             SnapshotDelete,
             PoolCreate,
             PoolDelete,
+            PoolEnsureRunning,
             ResizeDisk,
             MigrateDisks,
             CloneDomain,
@@ -64,6 +65,7 @@ public:
             SetBootOrder,
             AddNic,
             RemoveNic,
+            SetNicNetwork,
             ImportIso,
             DeleteIso,
             SetVideo,
@@ -164,6 +166,8 @@ private:
     void registerEventImpl();
     void openConnection();
     void refreshNow();
+    void pollPendingComputeRestart();
+    void finishPendingComputeRestart(bool ok, const QString &message);
     void closeConnection(bool intentional);
     void processCommands();
     void executeWrite(const WriteRequest &request);
@@ -212,6 +216,16 @@ private:
     bool m_stopping = false;
     int m_backoffSec = 1;
     qint64 m_nextRetryMs = 0;
+    // 上次已发出的快照；内容未变化时不重复 emit，避免 GUI 每 3 秒全量重建列表。
+    libvirtdata::Snapshot m_lastSnapshot;
+    bool m_hasLastSnapshot = false;
+    // 运行中 VM 改计算配置后的异步“关机 → 重新开机”状态，由 tick 推进，不阻塞 worker。
+    struct PendingComputeRestart {
+        bool active = false;
+        QString domainName;
+        qint64 deadlineMs = 0;
+    };
+    PendingComputeRestart m_pendingComputeRestart;
 };
 
 #endif // LIBVIRTWORKER_H

@@ -118,9 +118,15 @@ static void testLibvirtObject()
     check(missing.state == State::Red && missing.guidance == Guidance::DefineNet, "net missing red+define");
     const auto inactive = EnvDetector::libvirtObject(true, false, false, Card::DefaultNet);
     check(inactive.state == State::Yellow, "net inactive yellow");
-    const auto noauto = EnvDetector::libvirtObject(true, true, false, Card::DefaultPool);
-    check(noauto.state == State::Yellow && noauto.guidance == Guidance::DefinePool, "pool no autostart yellow+definepool");
+    const auto noautoNet = EnvDetector::libvirtObject(true, true, false, Card::DefaultNet);
+    check(noautoNet.state == State::Yellow && noautoNet.guidance == Guidance::DefineNet, "net no autostart yellow+definenet");
+    // 存储池已激活即视为就绪，开机自启与否不应阻塞环境检查。
+    check(EnvDetector::libvirtObject(true, true, false, Card::DefaultPool).state == State::Green,
+          "pool active without autostart green");
     check(EnvDetector::libvirtObject(true, true, true, Card::DefaultPool).state == State::Green, "pool full green");
+    const auto inactivePool = EnvDetector::libvirtObject(true, false, true, Card::DefaultPool);
+    check(inactivePool.state == State::Yellow && inactivePool.guidance == Guidance::DefinePool,
+          "pool inactive yellow+definepool");
 }
 
 static void testWin11()

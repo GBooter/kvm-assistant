@@ -131,7 +131,7 @@ static void testDefaults()
     check(linux.firmware == Firmware::Bios && linux.diskBus == DiskBus::Virtio
           && linux.nic == NicModel::Virtio && linux.video == VideoModel::Qxl
           && !linux.tpm, "linux defaults: BIOS/virtio/virtio/qxl/no tpm");
-    check(linux.memoryMiB == 2048 && linux.diskSizeGiB == 30, "linux defaults: 2 GiB / 30 GiB");
+    check(linux.memoryMiB == 4096 && linux.diskSizeGiB == 64, "linux defaults: 4 GiB / 64 GiB");
 
     const DomainSpec win10 = defaultsFor(OsFamily::Windows10);
     check(win10.firmware == Firmware::Uefi && win10.diskBus == DiskBus::Sata
@@ -157,10 +157,23 @@ static void testLinuxXml()
     const auto els = elements(r.xml);
     check(!els.isEmpty(), "linux xml has elements");
 
+    check(hasAttrValue(els, QStringLiteral("model"), QStringLiteral("type"), QStringLiteral("qxl")),
+          "linux default video model qxl");
+
+    // vmvga：VMware SVGA 模型应输出为 <model type='vmvga'/>，并保持 XML 合法。
+    DomainSpec vmSpec = linuxSpec();
+    vmSpec.video = VideoModel::Vmware;
+    const BuildResult vmResult = build(vmSpec);
+    check(vmResult.ok, "vmvga build ok");
+    check(wellFormed(vmResult.xml), "vmvga xml well-formed");
+    check(hasAttrValue(elements(vmResult.xml), QStringLiteral("model"), QStringLiteral("type"),
+                       QStringLiteral("vmvga")),
+          "vmvga video model emitted");
+
     check(attrOf(els, QStringLiteral("domain"), QStringLiteral("type")) == QLatin1String("kvm"),
           "domain type kvm");
     check(textOf(els, QStringLiteral("name")) == QLatin1String("m2-test-linux"), "name");
-    check(textOf(els, QStringLiteral("memory")) == QLatin1String("2048"), "memory 2048 MiB");
+    check(textOf(els, QStringLiteral("memory")) == QLatin1String("4096"), "memory 4096 MiB");
     check(textOf(els, QStringLiteral("vcpu")) == QLatin1String("2"), "vcpu 2");
     check(attrOf(els, QStringLiteral("type"), QStringLiteral("machine")) == QLatin1String("q35"),
           "machine q35");
@@ -208,7 +221,7 @@ static void testLinuxXml()
     check(!has(els, QStringLiteral("uuid")) && !has(els, QStringLiteral("mac")),
           "optional uuid/mac omitted");
 
-    // 启动顺序：光驱优先，其次硬盘
+    // 启动顺序：硬盘优先，其次光驱（安装完成后重启不再进入 ISO）
     int firstBoot = -1;
     int secondBoot = -1;
     int bootIndex = 0;
@@ -217,12 +230,12 @@ static void testLinuxXml()
             continue;
         const QString dev = e.attrs.value(QStringLiteral("dev")).toString();
         if (bootIndex == 0)
-            firstBoot = dev == QLatin1String("cdrom") ? 0 : 1;
+            firstBoot = dev == QLatin1String("hd") ? 0 : 1;
         if (bootIndex == 1)
-            secondBoot = dev == QLatin1String("hd") ? 0 : 1;
+            secondBoot = dev == QLatin1String("cdrom") ? 0 : 1;
         ++bootIndex;
     }
-    check(firstBoot == 0 && secondBoot == 0, "boot order cdrom -> hd");
+    check(firstBoot == 0 && secondBoot == 0, "boot order hd -> cdrom");
 }
 
 static void testWindowsXml()

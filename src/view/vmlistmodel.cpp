@@ -124,6 +124,26 @@ QStringList VmListModel::domainNames() const
     return names;
 }
 
+QVector<libvirtdata::DomainInfo> VmListModel::orderedDomains() const
+{
+    QStringList names;
+    names.reserve(m_allDomains.size());
+    for (const auto &d : m_allDomains)
+        names << d.name;
+    const QStringList ordered = mergeVisibleOrder(names);
+    QVector<libvirtdata::DomainInfo> result;
+    result.reserve(m_allDomains.size());
+    for (const QString &name : ordered) {
+        for (const auto &d : m_allDomains) {
+            if (d.name == name) {
+                result.append(d);
+                break;
+            }
+        }
+    }
+    return result;
+}
+
 int VmListModel::rowOf(const QString &domain) const
 {
     for (int i = 0; i < m_domains.size(); ++i) {
@@ -342,7 +362,25 @@ void VmListModel::rebuildVisible()
         }
     }
 
-    beginResetModel();
+    QStringList previousNames;
+    previousNames.reserve(m_domains.size());
+    for (const libvirtdata::DomainInfo &d : m_domains)
+        previousNames << d.name;
+
+    if (previousNames != ordered) {
+        // 只有结构/顺序变化才重置模型；周期快照的状态/IP 变化走差量 dataChanged。
+        beginResetModel();
+        m_domains = sorted;
+        endResetModel();
+        return;
+    }
+
+    const QVector<libvirtdata::DomainInfo> previous = m_domains;
     m_domains = sorted;
-    endResetModel();
+    for (int i = 0; i < m_domains.size(); ++i) {
+        if (!libvirtdata::sameDomainInfo(previous.at(i), m_domains.at(i))) {
+            const QModelIndex idx = index(i, 0);
+            emit dataChanged(idx, idx);
+        }
+    }
 }

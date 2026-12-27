@@ -1,0 +1,1 @@
+d8b3a04d804ff434bdcf1922bfd3c78c0949900a26e569987c09f5c196afc5c5  store/kvm-assistant_2.0.16-1_amd64.deb

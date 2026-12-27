@@ -4,7 +4,7 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import org.deepin.dtk 1.0 as D
+import "dtk" as D
 import "components"
 import "pages"
 
@@ -24,41 +24,84 @@ Item {
         anchors.fill: parent
         spacing: 0
 
-        // 标签条
+        // 标签条（设计稿 34px chrome 条 + 选中顶部品牌蓝强调线）
         Rectangle {
             objectName: "tabBar"
             visible: root.tabBarVisible
             Layout.fillWidth: true
-            Layout.preferredHeight: 36
-            color: Tokens.surface2
+            Layout.preferredHeight: 34
+            color: Tokens.chrome
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Tokens.border }
             Row {
                 anchors.fill: parent
-                anchors.leftMargin: 6
                 Repeater {
                     model: root.tabs
                     delegate: Item {
                         id: tabItem
                         objectName: "tab_" + (modelData.tabId || "")
-                        width: 140; height: 36
+                        width: 140; height: 34
                         property bool selected: root.current === (modelData.tabId || "")
+                        // 键盘可达与无障碍：标签暴露为可选中页签，支持 Enter/Space 切换
+                        activeFocusOnTab: true
+                        Accessible.role: Accessible.PageTab
+                        Accessible.name: root.tabText(modelData)
+                        Accessible.checked: tabItem.selected
+                        Keys.onReturnPressed: if (Shell) Shell.activateTab(modelData.tabId)
+                        Keys.onEnterPressed: if (Shell) Shell.activateTab(modelData.tabId)
+                        Keys.onSpacePressed: if (Shell) Shell.activateTab(modelData.tabId)
                         Rectangle {
                             anchors.fill: parent
-                            color: tabItem.selected ? Tokens.surface : "transparent"
+                            color: tabItem.selected ? Tokens.surface
+                                 : (tabMouse.pressed ? Tokens.pressed
+                                    : (tabMouse.containsMouse ? Tokens.hover : "transparent"))
+                        }
+                        Rectangle {
+                            anchors.fill: parent
+                            anchors.margins: -Tokens.focusRingWidth
+                            radius: Tokens.radiusSm
+                            color: "transparent"
+                            border.color: Tokens.focusRing
+                            border.width: Tokens.focusRingWidth
+                            visible: tabItem.activeFocus
+                            z: 3
+                        }
+                        Rectangle {
+                            anchors.top: parent.top
+                            width: parent.width; height: 2
+                            color: Tokens.brand
+                            visible: tabItem.selected
+                        }
+                        Rectangle {
+                            anchors.right: parent.right
+                            width: 1; height: parent.height
+                            color: Tokens.border
                         }
                         RowLayout {
                             anchors.fill: parent
-                            anchors.leftMargin: 8; anchors.rightMargin: 28
-                            spacing: Tokens.spacing(1)
+                            anchors.leftMargin: 10; anchors.rightMargin: 26
+                            spacing: 6
                             Rectangle {
                                 visible: modelData.kind === "vm"
-                                width: 7; height: 7; radius: 4
+                                width: 7; height: 7; radius: height / 2
                                 color: root.stateColor(modelData.stateKey || "unknown")
+                            }
+                            Icon {
+                                visible: modelData.kind !== "vm"
+                                name: modelData.kind === "home" ? "home"
+                                    : (modelData.toolId === "env" ? "check"
+                                    : (modelData.toolId === "iso" ? "disc"
+                                    : (modelData.toolId === "storage" ? "disk"
+                                    : (modelData.toolId === "serial" ? "cad" : "panel"))))
+                                size: Tokens.iconMd
+                                color: tabItem.selected ? Tokens.brand : Tokens.textTertiary
+                                Layout.alignment: Qt.AlignVCenter
                             }
                             Text {
                                 objectName: "tabLabel"
                                 text: root.tabText(modelData)
                                 color: tabItem.selected ? Tokens.textPrimary : Tokens.textSecondary
-                                font.pixelSize: 13
+                                font.pixelSize: Tokens.fontLabel
+                                font.bold: tabItem.selected
                                 Layout.fillWidth: true
                                 elide: Text.ElideRight
                             }
@@ -71,14 +114,26 @@ Item {
                             anchors.right: parent.right
                             anchors.rightMargin: 4
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 20; height: 24
-                            text: "×"; flat: true
+                            width: 20; height: 22
+                            text: ""
+                            iconName: "x"
+                            iconSize: Tokens.iconSm
+                            leftPadding: 0
+                            rightPadding: 0
+                            flat: true
+                            Accessible.name: qsTr("关闭标签")
                             onClicked: if (Shell) Shell.closeTab(modelData.tabId)
+                            ToolTip.visible: tabCloseHover.hovered
+                            ToolTip.text: qsTr("关闭标签")
+                            ToolTip.delay: 500
+                            HoverHandler { id: tabCloseHover }
                         }
                         MouseArea {
+                            id: tabMouse
                             objectName: "tabMouse_" + (modelData.tabId || "")
                             anchors.fill: parent
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            hoverEnabled: true
                             onClicked: function(mouse) {
                                 if (mouse.button === Qt.RightButton)
                                     root.openTabMenu(modelData, tabItem, mouse.x, mouse.y)
@@ -138,6 +193,10 @@ Item {
         StorageView { }
     }
     Component {
+        id: serialPageComp
+        SerialConsoleView { }
+    }
+    Component {
         id: toolPageComp
         Item {
             objectName: "toolPlaceholder"
@@ -152,6 +211,7 @@ Item {
                 EmptyState {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
+                    icon: "panel"
                     message: qsTr("该工具页将在后续阶段接入")
                 }
             }
@@ -168,70 +228,125 @@ Item {
         id: tabMenu
         objectName: "tabContextMenu"
         width: 180
-        padding: Tokens.spacing(1)
+        padding: 5
         modal: false
         focus: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        background: Rectangle {
+            color: Tokens.menuBg
+            border.color: Tokens.borderStrong
+            border.width: 1
+            radius: Tokens.radiusMd
+        }
         property string targetTabId: ""
         property string targetKind: ""
         property bool targetClosable: false
 
-        Column {
-            anchors.fill: parent
-            Item {
-                objectName: "tabMenuClose"
-                width: parent.width; height: 32
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.left: parent.left; anchors.leftMargin: Tokens.spacing(2)
-                    text: qsTr("关闭标签")
-                    color: tabMenu.targetClosable ? Tokens.textPrimary : Tokens.textTertiary
-                    font.pixelSize: 13
+        contentItem: Item {
+            implicitHeight: tabMenuCol.implicitHeight
+            Column {
+                id: tabMenuCol
+                width: parent.width
+                spacing: 0
+                Item {
+                    objectName: "tabMenuClose"
+                    width: parent.width; height: Tokens.menuItemHeight
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.leftMargin: 2; anchors.rightMargin: 2
+                        radius: Tokens.radiusSm
+                        color: !tabMenu.targetClosable ? "transparent"
+                             : (closeMouse.pressed ? Tokens.pressed
+                                : (closeMouse.containsMouse ? Tokens.active : "transparent"))
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.left: parent.left; anchors.leftMargin: 10
+                        text: qsTr("关闭标签")
+                        color: !tabMenu.targetClosable ? Tokens.textTertiary
+                             : (closeMouse.containsMouse ? Tokens.brandText : Tokens.menuText)
+                        font.pixelSize: Tokens.menuFontSize
+                    }
+                    MouseArea {
+                        id: closeMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        enabled: tabMenu.targetClosable
+                        onClicked: { tabMenu.close(); root.triggerTabAction(tabMenu.targetTabId, "close"); }
+                    }
                 }
-                MouseArea {
-                    anchors.fill: parent
-                    enabled: tabMenu.targetClosable
-                    onClicked: { tabMenu.close(); root.triggerTabAction(tabMenu.targetTabId, "close"); }
+                Item {
+                    objectName: "tabMenuCloseOthers"
+                    width: parent.width; height: Tokens.menuItemHeight
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.leftMargin: 2; anchors.rightMargin: 2
+                        radius: Tokens.radiusSm
+                        color: othersMouse.pressed ? Tokens.pressed
+                             : (othersMouse.containsMouse ? Tokens.active : "transparent")
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.left: parent.left; anchors.leftMargin: 10
+                        text: qsTr("关闭其他标签")
+                        color: othersMouse.containsMouse ? Tokens.brandText : Tokens.menuText
+                        font.pixelSize: Tokens.menuFontSize
+                    }
+                    MouseArea {
+                        id: othersMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: { tabMenu.close(); root.triggerTabAction(tabMenu.targetTabId, "closeOthers"); }
+                    }
                 }
-            }
-            Item {
-                objectName: "tabMenuCloseOthers"
-                width: parent.width; height: 32
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.left: parent.left; anchors.leftMargin: Tokens.spacing(2)
-                    text: qsTr("关闭其他标签"); color: Tokens.textPrimary; font.pixelSize: 13
+                Item {
+                    objectName: "tabMenuCloseAll"
+                    width: parent.width; height: Tokens.menuItemHeight
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.leftMargin: 2; anchors.rightMargin: 2
+                        radius: Tokens.radiusSm
+                        color: allMouse.pressed ? Tokens.pressed
+                             : (allMouse.containsMouse ? Tokens.active : "transparent")
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.left: parent.left; anchors.leftMargin: 10
+                        text: qsTr("关闭全部标签")
+                        color: allMouse.containsMouse ? Tokens.brandText : Tokens.menuText
+                        font.pixelSize: Tokens.menuFontSize
+                    }
+                    MouseArea {
+                        id: allMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: { tabMenu.close(); root.triggerTabAction(tabMenu.targetTabId, "closeAll"); }
+                    }
                 }
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: { tabMenu.close(); root.triggerTabAction(tabMenu.targetTabId, "closeOthers"); }
-                }
-            }
-            Item {
-                objectName: "tabMenuCloseAll"
-                width: parent.width; height: 32
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.left: parent.left; anchors.leftMargin: Tokens.spacing(2)
-                    text: qsTr("关闭全部标签"); color: Tokens.textPrimary; font.pixelSize: 13
-                }
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: { tabMenu.close(); root.triggerTabAction(tabMenu.targetTabId, "closeAll"); }
-                }
-            }
-            Item {
-                objectName: "tabMenuLocate"
-                visible: tabMenu.targetKind === "vm"
-                width: parent.width; height: 32
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.left: parent.left; anchors.leftMargin: Tokens.spacing(2)
-                    text: qsTr("在库中定位"); color: Tokens.textPrimary; font.pixelSize: 13
-                }
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: { tabMenu.close(); root.triggerTabAction(tabMenu.targetTabId, "locate"); }
+                Item {
+                    objectName: "tabMenuLocate"
+                    visible: tabMenu.targetKind === "vm"
+                    width: parent.width; height: visible ? Tokens.menuItemHeight : 0
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.leftMargin: 2; anchors.rightMargin: 2
+                        radius: Tokens.radiusSm
+                        color: locateMouse.pressed ? Tokens.pressed
+                             : (locateMouse.containsMouse ? Tokens.active : "transparent")
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.left: parent.left; anchors.leftMargin: 10
+                        text: qsTr("在库中定位")
+                        color: locateMouse.containsMouse ? Tokens.brandText : Tokens.menuText
+                        font.pixelSize: Tokens.menuFontSize
+                    }
+                    MouseArea {
+                        id: locateMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: { tabMenu.close(); root.triggerTabAction(tabMenu.targetTabId, "locate"); }
+                    }
                 }
             }
         }
@@ -309,12 +424,15 @@ Item {
             return isoPageComp
         if (id === "storage")
             return storagePageComp
+        if (id === "serial")
+            return serialPageComp
         return toolPageComp
     }
     function toolLabel(id) {
         if (id === "env")     return qsTr("环境管家");
         if (id === "iso")     return qsTr("ISO 库");
         if (id === "storage") return qsTr("存储池");
+        if (id === "serial")  return qsTr("串口控制台");
         return id || "";
     }
     function stateColor(key) {
@@ -323,7 +441,7 @@ Item {
         case "paused":  return Tokens.warning;
         case "saved":   return Tokens.info;
         case "crashed": return Tokens.danger;
-        default:        return Tokens.surface3;
+        default:        return Tokens.textTertiary;
         }
     }
 }

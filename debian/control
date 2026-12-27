@@ -14,18 +14,24 @@ Build-Depends: debhelper-compat (= 13),
                qt6-declarative-dev (>= 6.8),
                libdtk6declarative-dev (>= 6.7),
                libvirt-dev,
-               libosinfo-1.0-dev
+               libosinfo-1.0-dev,
+               libspice-client-glib-2.0-dev
 Standards-Version: 4.7.0
 Homepage: https://github.com/kvmassistant/kvm-assistant
 Rules-Requires-Root: no
 
 Package: kvm-assistant
 Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}, polkitd, pkexec, aria2,
-         qml6-module-qtquick, qml6-module-qtquick-controls,
+Depends: ${shlibs:Depends}, ${misc:Depends}, polkitd, pkexec, aria2, acl,
+         dde-file-manager,
+         qml6-module-qtquick,          qml6-module-qtquick-controls,
+         qml6-module-qtquick-controls2-styles-chameleon,
          qml6-module-qtquick-layouts, qml6-module-qtquick-window,
-         qml6-module-qtquick-dialogs, qml6-module-qt-labs-folderlistmodel,
-         libdtk6declarative (>= 6.7)
+         qml6-module-qtquick-shapes, qml6-module-qtquick-dialogs,
+         qml6-module-qt-labs-folderlistmodel,
+         libdtk6declarative (>= 6.7),
+         libspice-client-glib-2.0-8
+Recommends: virt-viewer, genisoimage | mkisofs | xorriso
 Description: KVM virtual machine assistant for deepin
  A friendly KVM virtual machine assistant for deepin, covering environment
  checks, virtual machine lifecycle, a guided install wizard, storage and ISO

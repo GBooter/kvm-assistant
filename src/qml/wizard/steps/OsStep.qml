@@ -2,12 +2,22 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import org.deepin.dtk 1.0 as D
+import "../../dtk" as D
 import "../../components"
 
 Item {
     id: root
     objectName: "wizardOsStep"
+
+    readonly property int firmwareIndex: {
+        var list = (typeof WizardCtl !== "undefined" && WizardCtl) ? WizardCtl.firmwareOptions : [];
+        var current = (typeof WizardCtl !== "undefined" && WizardCtl) ? WizardCtl.firmware : "BIOS";
+        for (var i = 0; i < list.length; ++i) {
+            if (list[i].value === current)
+                return i;
+        }
+        return 0;
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -19,7 +29,7 @@ Item {
             Text {
                 text: qsTr("客户机操作系统")
                 color: Tokens.textPrimary
-                font.pixelSize: 16
+                font.pixelSize: Tokens.fontSubtitle
                 font.bold: true
                 Layout.fillWidth: true
             }
@@ -34,7 +44,43 @@ Item {
             Layout.fillWidth: true
             text: WizardCtl ? WizardCtl.osHint : ""
             color: Tokens.textSecondary
-            font.pixelSize: 12
+            font.pixelSize: Tokens.fontSmall
+            wrapMode: Text.Wrap
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Tokens.spacing(2)
+            Text {
+                text: qsTr("固件")
+                color: Tokens.textPrimary
+                font.pixelSize: Tokens.fontSmall
+            }
+            ComboBox {
+                id: firmwareCombo
+                objectName: "wizardFirmwareCombo"
+                Accessible.name: qsTr("固件")
+                Layout.fillWidth: true
+                Layout.preferredWidth: 260
+                Layout.minimumWidth: 180
+                Layout.maximumWidth: 320
+                model: WizardCtl ? WizardCtl.firmwareOptions : []
+                textRole: "label"
+                currentIndex: root.firmwareIndex
+                onActivated: function(index) {
+                    var option = model[index];
+                    if (option && option.enabled === true && WizardCtl)
+                        WizardCtl.firmware = option.value;
+                    firmwareCombo.currentIndex = root.firmwareIndex;
+                }
+            }
+        }
+        Text {
+            objectName: "wizardFirmwareHint"
+            Layout.fillWidth: true
+            text: WizardCtl ? WizardCtl.firmwareHint : ""
+            color: Tokens.textSecondary
+            font.pixelSize: Tokens.fontCaption
             wrapMode: Text.Wrap
         }
 

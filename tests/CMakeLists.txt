@@ -99,15 +99,6 @@ target_include_directories(kvm-assistant-test-viewerlauncher PRIVATE ${CMAKE_SOU
 target_link_libraries(kvm-assistant-test-viewerlauncher PRIVATE Qt6::Core)
 add_test(NAME viewerlauncher COMMAND kvm-assistant-test-viewerlauncher)
 
-add_executable(kvm-assistant-test-viewersession
-    test_viewersession.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/viewersession.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/viewerlauncher.cpp
-)
-target_include_directories(kvm-assistant-test-viewersession PRIVATE ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(kvm-assistant-test-viewersession PRIVATE Qt6::Core Qt6::Gui)
-add_test(NAME viewersession COMMAND kvm-assistant-test-viewersession)
-
 # ---- 1.5.0 阶段2：控制台纯逻辑（不依赖 spice-glib，默认构建即可跑） ----
 add_executable(kvm-assistant-test-console
     test_console.cpp
@@ -138,14 +129,6 @@ add_executable(kvm-assistant-test-isocontrol
 target_include_directories(kvm-assistant-test-isocontrol PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(kvm-assistant-test-isocontrol PRIVATE Qt6::Core)
 add_test(NAME isocontrol COMMAND kvm-assistant-test-isocontrol)
-
-add_executable(kvm-assistant-test-uitokens
-    test_uitokens.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/uitokens.cpp
-)
-target_include_directories(kvm-assistant-test-uitokens PRIVATE ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(kvm-assistant-test-uitokens PRIVATE Qt6::Core)
-add_test(NAME uitokens COMMAND kvm-assistant-test-uitokens)
 
 add_executable(kvm-assistant-test-startup-sequence
     test_startup_sequence.cpp
@@ -208,7 +191,7 @@ add_executable(kvm-assistant-test-vmlistmodel
     ${CMAKE_SOURCE_DIR}/src/base/vmorganization.cpp
 )
 target_include_directories(kvm-assistant-test-vmlistmodel PRIVATE ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(kvm-assistant-test-vmlistmodel PRIVATE Qt6::Core)
+target_link_libraries(kvm-assistant-test-vmlistmodel PRIVATE Qt6::Core Qt6::Test)
 add_test(NAME vmlistmodel COMMAND kvm-assistant-test-vmlistmodel)
 
 add_executable(kvm-assistant-test-libvirtservice
@@ -480,19 +463,6 @@ target_include_directories(kvm-assistant-test-clonelogic PRIVATE ${CMAKE_SOURCE_
 target_link_libraries(kvm-assistant-test-clonelogic PRIVATE Qt6::Core)
 add_test(NAME clonelogic COMMAND kvm-assistant-test-clonelogic)
 
-# ---- M1-⑨ 版本检测与升级纯逻辑 ----
-add_executable(kvm-assistant-test-versioninfo
-    test_versioninfo.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/versioninfo.cpp
-    ${CMAKE_SOURCE_DIR}/src/base/envdetector.cpp
-)
-target_include_directories(kvm-assistant-test-versioninfo PRIVATE ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(kvm-assistant-test-versioninfo PRIVATE
-    Qt6::Core
-    PkgConfig::LIBVIRT
-)
-add_test(NAME versioninfo COMMAND kvm-assistant-test-versioninfo)
-
 add_executable(kvm-assistant-test-isoimport
     test_isoimport.cpp
     ${CMAKE_SOURCE_DIR}/src/base/libvirtwriter.cpp
@@ -592,6 +562,7 @@ if(TARGET kvm-assistant-core)
         ${CMAKE_SOURCE_DIR}/src/view/vmcontroller.cpp
         ${CMAKE_SOURCE_DIR}/src/view/configtransaction.cpp
         ${CMAKE_SOURCE_DIR}/src/view/configcontroller.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/systemfiledialog.cpp
         ${CMAKE_SOURCE_DIR}/src/view/snapshotcontroller.cpp
         ${CMAKE_SOURCE_DIR}/src/view/storagecontroller.cpp
         ${CMAKE_SOURCE_DIR}/src/view/isocontroller.cpp
@@ -605,7 +576,7 @@ if(TARGET kvm-assistant-core)
     target_include_directories(kvm-assistant-qml-matrix PRIVATE ${CMAKE_SOURCE_DIR}/src)
     target_link_libraries(kvm-assistant-qml-matrix PRIVATE
         kvm-assistant-core
-        Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Test Qt6::Network
+        Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Test Qt6::Network Qt6::DBus
         Dtk6::Core Dtk6::Gui Dtk6::Declarative
         PkgConfig::LIBVIRT PkgConfig::LIBOSINFO
     )
@@ -617,7 +588,10 @@ if(TARGET kvm-assistant-core)
     add_test(NAME qml-matrix COMMAND kvm-assistant-qml-matrix)
     set_tests_properties(qml-matrix PROPERTIES
         TIMEOUT 90
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu:/lib/x86_64-linux-gnu;XDG_DATA_HOME=${CMAKE_BINARY_DIR}/tmp-xdg-data;XDG_CONFIG_HOME=${CMAKE_BINARY_DIR}/tmp-xdg-config"
+        # 阶段 3：对象树断言不依赖 Chameleon 视觉；DTK ScrollBar.qml 在 offscreen 退出阶段
+        # 有延迟求值竞态（Chameleon 特有），故本测试固定 Basic 样式；视觉验证仍由
+        # qml-theme-probe 使用 Chameleon 完成。
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_QUICK_CONTROLS_STYLE=Basic;QML_DISABLE_DISK_CACHE=1;LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu:/lib/x86_64-linux-gnu;XDG_DATA_HOME=${CMAKE_BINARY_DIR}/tmp-xdg-data;XDG_CONFIG_HOME=${CMAKE_BINARY_DIR}/tmp-xdg-config"
     )
 
     # 2.0.0 P3：配置/快照控制器逻辑测试（覆盖原 VmDetailPage 六分节语义）。
@@ -625,13 +599,14 @@ if(TARGET kvm-assistant-core)
         test_configcontroller.cpp
         ${CMAKE_SOURCE_DIR}/src/view/configtransaction.cpp
         ${CMAKE_SOURCE_DIR}/src/view/configcontroller.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/systemfiledialog.cpp
         ${CMAKE_SOURCE_DIR}/src/view/snapshotcontroller.cpp
         ${CMAKE_SOURCE_DIR}/src/view/vmlistmodel.cpp
     )
     target_include_directories(kvm-assistant-test-configcontroller PRIVATE ${CMAKE_SOURCE_DIR}/src)
     target_link_libraries(kvm-assistant-test-configcontroller PRIVATE
         kvm-assistant-core
-        Qt6::Core Qt6::Test Qt6::Network
+        Qt6::Core Qt6::Test Qt6::Network Qt6::DBus
         PkgConfig::LIBVIRT PkgConfig::LIBOSINFO
     )
     add_test(NAME configcontroller COMMAND kvm-assistant-test-configcontroller)
@@ -748,6 +723,7 @@ if(TARGET kvm-assistant-core)
         ${CMAKE_SOURCE_DIR}/src/view/vmcontroller.cpp
         ${CMAKE_SOURCE_DIR}/src/view/configtransaction.cpp
         ${CMAKE_SOURCE_DIR}/src/view/configcontroller.cpp
+        ${CMAKE_SOURCE_DIR}/src/view/systemfiledialog.cpp
         ${CMAKE_SOURCE_DIR}/src/view/snapshotcontroller.cpp
         ${CMAKE_SOURCE_DIR}/src/view/storagecontroller.cpp
         ${CMAKE_SOURCE_DIR}/src/view/isocontroller.cpp
@@ -765,7 +741,7 @@ if(TARGET kvm-assistant-core)
         KVM_QM_DIR="${CMAKE_BINARY_DIR}/src/translations")
     target_link_libraries(kvm-assistant-qml-theme-probe PRIVATE
         kvm-assistant-core
-        Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Test Qt6::Network
+        Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Test Qt6::Network Qt6::DBus
         Dtk6::Core Dtk6::Gui Dtk6::Declarative
         PkgConfig::LIBVIRT PkgConfig::LIBOSINFO
     )
@@ -777,7 +753,7 @@ if(TARGET kvm-assistant-core)
     add_test(NAME qml-theme-probe COMMAND kvm-assistant-qml-theme-probe)
     set_tests_properties(qml-theme-probe PROPERTIES
         TIMEOUT 90
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu:/lib/x86_64-linux-gnu;XDG_DATA_HOME=${CMAKE_BINARY_DIR}/tmp-xdg-data-probe;XDG_CONFIG_HOME=${CMAKE_BINARY_DIR}/tmp-xdg-config-probe"
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QT_QUICK_CONTROLS_STYLE=Chameleon;QML_DISABLE_DISK_CACHE=1;LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu:/lib/x86_64-linux-gnu;XDG_DATA_HOME=${CMAKE_BINARY_DIR}/tmp-xdg-data-probe;XDG_CONFIG_HOME=${CMAKE_BINARY_DIR}/tmp-xdg-config-probe"
     )
 
     # 2.0.0 真机端对：真实 SPICE 连接/认证/输入/截图（仅有 SPICE 开发包时构建；
@@ -794,4 +770,27 @@ if(TARGET kvm-assistant-core)
         add_test(NAME spice-real COMMAND kvm-assistant-test-spice-real)
         set_tests_properties(spice-real PROPERTIES TIMEOUT 60)
     endif()
+endif()
+
+# ISO 访问权限检测与 ACL 授权（QEMU 只读最小权限）。
+add_executable(kvm-assistant-test-isoaccess
+    test_isoaccess.cpp
+    ${CMAKE_SOURCE_DIR}/src/base/isoaccess.cpp
+)
+target_include_directories(kvm-assistant-test-isoaccess PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_link_libraries(kvm-assistant-test-isoaccess PRIVATE Qt6::Core)
+add_test(NAME isoaccess COMMAND kvm-assistant-test-isoaccess)
+
+# 阶段 3：Tokens 对比度门禁（亮/暗 × 表面/语义底/主按钮/选中态，WCAG 2.1 AA ≥ 4.5:1）。
+find_program(KVM_PYTHON3 python3)
+if(KVM_PYTHON3)
+    add_test(NAME tokens-contrast
+        COMMAND ${KVM_PYTHON3} ${CMAKE_SOURCE_DIR}/tests/check_contrast.py
+                ${CMAKE_SOURCE_DIR}/src/qml/components/Tokens.qml)
+endif()
+find_program(KVM_PYTHON3_COLORS python3)
+if(KVM_PYTHON3_COLORS)
+    add_test(NAME qml-no-hardcoded-colors
+        COMMAND ${KVM_PYTHON3_COLORS} ${CMAKE_SOURCE_DIR}/tests/check_no_hardcoded_colors.py
+                ${CMAKE_SOURCE_DIR}/src/qml)
 endif()

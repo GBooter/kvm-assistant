@@ -60,6 +60,10 @@ private slots:
     void test_confirmForceOffSetting();
     void test_libraryVisibility();
     void test_libraryTreeRendering();
+    void test_libraryFolderTreeActions();
+    void test_libraryTreeDragDropToFolder();
+    void test_qmlInternalDragProbe();
+    void test_libraryResizableAndAdaptive();
     void test_tabsRules();
     void test_tabBarRendering();
     void test_envReadyToggle();
@@ -67,6 +71,7 @@ private slots:
     void test_snapshotManager();
     void test_snapshotClone();
     void test_storageToolPage();
+    void test_isoLibraryEmptyStates();
     void test_isoToolPage();
     void test_envManagerPage();
     void test_createWizard();
@@ -84,6 +89,9 @@ private slots:
     void test_shortcuts();
     void test_statusBar();
     void test_consoleView();
+    void test_vmShutdownKeepsAppOpen();
+    void test_switchHomeAndCloseVmTabKeepsConsoleSafe();
+    void test_configDialogRunningStateGating();
 
 private:
     QObject *obj(const QString &objectName) const;
@@ -216,7 +224,7 @@ void TestQmlMatrix::initTestCase()
     // 与 main_qml 保持一致的 QSettings 身份（否则默认 "Unknown Organization" 路径可能写入失败）。
     QCoreApplication::setOrganizationName(QStringLiteral("kvmassistant"));
     QCoreApplication::setApplicationName(QStringLiteral("kvm-assistant"));
-    QCoreApplication::setApplicationVersion(QStringLiteral("2.0.0"));
+    QCoreApplication::setApplicationVersion(QStringLiteral(APP_VERSION));
     m_shell = new ShellState(this);
     m_config = new AppConfig(this);
     m_libvirt = new LibvirtService(this); // 不 start()：纯离屏断言，不连接 libvirtd
@@ -231,8 +239,15 @@ void TestQmlMatrix::initTestCase()
         settings.remove(QStringLiteral("iso/favorites"));
         settings.remove(QStringLiteral("iso/recent"));
         settings.remove(QStringLiteral("iso/extraDirs"));
+        settings.remove(QStringLiteral("iso/scanDirsInitialized"));
     }
     QVERIFY(m_isoDir.isValid());
+    // 模拟 ISO 库目录对 QEMU 用户可读（实际库目录权限由授权流程保证）。
+    QFile::setPermissions(m_isoDir.path(),
+                          QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                              | QFileDevice::ExeOwner | QFileDevice::ReadGroup
+                              | QFileDevice::ExeGroup | QFileDevice::ReadOther
+                              | QFileDevice::ExeOther);
     m_isoWinPath = m_isoDir.filePath(QStringLiteral("Win11_Qml.iso"));
     m_isoLinuxPath = m_isoDir.filePath(QStringLiteral("ubuntu-qml.iso"));
     {
@@ -240,10 +255,14 @@ void TestQmlMatrix::initTestCase()
         QVERIFY(win.open(QIODevice::WriteOnly));
         win.write(QByteArray(2048, 'w'));
         win.close();
+        QFile::setPermissions(m_isoWinPath, QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                                           | QFileDevice::ReadGroup | QFileDevice::ReadOther);
         QFile linux(m_isoLinuxPath);
         QVERIFY(linux.open(QIODevice::WriteOnly));
         linux.write(QByteArray("abc"));
         linux.close();
+        QFile::setPermissions(m_isoLinuxPath, QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                                             | QFileDevice::ReadGroup | QFileDevice::ReadOther);
     }
     m_storageCtl = new StorageController(m_libvirt, nullptr, this);
     m_isoCtl = new IsoController(m_libvirt, nullptr, this);
@@ -454,23 +473,33 @@ void TestQmlMatrix::test_toolbarPowerDropdown()
     QObject *toolbar = obj(QStringLiteral("mainToolBar"));
     QObject *powerRoot = obj(QStringLiteral("mainPowerButton"));
     QObject *powerBtn = obj(QStringLiteral("powerMainButton"));
-    QVERIFY2(toolbar != nullptr && powerRoot != nullptr && powerBtn != nullptr,
-             "toolbar / power dropdown controls should exist");
+    QObject *libraryToggle = obj(QStringLiteral("toolLibrary"));
+    QVERIFY2(toolbar != nullptr && powerRoot != nullptr && powerBtn != nullptr
+             && libraryToggle != nullptr,
+             "toolbar / library toggle / power dropdown controls should exist");
 
-    // §7.3-2：工具栏不存在「库」切换按钮。
-    for (QObject *child : toolbar->findChildren<QObject *>()) {
-        const QString name = child->objectName().toLower();
-        QVERIFY2(!name.contains(QStringLiteral("library")),
-                 qPrintable(QStringLiteral("toolbar must not contain library button: ") + name));
-    }
-
-    // 首控件为电源下拉（布局第一个可视子项即 PowerButton 根）。
+    // 工具栏最左侧提供「显示/隐藏库」按钮，紧邻其右为统一的「电源控制」按钮。
     auto *toolbarItem = qobject_cast<QQuickItem *>(toolbar);
     QVERIFY(toolbarItem != nullptr);
     QVERIFY(!toolbarItem->childItems().isEmpty());
     QQuickItem *layout = toolbarItem->childItems().first();
     QVERIFY(!layout->childItems().isEmpty());
-    QCOMPARE(layout->childItems().first()->objectName(), QStringLiteral("mainPowerButton"));
+    QCOMPARE(layout->childItems().first()->objectName(), QStringLiteral("toolLibrary"));
+    QCOMPARE(layout->childItems().at(1)->objectName(), QStringLiteral("mainPowerButton"));
+    QCOMPARE(libraryToggle->property("text").toString(), QStringLiteral("库"));
+    QCOMPARE(libraryToggle->property("iconName").toString(), QStringLiteral("sidebar-hide"));
+    QCOMPARE(libraryToggle->property("checked").toBool(), m_shell->libraryVisible());
+    QVERIFY(QMetaObject::invokeMethod(libraryToggle, "clicked"));
+    QTRY_VERIFY(!m_shell->libraryVisible());
+    QTRY_VERIFY(!libraryToggle->property("checked").toBool());
+    QTRY_COMPARE(libraryToggle->property("iconName").toString(), QStringLiteral("sidebar-show"));
+    QVERIFY(QMetaObject::invokeMethod(libraryToggle, "clicked"));
+    QTRY_VERIFY(m_shell->libraryVisible());
+    QTRY_VERIFY(libraryToggle->property("checked").toBool());
+    QTRY_COMPARE(libraryToggle->property("iconName").toString(), QStringLiteral("sidebar-hide"));
+
+    // 电源控制为单一整按钮（无拆分的下拉箭头），文案固定为「电源控制」。
+    QVERIFY(obj(QStringLiteral("powerMenuArrow")) == nullptr);
 
     // 动作模型来自权威 powercontrol（9 项），含强制关机/强制重启危险项。
     PowerModel *powerModel = m_shell->powerActions();
@@ -479,24 +508,28 @@ void TestQmlMatrix::test_toolbarPowerDropdown()
     QVERIFY(powerActionDanger(QStringLiteral("forcereboot")));
     QVERIFY(powerActionDanger(QStringLiteral("abortstate")));
 
-    // 无选中 VM：整组禁用（QML 由 Shell.selectedDomain 驱动）。
+    // 无选中 VM：按钮禁用（不弹出无意义菜单）。
     m_shell->selectDomain(QString());
     QTRY_VERIFY(!powerBtn->property("enabled").toBool());
-    QCOMPARE(powerBtn->property("text").toString(), QStringLiteral("启动"));
+    QCOMPARE(powerBtn->property("text").toString(), QStringLiteral("电源控制"));
+    QVERIFY2(!powerBtn->property("highlighted").toBool(),
+             "disabled power button must not look like an active primary button");
 
-    // 选中已关机 VM：主按钮显示「启动」，下拉仅「启动」可用。
+    // 选中已关机 VM：按钮文案仍为「电源控制」，下拉仅「启动」可用。
     m_shell->selectDomain(QStringLiteral("win10"));
     QTRY_COMPARE(m_shell->activeVmPowerState(), QStringLiteral("shutoff"));
     QCOMPARE(m_shell->powerDefaultAction(), QStringLiteral("start"));
     QTRY_VERIFY(powerBtn->property("enabled").toBool());
-    QTRY_COMPARE(powerBtn->property("text").toString(), QStringLiteral("启动"));
+    QTRY_COMPARE(powerBtn->property("text").toString(), QStringLiteral("电源控制"));
+    QTRY_VERIFY(powerBtn->property("highlighted").toBool());
+    QVERIFY(!powerBtn->property("danger").toBool());
     QCOMPARE(enabledPowerIds(), QStringList({QStringLiteral("start")}));
 
-    // 选中运行中 VM：主按钮「关机」；正常关机/强制关机/重启/强制重启/暂停/保存状态可用。
+    // 选中运行中 VM：按钮文案保持统一；正常关机/强制关机/重启/强制重启/暂停/保存状态可用。
     m_shell->selectDomain(QStringLiteral("ubuntu"));
     QTRY_COMPARE(m_shell->activeVmPowerState(), QStringLiteral("running"));
     QCOMPARE(m_shell->powerDefaultAction(), QStringLiteral("shutdown"));
-    QTRY_COMPARE(powerBtn->property("text").toString(), QStringLiteral("关机"));
+    QTRY_COMPARE(powerBtn->property("text").toString(), QStringLiteral("电源控制"));
     QCOMPARE(enabledPowerIds(),
              QStringList({QStringLiteral("shutdown"), QStringLiteral("reboot"),
                           QStringLiteral("pause"), QStringLiteral("forceoff"),
@@ -505,12 +538,12 @@ void TestQmlMatrix::test_toolbarPowerDropdown()
     QVERIFY(!powerActionEnabled(QStringLiteral("restorestate")));
     QVERIFY(!powerActionEnabled(QStringLiteral("abortstate")));
 
-    // 已暂停：主按钮显示「继续」，暂停项语义切换为继续。
+    // 已暂停：按钮文案保持统一，暂停项语义切换为继续。
     feedSnapshot({makeDomain(QStringLiteral("win10"), vmstate::PowerState::Shutoff, 4, 8192),
                   makeDomain(QStringLiteral("ubuntu"), vmstate::PowerState::Paused, 2, 4096)});
     QTRY_COMPARE(m_shell->activeVmPowerState(), QStringLiteral("paused"));
     QCOMPARE(m_shell->powerDefaultAction(), QStringLiteral("resume"));
-    QTRY_COMPARE(powerBtn->property("text").toString(), QStringLiteral("继续"));
+    QTRY_COMPARE(powerBtn->property("text").toString(), QStringLiteral("电源控制"));
     {
         bool pauseLabelIsResume = false;
         for (int i = 0; i < powerModel->rowCount(); ++i) {
@@ -524,6 +557,37 @@ void TestQmlMatrix::test_toolbarPowerDropdown()
         QVERIFY2(pauseLabelIsResume, "paused state: pause action label should be 继续");
     }
     QVERIFY(powerActionEnabled(QStringLiteral("resume")) == false); // 9 项模型由 Pause 单向切换
+
+    // 异常态（Crashed）：点击电源控制按钮展开下拉列表，不直接执行危险动作；选择强制关机仍走二次确认。
+    feedSnapshot({makeDomain(QStringLiteral("win10"), vmstate::PowerState::Shutoff, 4, 8192),
+                  makeDomain(QStringLiteral("ubuntu"), vmstate::PowerState::Crashed, 2, 4096)});
+    QTRY_COMPARE(m_shell->activeVmPowerState(), QStringLiteral("crashed"));
+    QCOMPARE(m_shell->powerDefaultAction(), QStringLiteral("forceoff"));
+    QTRY_VERIFY(powerBtn->property("enabled").toBool());
+    QTRY_COMPARE(powerBtn->property("text").toString(), QStringLiteral("电源控制"));
+    {
+        QSignalSpy crashSpy(m_shell, &ShellState::powerActionInvoked);
+        QObject *globalConfirm = obj(QStringLiteral("globalConfirmDialog"));
+        QVERIFY(globalConfirm != nullptr);
+        QVERIFY(QMetaObject::invokeMethod(powerBtn, "clicked"));
+        QObject *powerMenu = obj(QStringLiteral("powerMenu"));
+        QVERIFY(powerMenu != nullptr);
+        QTRY_VERIFY(powerMenu->property("visible").toBool());
+        QTRY_VERIFY(obj(QStringLiteral("powerAction_forceoff")) != nullptr);
+        QCOMPARE(crashSpy.count(), 0);
+        QVERIFY(QMetaObject::invokeMethod(powerMenu, "requestAction",
+                                          Q_ARG(QVariant, QStringLiteral("forceoff")),
+                                          Q_ARG(QVariant, true)));
+        QTRY_VERIFY(globalConfirm->property("visible").toBool());
+        QCOMPARE(globalConfirm->property("pendingActionId").toString(), QStringLiteral("forceoff"));
+        QVERIFY(globalConfirm->property("message").toString().contains(QStringLiteral("未保存")));
+        QCOMPARE(crashSpy.count(), 0);
+        QObject *cancel = obj(QStringLiteral("confirmCancel"));
+        QVERIFY(cancel != nullptr);
+        QVERIFY(QMetaObject::invokeMethod(cancel, "clicked"));
+        QTRY_VERIFY(!globalConfirm->property("visible").toBool());
+        QCOMPARE(crashSpy.count(), 0);
+    }
 
     // 恢复运行中快照并测试危险项二次确认（Cancel 不执行 / 确认才调用）。
     feedSnapshot({makeDomain(QStringLiteral("win10"), vmstate::PowerState::Shutoff, 4, 8192),
@@ -769,12 +833,12 @@ void TestQmlMatrix::test_libraryTreeRendering()
     QTRY_VERIFY(obj(QStringLiteral("libVm_ubuntu")) != nullptr);
     QTRY_VERIFY(obj(QStringLiteral("libVm_win10")) != nullptr);
 
-    // 树行实际渲染文字：本机 / 全部虚拟机 / VM 名称（delegate 用 modelData 读取）。
+    // 树行实际渲染文字：计算机 / 全部虚拟机 / VM 名称（delegate 用 modelData 读取）。
     QObject *machineRow = nullptr;
     QObject *machineLabel = nullptr;
     for (QObject *o : childrenByPrefix(QStringLiteral("libNode_machine_"))) {
         QObject *lbl = o->findChild<QObject *>(QStringLiteral("treeGroupLabel"));
-        if (lbl && lbl->property("text").toString() == QStringLiteral("本机")) {
+        if (lbl && lbl->property("text").toString() == QStringLiteral("计算机")) {
             machineRow = o;
             machineLabel = lbl;
             break;
@@ -803,7 +867,10 @@ void TestQmlMatrix::test_libraryTreeRendering()
     QVERIFY(QTest::qWaitForWindowExposed(win));
     QTest::qWait(150); // 等离屏窗口布局稳定后再取行坐标
 
-    // 每次点击前重新取行对象与场景坐标（窗口布局可能随首帧/事件处理微调）。
+    // 底部固定“新建文件夹”行已移除，改为右键菜单入口。
+    QVERIFY2(obj(QStringLiteral("libNewFolderRow")) == nullptr,
+             "bottom new-folder row should be removed");
+
     auto rowCenter = [this](const QString &name) -> QPoint {
         QObject *row = obj(name);
         auto *item = qobject_cast<QQuickItem *>(row);
@@ -811,6 +878,42 @@ void TestQmlMatrix::test_libraryTreeRendering()
             return QPoint();
         return item->mapToScene(QPointF(item->width() / 2.0, item->height() / 2.0)).toPoint();
     };
+
+    // 回归：点击文件夹行后委托不能跳回 y=0；再次点击可收起/展开，且不折叠其他分组。
+    QObject *allFolderRow = obj(QStringLiteral("libNode_folder___all__"));
+    QVERIFY2(allFolderRow != nullptr, "全部虚拟机 row object should exist");
+    auto *allFolderItem = qobject_cast<QQuickItem *>(allFolderRow);
+    QVERIFY(allFolderItem != nullptr && allFolderItem->y() > 0);
+    QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, rowCenter(QStringLiteral("libNode_folder___all__")));
+    QTRY_VERIFY(obj(QStringLiteral("libVm_ubuntu")) == nullptr);
+    QVERIFY(!m_vm->isFolderExpanded(QStringLiteral("__all__")));
+    allFolderRow = obj(QStringLiteral("libNode_folder___all__"));
+    QVERIFY(allFolderRow != nullptr);
+    allFolderItem = qobject_cast<QQuickItem *>(allFolderRow);
+    QVERIFY2(allFolderItem != nullptr && allFolderItem->y() > 0,
+             "folder row should keep its ListView position after click");
+    QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, rowCenter(QStringLiteral("libNode_folder___all__")));
+    QTRY_VERIFY(obj(QStringLiteral("libVm_ubuntu")) != nullptr);
+    QVERIFY(m_vm->isFolderExpanded(QStringLiteral("__all__")));
+
+    // 空白区域右键 → “新建文件夹…”菜单 → 打开新建文件夹对话框。
+    QObject *blank = obj(QStringLiteral("libraryTreeBlank"));
+    QVERIFY2(blank != nullptr, "tree blank right-click area should exist");
+    auto *blankItem = qobject_cast<QQuickItem *>(blank);
+    QVERIFY(blankItem != nullptr && blankItem->height() > 0);
+    QTest::mouseClick(win, Qt::RightButton, Qt::NoModifier,
+                      blankItem->mapToScene(QPointF(blankItem->width() / 2.0,
+                                                    blankItem->height() / 2.0)).toPoint());
+    QObject *treeMenu = obj(QStringLiteral("libraryTreeMenu"));
+    QTRY_VERIFY(treeMenu != nullptr && treeMenu->property("visible").toBool());
+    QVERIFY(obj(QStringLiteral("libTreeAction_newFolder")) != nullptr);
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("libTreeAction_newFolder")),
+                                      "clicked"));
+    QObject *newFolderDlg = obj(QStringLiteral("vmActionDialogHost"));
+    QTRY_VERIFY(newFolderDlg != nullptr && newFolderDlg->property("visible").toBool());
+    QCOMPARE(newFolderDlg->property("action").toString(), QStringLiteral("newFolder"));
+    newFolderDlg->setProperty("visible", false);
+    QTRY_VERIFY(!newFolderDlg->property("visible").toBool());
 
     // 单击行 → 选中 VM。
     QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier, rowCenter(QStringLiteral("libVm_ubuntu")));
@@ -839,6 +942,444 @@ void TestQmlMatrix::test_libraryTreeRendering()
     QCOMPARE(m_shell->currentTab(), QStringLiteral("vm:ubuntu"));
     m_shell->closeTab(QStringLiteral("vm:ubuntu"));
     QTRY_COMPARE(m_shell->tabs().size(), 1);
+}
+
+void TestQmlMatrix::test_libraryFolderTreeActions()
+{
+    auto *win = qobject_cast<QQuickWindow *>(m_root);
+    QVERIFY(win != nullptr);
+    feedSnapshot({makeDomain(QStringLiteral("win10"), vmstate::PowerState::Shutoff, 4, 8192),
+                  makeDomain(QStringLiteral("ubuntu"), vmstate::PowerState::Running, 2, 4096)});
+    m_shell->setLibraryFilter(QString());
+    m_shell->setLibraryVisible(true);
+    QTest::qWait(80);
+
+    const QString folderA = QStringLiteral("办公");
+    const QString folderB = QStringLiteral("实验");
+    QCOMPARE(m_vm->createFolder(folderA), QString());
+    QCOMPARE(m_vm->createFolder(folderB), QString());
+    m_vm->moveVmToFolder(QStringLiteral("win10"), folderA);
+    m_vm->moveVmToFolder(QStringLiteral("ubuntu"), folderB);
+    QTRY_VERIFY(obj(QStringLiteral("libNode_folder_") + folderA) != nullptr);
+    QTRY_VERIFY(obj(QStringLiteral("libNode_folder_") + folderB) != nullptr);
+
+    // 新建文件夹默认展开，且多个文件夹可同时展开（互不折叠）。
+    QVERIFY(m_vm->isFolderExpanded(folderA));
+    QVERIFY(m_vm->isFolderExpanded(folderB));
+    QTRY_VERIFY(obj(QStringLiteral("libVm_") + folderA + QStringLiteral("_win10")) != nullptr);
+    QTRY_VERIFY(obj(QStringLiteral("libVm_") + folderB + QStringLiteral("_ubuntu")) != nullptr);
+
+    auto rowCenter = [this](const QString &name) -> QPoint {
+        QObject *row = obj(name);
+        auto *item = qobject_cast<QQuickItem *>(row);
+        if (!item)
+            return QPoint();
+        return item->mapToScene(QPointF(item->width() / 2.0, item->height() / 2.0)).toPoint();
+    };
+
+    // 点击已展开文件夹 → 收起自身，不影响其他文件夹。
+    QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier,
+                      rowCenter(QStringLiteral("libNode_folder_") + folderA));
+    QTRY_VERIFY(obj(QStringLiteral("libVm_") + folderA + QStringLiteral("_win10")) == nullptr);
+    QVERIFY(!m_vm->isFolderExpanded(folderA));
+    QVERIFY(m_vm->isFolderExpanded(folderB));
+    QVERIFY2(obj(QStringLiteral("libVm_") + folderB + QStringLiteral("_ubuntu")) != nullptr,
+             "collapsing one folder must not collapse another expanded folder");
+
+    // 再次点击 → 重新展开。
+    QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier,
+                      rowCenter(QStringLiteral("libNode_folder_") + folderA));
+    QTRY_VERIFY(obj(QStringLiteral("libVm_") + folderA + QStringLiteral("_win10")) != nullptr);
+    QVERIFY(m_vm->isFolderExpanded(folderA));
+    QVERIFY(m_vm->isFolderExpanded(folderB));
+
+    // 点击另一个文件夹 → 折叠它自己，前一个保持展开。
+    QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier,
+                      rowCenter(QStringLiteral("libNode_folder_") + folderB));
+    QTRY_VERIFY(obj(QStringLiteral("libVm_") + folderB + QStringLiteral("_ubuntu")) == nullptr);
+    QVERIFY(m_vm->isFolderExpanded(folderA));
+    QVERIFY(!m_vm->isFolderExpanded(folderB));
+    QVERIFY2(obj(QStringLiteral("libVm_") + folderA + QStringLiteral("_win10")) != nullptr,
+             "collapsing another folder must not collapse the first folder");
+
+    // 右键文件夹：菜单应出现在指针右下方（不能被夹回 252px 库宽度内），
+    // 并提供“新建虚拟机 / 新建子文件夹 / 删除文件夹”。
+    QObject *folderARow = obj(QStringLiteral("libNode_folder_") + folderA);
+    auto *folderAItem = qobject_cast<QQuickItem *>(folderARow);
+    QVERIFY(folderAItem != nullptr);
+    const QPointF clickLocal(folderAItem->width() * 0.7, folderAItem->height() / 2.0);
+    QTest::mouseClick(win, Qt::RightButton, Qt::NoModifier,
+                      folderAItem->mapToScene(clickLocal).toPoint());
+    QObject *treeMenu = obj(QStringLiteral("libraryTreeMenu"));
+    QTRY_VERIFY(treeMenu != nullptr && treeMenu->property("visible").toBool());
+    auto *libraryItem = qobject_cast<QQuickItem *>(obj(QStringLiteral("libraryPanel")));
+    QVERIFY(libraryItem != nullptr);
+    const QPointF clickInRoot = libraryItem->mapFromScene(folderAItem->mapToScene(clickLocal));
+    QVERIFY2(treeMenu->property("x").toDouble() >= clickInRoot.x() - 2.0,
+             "context menu should open to the right of the pointer");
+    QVERIFY2(treeMenu->property("y").toDouble() >= clickInRoot.y() - 2.0,
+             "context menu should open below the pointer");
+    QVERIFY2(treeMenu->property("x").toDouble() > 100.0,
+             "context menu must not be clamped inside the 252px library");
+    QObject *newVmAction = obj(QStringLiteral("libTreeAction_newVm"));
+    QVERIFY(newVmAction != nullptr && newVmAction->property("visible").toBool());
+    QObject *newSubFolderAction = obj(QStringLiteral("libTreeAction_newFolder"));
+    QVERIFY(newSubFolderAction != nullptr && newSubFolderAction->property("visible").toBool());
+
+    // 右键 → 新建虚拟机：向导应预选该文件夹。
+    QVERIFY(QMetaObject::invokeMethod(newVmAction, "clicked"));
+    QObject *wizard = obj(QStringLiteral("createWizardHost"));
+    QTRY_VERIFY(wizard != nullptr && wizard->property("visible").toBool());
+    QCOMPARE(m_wizardCtl->folder(), folderA);
+    wizard->setProperty("visible", false);
+    QTRY_VERIFY(!wizard->property("visible").toBool());
+
+    // 右键 → 新建子文件夹：对话框带父文件夹，创建后嵌套显示在父文件夹下。
+    QTest::mouseClick(win, Qt::RightButton, Qt::NoModifier,
+                      rowCenter(QStringLiteral("libNode_folder_") + folderA));
+    QTRY_VERIFY(treeMenu != nullptr && treeMenu->property("visible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("libTreeAction_newFolder")), "clicked"));
+    QObject *actionDlg = obj(QStringLiteral("vmActionDialogHost"));
+    QTRY_VERIFY(actionDlg != nullptr && actionDlg->property("visible").toBool());
+    QCOMPARE(actionDlg->property("action").toString(), QStringLiteral("newFolder"));
+    QCOMPARE(actionDlg->property("parentFolder").toString(), folderA);
+    const QString childFolder = QStringLiteral("子目录");
+    obj(QStringLiteral("vmActionFolderName"))->setProperty("text", childFolder);
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("vmActionConfirm")), "clicked"));
+    QTRY_VERIFY(!actionDlg->property("visible").toBool());
+    QTRY_VERIFY(obj(QStringLiteral("libNode_folder_") + childFolder) != nullptr);
+
+    auto *model = qobject_cast<VmListModel *>(m_vm->model());
+    QVERIFY(model != nullptr);
+    bool childParentOk = false;
+    for (const vmorg::Folder &f : model->organization().folders) {
+        if (f.name == childFolder && f.parent == folderA)
+            childParentOk = true;
+    }
+    QVERIFY2(childParentOk, "subfolder should persist parent folder");
+
+    // 子文件夹默认展开，虚拟机可归类到子文件夹；父文件夹收起只影响自身子树。
+    m_vm->moveVmToFolder(QStringLiteral("ubuntu"), childFolder);
+    QTRY_VERIFY(obj(QStringLiteral("libVm_") + childFolder + QStringLiteral("_ubuntu")) != nullptr);
+    QObject *childRow = obj(QStringLiteral("libNode_folder_") + childFolder);
+    auto *childItem = qobject_cast<QQuickItem *>(childRow);
+    auto *parentRowNow = qobject_cast<QQuickItem *>(obj(QStringLiteral("libNode_folder_") + folderA));
+    QVERIFY(childItem != nullptr && parentRowNow != nullptr);
+    QVERIFY(childItem->y() > parentRowNow->y());
+    QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier,
+                      rowCenter(QStringLiteral("libNode_folder_") + childFolder));
+    QTRY_VERIFY(obj(QStringLiteral("libVm_") + childFolder + QStringLiteral("_ubuntu")) == nullptr);
+    QVERIFY(!m_vm->isFolderExpanded(childFolder));
+    QVERIFY(m_vm->isFolderExpanded(folderA));
+    QTest::mouseClick(win, Qt::LeftButton, Qt::NoModifier,
+                      rowCenter(QStringLiteral("libNode_folder_") + childFolder));
+    QTRY_VERIFY(obj(QStringLiteral("libVm_") + childFolder + QStringLiteral("_ubuntu")) != nullptr);
+
+    // 同名规则：同一父级下重名仍拒绝；不同父级下允许同名（文件管理器语义）。
+    QVERIFY2(!m_vm->createFolder(folderA).isEmpty(),
+             "top-level duplicate sibling folder name should still be rejected");
+    const QString dupName = folderB; // 顶层已有“实验”，在 folderA 下再建“实验”应当允许
+    QVERIFY2(m_vm->createFolderIn(dupName, folderA).isEmpty(),
+             "same folder name under a different parent should be allowed");
+    QVERIFY2(!m_vm->createFolderIn(dupName, folderA).isEmpty(),
+             "duplicate sibling under the same parent should be rejected");
+    QString dupId;
+    for (const vmorg::Folder &f : model->organization().folders) {
+        if (f.name == dupName && f.parent == folderA)
+            dupId = vmorg::folderId(f);
+    }
+    QVERIFY2(!dupId.isEmpty() && dupId != dupName, "duplicate name needs a unique folder id");
+    QTRY_VERIFY(obj(QStringLiteral("libNode_folder_") + dupId) != nullptr);
+    QObject *dupLabel = obj(QStringLiteral("libNode_folder_") + dupId)
+                            ->findChild<QObject *>(QStringLiteral("treeGroupLabel"));
+    QVERIFY(dupLabel != nullptr);
+    QCOMPARE(dupLabel->property("text").toString(), dupName);
+    QVERIFY2(obj(QStringLiteral("libNode_folder_") + folderB) != nullptr,
+             "existing top-level folder with the same name must remain intact");
+
+    // 右键用户文件夹 → 删除文件夹 → 二次确认（递归包含子文件夹与虚拟机统计）。
+    QTest::mouseClick(win, Qt::RightButton, Qt::NoModifier,
+                      rowCenter(QStringLiteral("libNode_folder_") + folderA));
+    QTRY_VERIFY(treeMenu != nullptr && treeMenu->property("visible").toBool());
+    QObject *deleteAction = obj(QStringLiteral("libTreeAction_deleteFolder"));
+    QVERIFY(deleteAction != nullptr);
+    QVERIFY(QMetaObject::invokeMethod(deleteAction, "clicked"));
+    QObject *confirm = obj(QStringLiteral("libraryFolderDeleteConfirm"));
+    QTRY_VERIFY(confirm != nullptr && confirm->property("visible").toBool());
+    const QString confirmText = confirm->property("message").toString();
+    QVERIFY(confirmText.contains(folderA));
+    QVERIFY2(confirmText.contains(QStringLiteral("子文件夹")), "confirmation should mention subfolders");
+    QVERIFY2(confirmText.contains(QStringLiteral("虚拟机")), "confirmation should mention VMs");
+    QObject *confirmOk = confirm->findChild<QObject *>(QStringLiteral("confirmOk"));
+    QVERIFY(confirmOk != nullptr);
+    QVERIFY(QMetaObject::invokeMethod(confirmOk, "clicked"));
+    QTRY_VERIFY(obj(QStringLiteral("libNode_folder_") + folderA) == nullptr);
+    QTRY_VERIFY(obj(QStringLiteral("libNode_folder_") + childFolder) == nullptr);
+    QTRY_VERIFY(obj(QStringLiteral("libNode_folder_") + dupId) == nullptr);
+    QTRY_VERIFY(!confirm->property("visible").toBool());
+    QVERIFY2(obj(QStringLiteral("libNode_folder_") + folderB) != nullptr,
+             "deleting one branch must not remove a same-named folder in another branch");
+
+    const vmorg::Data org = model->organization();
+    bool folderFound = false;
+    for (const vmorg::Folder &f : org.folders) {
+        if (f.name == folderA || f.name == childFolder)
+            folderFound = true;
+    }
+    QVERIFY2(!folderFound, "deleted folder subtree should be removed from organization");
+    QVERIFY2(!org.assignments.contains(QStringLiteral("win10")),
+             "VM in deleted folder should move back to uncategorized without being deleted");
+    QVERIFY2(!org.assignments.contains(QStringLiteral("ubuntu")),
+             "VM in deleted subfolder should move back to uncategorized without being deleted");
+    QStringList remaining = model->domainNames();
+    QVERIFY(remaining.contains(QStringLiteral("win10")));
+    QVERIFY(remaining.contains(QStringLiteral("ubuntu")));
+    QVERIFY(!m_vm->isFolderExpanded(folderA));
+    QVERIFY(!m_vm->isFolderExpanded(childFolder));
+
+    // 清理另一个测试文件夹，避免影响其他用例。
+    QCOMPARE(m_vm->removeFolder(folderB), QString());
+    QTRY_VERIFY(obj(QStringLiteral("libNode_folder_") + folderB) == nullptr);
+}
+
+void TestQmlMatrix::test_libraryTreeDragDropToFolder()
+{
+    // 回归（2.0.18 真机反馈）：库树中把虚拟机拖到自建文件夹上无法归类。
+    // 此前 Drag.active/mimeData 挂在 MouseArea（该 item 不随 drag.target 移动），
+    // QML 内部拖拽的 DropArea 命中跟随携带 Drag.active 的 item 位置——它从未移动，
+    // 文件夹行的 DropArea 永远收不到 drop。修复后 Drag 附加属性移到被拖动的 rowItem。
+    // 本用例用真实鼠标序列（press → 分步 move → release）驱动 QML 拖拽链路。
+    auto *win = qobject_cast<QQuickWindow *>(m_root);
+    QVERIFY(win != nullptr);
+    feedSnapshot({makeDomain(QStringLiteral("win10"), vmstate::PowerState::Shutoff, 4, 8192),
+                  makeDomain(QStringLiteral("ubuntu"), vmstate::PowerState::Running, 2, 4096)});
+    m_shell->setLibraryFilter(QString());
+    m_shell->setLibraryVisible(true);
+    QTRY_VERIFY(obj(QStringLiteral("libVm_ubuntu")) != nullptr);
+
+    const QString folder = QStringLiteral("工作");
+    // 测试数据目录跨运行持久：先幂等清理上次残留（文件夹/归属），再建新。
+    m_vm->moveVmToFolder(QStringLiteral("ubuntu"), QString());
+    m_vm->removeFolder(folder);
+    QCOMPARE(m_vm->createFolder(folder), QString());
+    QTRY_VERIFY(obj(QStringLiteral("libNode_folder_") + folder) != nullptr);
+
+    auto rowCenter = [this](const QString &name) -> QPoint {
+        QObject *row = obj(name);
+        auto *item = qobject_cast<QQuickItem *>(row);
+        if (!item)
+            return QPoint();
+        return item->mapToScene(QPointF(item->width() / 2.0, item->height() / 2.0)).toPoint();
+    };
+    const QPoint from = rowCenter(QStringLiteral("libVm_ubuntu"));
+    const QPoint to = rowCenter(QStringLiteral("libNode_folder_") + folder);
+    QVERIFY(from != QPoint() && to != QPoint());
+    QVERIFY2(from != to, "drag source and target must be distinct rows");
+
+    QTest::mousePress(win, Qt::LeftButton, Qt::NoModifier, from);
+    QTest::qWait(60);
+    for (int i = 1; i <= 8; ++i) {
+        QTest::mouseMove(win, from + (to - from) * i / 8);
+        QTest::qWait(40);
+    }
+    QTest::mouseRelease(win, Qt::LeftButton, Qt::NoModifier, to);
+    QTest::qWait(120);
+
+    // 归类落库：assignments 指向文件夹，且树中出现文件夹内的 VM 行。
+    auto *model = qobject_cast<VmListModel *>(m_vm->model());
+    QVERIFY(model != nullptr);
+    const vmorg::Data org = model->organization();
+    QVERIFY2(org.assignments.value(QStringLiteral("ubuntu")) == folder,
+             "dropping a VM row onto a folder must assign it to that folder");
+    QTRY_VERIFY(obj(QStringLiteral("libVm_") + folder + QStringLiteral("_ubuntu")) != nullptr);
+
+    // 清理，避免影响其他用例。
+    m_vm->moveVmToFolder(QStringLiteral("ubuntu"), QString());
+    QCOMPARE(m_vm->removeFolder(folder), QString());
+}
+
+void TestQmlMatrix::test_qmlInternalDragProbe()
+{
+    // 最小 QML 内部拖拽探针：验证 QTest 鼠标序列能否驱动 Drag/DropArea 链路。
+    // 若本用例失败而真机拖拽正常，说明 offscreen+QTest 无法驱动内部拖拽（测试方法限制）。
+    QVERIFY(m_engine != nullptr);
+    QTemporaryDir probeDir;
+    const QString probePath = probeDir.filePath(QStringLiteral("dragprobe.qml"));
+    {
+        QFile f(probePath);
+        QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        f.write(R"QML(
+import QtQuick 2.15
+Item {
+    id: root
+    width: 500; height: 200
+    property string droppedText: ""
+    property bool entered: false
+    property int pressCount: 0
+    property int moveCount: 0
+    property bool dragActive: false
+    property bool dragSeenActive: false
+    property bool attachedSeenActive: false
+    property int attachedActiveEvents: 0
+    property int enterEvents: 0
+    property int dropAreaMoves: 0
+    property int dropEvents: 0
+    property real srcMaxX: 30
+    property point finalPos: "0,0"
+    Rectangle {
+        id: src
+        x: 30; y: 80; width: 40; height: 40; color: "red"
+        // 桥接属性有 NOTIFY：Drag.active 绑定它，变化会走 setActive -> start() -> DropArea 投递。
+        property bool held: false
+        onXChanged: root.srcMaxX = Math.max(root.srcMaxX, x)
+        Drag.active: src.held
+        Drag.mimeData: { "text/plain": "probe-vm" }
+        Drag.onActiveChanged: {
+            root.attachedActiveEvents += 1;
+            if (Drag.active) root.attachedSeenActive = true;
+        }
+        MouseArea {
+            id: ma
+            anchors.fill: parent
+            drag.target: src
+            drag.threshold: 5
+            onPressed: (mouse) => root.pressCount += 1
+            onPositionChanged: (mouse) => {
+                root.moveCount += 1;
+                root.dragActive = ma.drag.active;
+                if (ma.drag.active) root.dragSeenActive = true;
+                src.held = ma.drag.active;
+            }
+            onReleased: (mouse) => {
+                root.dragActive = ma.drag.active;
+                src.Drag.drop();   // 内部拖拽不会自动投递 drop，必须显式调用
+                src.held = false;
+            }
+        }
+    }
+    Rectangle {
+        x: 340; y: 60; width: 80; height: 80; color: "blue"
+        DropArea {
+            anchors.fill: parent
+            onEntered: { root.entered = true; root.enterEvents += 1 }
+            onPositionChanged: root.dropAreaMoves += 1
+            onDropped: function(drop) {
+                root.dropEvents += 1;
+                root.droppedText = drop.text;
+                console.log("PROBE onDropped text=", drop.text, "formats=", drop.hasText);
+            }
+        }
+    }
+}
+)QML");
+    }
+    QQmlComponent comp(m_engine, QUrl::fromLocalFile(probePath));
+    QTRY_COMPARE(comp.status(), QQmlComponent::Ready);
+    if (comp.isError())
+        QFAIL(qPrintable(comp.errorString()));
+    std::unique_ptr<QObject> probeRoot(comp.create());
+    QVERIFY(probeRoot != nullptr);
+    auto *win = qobject_cast<QQuickWindow *>(m_root);
+    QVERIFY(win != nullptr);
+    QQuickItem *probeItem = qobject_cast<QQuickItem *>(probeRoot.get());
+    QVERIFY(probeItem != nullptr);
+    probeItem->setParentItem(win->contentItem());
+    probeItem->setSize(QSizeF(win->width(), win->height()));
+    QTest::qWait(50);
+
+    // 探针内固定布局：src 位于 (30,80)-(70,120)，dst 位于 (400,60)-(480,140)。
+    // QTest::mouseMove 合成的 move 事件不带按键状态（NoButton），MouseArea 视为
+    // 悬停移动、drag 永不激活。改用 sendEvent 投递带 LeftButton 的完整
+    // press/move/release 序列（press 的 button 参数必须是 LeftButton）。
+    const QPoint from(50, 100);
+    const QPoint to(440, 100);
+    auto sendMouse = [win](QEvent::Type type, const QPoint &p,
+                           Qt::MouseButton button, Qt::MouseButtons buttons) {
+        QMouseEvent me(type, QPointF(p), QPointF(p), button, buttons, Qt::NoModifier);
+        QCoreApplication::sendEvent(win, &me);
+        QTest::qWait(20);
+    };
+    sendMouse(QEvent::MouseButtonPress, from, Qt::LeftButton, Qt::LeftButton);
+    QTest::qWait(60);
+    for (int i = 1; i <= 10; ++i) {
+        sendMouse(QEvent::MouseMove, from + (to - from) * i / 10,
+                  Qt::NoButton, Qt::LeftButton);
+        QTest::qWait(40);
+    }
+    sendMouse(QEvent::MouseButtonRelease, to, Qt::LeftButton, Qt::NoButton);
+    QTest::qWait(100);
+
+    qWarning() << "PROBE pressCount=" << probeRoot->property("pressCount").toInt()
+               << "moveCount=" << probeRoot->property("moveCount").toInt()
+               << "dragActive=" << probeRoot->property("dragActive").toBool() << "dragSeenActive=" << probeRoot->property("dragSeenActive").toBool()
+               << "attachedSeenActive=" << probeRoot->property("attachedSeenActive").toBool()
+               << "attachedActiveEvents=" << probeRoot->property("attachedActiveEvents").toInt()
+               << "finalPos=" << probeRoot->property("finalPos").toPointF()
+               << "enterEvents=" << probeRoot->property("enterEvents").toInt()
+               << "srcMaxX=" << probeRoot->property("srcMaxX").toReal()
+               << "dropEvents=" << probeRoot->property("dropEvents").toInt()
+               << "dropAreaMoves=" << probeRoot->property("dropAreaMoves").toInt()
+               << "entered=" << probeRoot->property("entered").toBool()
+               << "droppedText=" << probeRoot->property("droppedText").toString();
+
+    // 内部拖拽（dragType 默认 Internal）的 QQuickDragMimeData 不携带
+    // Drag.mimeData（drop.text 为空是 Qt 预期行为），数据须经 drop.source 传递——
+    // 该语义的端到端验证在 test_libraryTreeDragDropToFolder。本探针验证投递链路。
+    QVERIFY2(probeRoot->property("entered").toBool(), "DropArea should receive drag enter");
+    QVERIFY2(probeRoot->property("dropEvents").toInt() >= 1, "DropArea should receive drop");
+    probeItem->setParentItem(nullptr);
+}
+
+void TestQmlMatrix::test_libraryResizableAndAdaptive()
+{
+    auto *win = qobject_cast<QQuickWindow *>(m_root);
+    QVERIFY(win != nullptr);
+    feedSnapshot({makeDomain(QStringLiteral("win10"), vmstate::PowerState::Shutoff, 4, 8192)});
+    m_shell->setLibraryVisible(true);
+    QTest::qWait(80);
+
+    auto *lib = qobject_cast<QQuickItem *>(obj(QStringLiteral("libraryPanel")));
+    auto *ws = qobject_cast<QQuickItem *>(obj(QStringLiteral("workspaceTabs")));
+    auto *splitter = qobject_cast<QQuickItem *>(obj(QStringLiteral("librarySplitter")));
+    QVERIFY2(lib != nullptr && ws != nullptr && splitter != nullptr,
+             "library, splitter and workspace should exist");
+    QVERIFY(splitter->isVisible());
+    QCOMPARE(m_shell->libraryWidth(), 252);
+    const qreal wsBefore = ws->width();
+    const qreal totalBefore = lib->width() + ws->width();
+
+    // 调整库宽度：右侧工作区自适应增减，总宽度保持稳定。
+    m_shell->setLibraryWidth(340);
+    QTRY_COMPARE(qRound(lib->width()), 340);
+    QTRY_VERIFY(ws->width() < wsBefore - 50.0);
+    QVERIFY2(qAbs((lib->width() + ws->width()) - totalBefore) < 2.0,
+             "workspace should adapt to library width changes");
+    QCOMPARE(m_shell->libraryWidth(), 340);
+
+    // 宽度上下限。
+    m_shell->setLibraryWidth(50);
+    QCOMPARE(m_shell->libraryWidth(), 200);
+    QTRY_COMPARE(qRound(lib->width()), 200);
+    m_shell->setLibraryWidth(999);
+    QCOMPARE(m_shell->libraryWidth(), 480);
+    QTRY_COMPARE(qRound(lib->width()), 480);
+    m_shell->setLibraryWidth(252);
+    QTRY_COMPARE(qRound(lib->width()), 252);
+
+    // 鼠标拖拽分割条调整宽度。
+    QTest::qWait(50);
+    splitter = qobject_cast<QQuickItem *>(obj(QStringLiteral("librarySplitter")));
+    QVERIFY(splitter != nullptr);
+    const QPoint start = splitter->mapToScene(QPointF(splitter->width() / 2.0,
+                                                      splitter->height() / 2.0)).toPoint();
+    QTest::mousePress(win, Qt::LeftButton, Qt::NoModifier, start);
+    QTest::mouseMove(win, start + QPoint(40, 0));
+    QTest::mouseMove(win, start + QPoint(70, 0));
+    QTest::mouseRelease(win, Qt::LeftButton, Qt::NoModifier, start + QPoint(70, 0));
+    QTRY_VERIFY2(m_shell->libraryWidth() > 282,
+                 "dragging splitter should widen the library");
+    m_shell->setLibraryWidth(252);
+    QTRY_COMPARE(qRound(lib->width()), 252);
 }
 
 void TestQmlMatrix::test_tabsRules()
@@ -1103,6 +1644,18 @@ void TestQmlMatrix::test_configDialog()
              "memory section ScrollView should be visible");
     QVERIFY(obj(QStringLiteral("memorySpin")) != nullptr);
     QCOMPARE(obj(QStringLiteral("memorySpin"))->property("value").toInt(), 2048);
+    // 单位选择器位于输入框之后，切换 GB 仅改变显示值，不改变内存实际大小。
+    QVERIFY(obj(QStringLiteral("memoryUnitCombo")) != nullptr);
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("memoryUnitCombo")), "activated",
+                                      Q_ARG(int, 1)));
+    QTRY_COMPARE(obj(QStringLiteral("memorySpin"))->property("unit").toString(),
+                 QStringLiteral("GB"));
+    QTRY_COMPARE(obj(QStringLiteral("memorySpinValue"))->property("value").toDouble(), 2.0);
+    QCOMPARE(obj(QStringLiteral("memorySpin"))->property("value").toInt(), 2048);
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("memoryUnitCombo")), "activated",
+                                      Q_ARG(int, 0)));
+    QTRY_COMPARE(obj(QStringLiteral("memorySpin"))->property("unit").toString(),
+                 QStringLiteral("MB"));
 
     // 表单硬规则：FieldRow 标签列 100px。
     const QList<QObject *> rows = childrenByPrefix(QStringLiteral("fieldRow"));
@@ -1110,14 +1663,14 @@ void TestQmlMatrix::test_configDialog()
     for (QObject *row : rows)
         QCOMPARE(row->property("labelWidth").toInt(), 100);
 
-    // 冷修改常驻提示：运行中可见，关机后隐藏。
+    // 顶部黄色冷修改提醒条已移除（改为子页副标题 + 底部帮助承担）：
+    // 窗口顶部不再出现占满整行的 Banner，运行中也不再显示该提示条。
     QObject *coldBanner = obj(QStringLiteral("coldModifyBanner"));
-    QVERIFY(coldBanner != nullptr);
-    QTRY_VERIFY(coldBanner->property("visible").toBool());
+    QVERIFY2(coldBanner == nullptr, "top cold-modify banner should be removed");
     m_libvirt->domainDetailReady(QStringLiteral("ubuntu"),
                                  makeQmlDetail(QStringLiteral("ubuntu"),
                                                vmstate::PowerState::Shutoff));
-    QTRY_VERIFY(!coldBanner->property("visible").toBool());
+    QTRY_VERIFY(m_configCtl->isShutoff());
 
     // 切到处理器：SpinBox 对象与绑定。
     QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("configNav_cpu")), "clicked"));
@@ -1128,11 +1681,11 @@ void TestQmlMatrix::test_configDialog()
     struct SectionCheck { const char *key; const char *scroll; const char *probe; };
     const QVector<SectionCheck> hardwareChecks{
         {"disk", "diskSectionScroll", "diskList"},
-        {"network", "networkSectionScroll", "connectNatButton"},
-        {"network", "networkSectionScroll", "nicModelCombo"},
+        {"network", "networkSectionScroll", "addNicButton"},
+        {"network", "networkSectionScroll", "nicList"},
         {"display", "displaySectionScroll", "videoModelCombo"},
         {"boot", "bootSectionScroll", "bootOrderList"},
-        {"cdrom", "diskSectionScroll", "cdromList"},
+        {"cdrom", "cdromSectionScroll", "cdromCard"},
     };
     for (const SectionCheck &check : hardwareChecks) {
         QObject *nav = obj(QStringLiteral("configNav_") + QString::fromLatin1(check.key));
@@ -1143,23 +1696,317 @@ void TestQmlMatrix::test_configDialog()
                      check.scroll);
         QVERIFY2(obj(QString::fromLatin1(check.probe)) != nullptr, check.probe);
     }
+    // 网络适配器页（以网卡为中心）：网卡列表置顶 + 首屏主按钮「添加网卡」+ 上网方式说明三卡。
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("configNav_network")), "clicked"));
+    QTRY_VERIFY(obj(QStringLiteral("networkSectionScroll")) != nullptr
+                && obj(QStringLiteral("networkSectionScroll"))->property("visible").toBool());
+    QVERIFY(obj(QStringLiteral("addNicButton")) != nullptr);
+    QVERIFY(obj(QStringLiteral("addNicButton"))->property("visible").toBool());
+    QVERIFY(obj(QStringLiteral("nicList")) != nullptr);
+    QVERIFY(obj(QStringLiteral("nicEmptyText")) != nullptr);
+    QVERIFY(obj(QStringLiteral("nicRuleHint")) != nullptr);
+    QVERIFY(obj(QStringLiteral("networkLegendRow")) != nullptr);
+    // 上网方式说明三卡（NAT / 仅主机 / 桥接）为纯科普，不承载操作。
+    QVERIFY(obj(QStringLiteral("networkModeCardNat")) != nullptr);
+    QVERIFY(obj(QStringLiteral("networkModeCardHostOnly")) != nullptr);
+    QVERIFY(obj(QStringLiteral("networkModeCardBridge")) != nullptr);
+    // 网卡数量标签与操作反馈对象存在。
+    QVERIFY(obj(QStringLiteral("nicCountLabel")) != nullptr);
+    QVERIFY(obj(QStringLiteral("networkStatus")) != nullptr);
 
-    // CD/DVD：复用公共 MediaPickerPopup（固定当前设置 VM）+ 浏览…（isoStartDir 起始目录）。
+    // 布局回归：网卡卡片 / 说明卡必须由内容撑开自身高度（曾因父 Rectangle 未设 implicitHeight
+    // 导致整页高度为 0、各区块纵向重叠）。区块按布局顺序排列且互不重叠。
+    {
+        QQuickItem *nicListItem = qobject_cast<QQuickItem *>(obj(QStringLiteral("nicList")));
+        QQuickItem *nicCardItem = qobject_cast<QQuickItem *>(
+            obj(QStringLiteral("nicCard_52:54:00:aa:bb:cc")));
+        QQuickItem *ruleItem = qobject_cast<QQuickItem *>(obj(QStringLiteral("nicRuleHint")));
+        QQuickItem *legendRowItem = qobject_cast<QQuickItem *>(
+            obj(QStringLiteral("networkLegendRow")));
+        QQuickItem *legendNatItem = qobject_cast<QQuickItem *>(
+            obj(QStringLiteral("networkModeCardNat")));
+        QVERIFY2(nicListItem != nullptr && nicCardItem != nullptr && ruleItem != nullptr
+                     && legendRowItem != nullptr && legendNatItem != nullptr,
+                 "network layout objects should exist");
+        QTRY_VERIFY2(nicCardItem->height() > 80,
+                     qPrintable(QStringLiteral("nic card height=%1").arg(nicCardItem->height())));
+        QVERIFY2(legendNatItem->height() > 60,
+                 qPrintable(QStringLiteral("legend card height=%1").arg(legendNatItem->height())));
+        QTRY_VERIFY2(nicListItem->height() >= nicCardItem->height(),
+                     qPrintable(QStringLiteral("nicList height=%1 card=%2")
+                                    .arg(nicListItem->height()).arg(nicCardItem->height())));
+        // 说明卡底部「适合」标签条须横向撑满，否则文字会溢出卡片。
+        QQuickItem *legendNatInner = qobject_cast<QQuickItem *>(legendNatItem);
+        QVERIFY(legendNatInner != nullptr);
+        QVERIFY2(legendNatInner->width() > 150 && legendNatInner->height() > 80,
+                 qPrintable(QStringLiteral("legend card w=%1 h=%2")
+                                .arg(legendNatInner->width()).arg(legendNatInner->height())));
+        // 纵向不重叠：网卡区 → 规则提示 → 上网方式说明。
+        QVERIFY2(ruleItem->y() >= nicListItem->y() + nicListItem->height() - 0.5,
+                 qPrintable(QStringLiteral("rule y=%1 nicList bottom=%2")
+                                .arg(ruleItem->y()).arg(nicListItem->y() + nicListItem->height())));
+        QVERIFY2(legendRowItem->y() >= ruleItem->y() + ruleItem->height() - 0.5,
+                 qPrintable(QStringLiteral("legend y=%1 rule bottom=%2")
+                                .arg(legendRowItem->y()).arg(ruleItem->y() + ruleItem->height())));
+    }
+
+    // 显卡说明：选中项说明与折叠对比帮助均可见，候选列表含 vmvga。
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("configNav_display")), "clicked"));
+    QTRY_VERIFY(obj(QStringLiteral("displaySectionScroll"))->property("visible").toBool());
+    QObject *videoCombo = obj(QStringLiteral("videoModelCombo"));
+    QVERIFY(videoCombo != nullptr);
+    const QVariantList videoOptions = videoCombo->property("model").toList();
+    QCOMPARE(videoOptions.size(), 4);
+    bool hasVmvga = false;
+    for (const QVariant &v : videoOptions) {
+        if (v.toMap().value(QStringLiteral("value")).toString() == QLatin1String("vmvga"))
+            hasVmvga = true;
+    }
+    QVERIFY(hasVmvga);
+    QObject *videoCompare = obj(QStringLiteral("displayVideoCompare"));
+    QVERIFY(videoCompare != nullptr);
+    QCOMPARE(videoCompare->property("options").toList().size(), 4);
+
+    // 整行可点击切换显卡：点击行左侧名称区域（而非仅右侧说明文字）。
+    QObject *vmvgaRow = obj(QStringLiteral("videoModelRow_vmvga"));
+    QVERIFY(vmvgaRow != nullptr);
+    QQuickItem *vmvgaItem = qobject_cast<QQuickItem *>(vmvgaRow);
+    QVERIFY(vmvgaItem != nullptr);
+    QQuickWindow *dlgWin = vmvgaItem->window();
+    QVERIFY(dlgWin != nullptr);
+    // 显卡对比列表位于 ScrollView 内：小窗口/高字号下目标行可能在视口之外，先滚动到可见区域再点击。
+    QObject *displayScroll = obj(QStringLiteral("displaySectionScroll"));
+    QVERIFY(displayScroll != nullptr);
+    auto *displayScrollItem = qobject_cast<QQuickItem *>(displayScroll);
+    QVERIFY(displayScrollItem != nullptr);
+    QObject *flickObj = displayScrollItem->property("contentItem").value<QObject *>();
+    QVERIFY(flickObj != nullptr);
+    QQuickItem *flickItem = qobject_cast<QQuickItem *>(flickObj);
+    QVERIFY(flickItem != nullptr);
+    {
+        const qreal viewportH = displayScrollItem->height();
+        const qreal rowTop = vmvgaItem->mapToItem(flickItem, QPointF(0, 0)).y();
+        const qreal rowCenter = rowTop + vmvgaItem->height() / 2.0;
+        const qreal contentH = flickItem->property("contentHeight").toReal();
+        const qreal maxY = qMax<qreal>(0.0, contentH - viewportH);
+        const qreal targetY = qBound<qreal>(0.0, rowCenter - viewportH / 2.0, maxY);
+        flickItem->setProperty("contentY", targetY);
+        QTRY_VERIFY(qAbs(flickItem->property("contentY").toReal() - targetY) < 1.0);
+    }
+    const QPointF leftSide = vmvgaItem->mapToScene(QPointF(14, vmvgaItem->height() / 2.0));
+    QVERIFY2(leftSide.y() > 0 && leftSide.y() < dlgWin->height(),
+             qPrintable(QStringLiteral("vmvga row scene y=%1 outside dialog height %2")
+                        .arg(leftSide.y()).arg(dlgWin->height())));
+    QTest::mouseClick(dlgWin, Qt::LeftButton, Qt::NoModifier, leftSide.toPoint());
+    QTRY_COMPARE(videoCompare->property("selectedValue").toString(), QStringLiteral("vmvga"));
+
+    // 硬盘容量输入：单位下拉紧随输入框，GB/TB/MB 切换只改变显示值。
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("configNav_disk")), "clicked"));
+    QTRY_VERIFY(obj(QStringLiteral("diskSectionRoot")) != nullptr
+                && obj(QStringLiteral("diskSectionRoot"))->property("mode").toString()
+                       == QStringLiteral("disk"));
+    QTest::qWait(30);
+    QTRY_VERIFY(obj(QStringLiteral("diskAddSize")) != nullptr);
+    QObject *diskSize = obj(QStringLiteral("diskAddSize"));
+    QObject *diskUnit = obj(QStringLiteral("diskAddUnitCombo"));
+    QVERIFY(diskUnit != nullptr);
+    QCOMPARE(diskSize->property("value").toDouble(), 20.0);
+    QVERIFY(QMetaObject::invokeMethod(diskUnit, "activated", Q_ARG(int, 2)));   // TB
+    QTRY_COMPARE(diskSize->property("unit").toString(), QStringLiteral("TB"));
+    QTRY_VERIFY(qAbs(obj(QStringLiteral("diskAddSizeValue"))->property("value").toDouble()
+                     - 20.0 / 1024.0) < 1e-6);
+    QCOMPARE(diskSize->property("value").toDouble(), 20.0);
+    QVERIFY(QMetaObject::invokeMethod(diskUnit, "activated", Q_ARG(int, 0)));   // MB
+    QTRY_COMPARE(diskSize->property("unit").toString(), QStringLiteral("MB"));
+    QTRY_COMPARE(obj(QStringLiteral("diskAddSizeValue"))->property("value").toInt(), 20480);
+    QVERIFY(QMetaObject::invokeMethod(diskUnit, "activated", Q_ARG(int, 1)));   // GB
+    QTRY_COMPARE(obj(QStringLiteral("diskAddSizeValue"))->property("value").toInt(), 20);
+
+    // CD/DVD 重设计：当前光驱卡 + 双来源（应用内 ISO 镜像库 / deepin 系统文件管理器）+「准备挂载」确认。
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("configNav_cdrom")), "clicked"));
+    QTRY_VERIFY(obj(QStringLiteral("cdromSectionScroll")) != nullptr
+                && obj(QStringLiteral("cdromSectionScroll"))->property("visible").toBool());
+    QTRY_VERIFY(obj(QStringLiteral("cdromCard")) != nullptr);
+    QCOMPARE(obj(QStringLiteral("cdromPageTitle"))->property("text").toString(), QStringLiteral("CD/DVD"));
+    // 旧的自绘本地文件弹窗/公共 MediaPicker 不再挂在 CD/DVD 页上。
+    QVERIFY2(obj(QStringLiteral("isoBrowseLoader")) == nullptr, "old QML FileDialog loader must be gone");
+    QVERIFY2(obj(QStringLiteral("diskMediaPicker")) == nullptr, "old MediaPickerPopup must not be used by CD/DVD page");
     QVERIFY(obj(QStringLiteral("browseIsoButton")) != nullptr);
     QVERIFY(obj(QStringLiteral("pickFromLibraryButton")) != nullptr);
-    QVERIFY(obj(QStringLiteral("isoBrowseLoader")) != nullptr);
-    QCOMPARE(obj(QStringLiteral("isoBrowseLoader"))->property("active").toBool(), false);
-    QObject *diskPicker = obj(QStringLiteral("diskMediaPicker"));
-    QVERIFY(diskPicker != nullptr);
-    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("pickFromLibraryButton")), "clicked"));
-    QTRY_VERIFY(diskPicker->property("visible").toBool());
-    QCOMPARE(diskPicker->property("fixedTarget").toString(), QStringLiteral("ubuntu"));
-    QCOMPARE(diskPicker->property("selectedTarget").toString(), QStringLiteral("ubuntu"));
-    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("diskmediaPickerCancel")), "clicked"));
-    QTRY_VERIFY(!diskPicker->property("visible").toBool());
+    QVERIFY(obj(QStringLiteral("pendingPlaceholder")) != nullptr
+            && obj(QStringLiteral("pendingPlaceholder"))->property("visible").toBool());
+    QVERIFY(!obj(QStringLiteral("pendingMountPanel"))->property("visible").toBool());
+    QVERIFY(obj(QStringLiteral("cdromCard"))->property("implicitHeight").toReal() > 80);
 
-    // 切到选项页签：左侧 6 项 + 每个子页独立 ScrollView。
+    // 页脚按页切换：CD/DVD 页只留帮助 + 即时生效说明 + 单个「关闭」，不出现误导性的取消/保存。
+    QVERIFY(obj(QStringLiteral("configClosePage")) != nullptr
+            && obj(QStringLiteral("configClosePage"))->property("visible").toBool());
+    QVERIFY(obj(QStringLiteral("configCdromFooterNote")) != nullptr
+            && obj(QStringLiteral("configCdromFooterNote"))->property("visible").toBool());
+    QVERIFY(obj(QStringLiteral("configOk")) != nullptr && !obj(QStringLiteral("configOk"))->property("visible").toBool());
+    QVERIFY(obj(QStringLiteral("configCancel")) != nullptr && !obj(QStringLiteral("configCancel"))->property("visible").toBool());
+    QVERIFY(obj(QStringLiteral("configDiscard")) != nullptr && !obj(QStringLiteral("configDiscard"))->property("visible").toBool());
+    QVERIFY(!obj(QStringLiteral("configPreviewText"))->property("visible").toBool());
+
+    // 初始未挂载（fixture 无 cdrom 设备）：空态卡片 + 左侧摘要「光驱为空」。
+    QCOMPARE(obj(QStringLiteral("cdromStatusText"))->property("text").toString(), QStringLiteral("光驱为空"));
+    QCOMPARE(obj(QStringLiteral("cdromEmptyTitle"))->property("text").toString(), QStringLiteral("光驱里还没有光盘"));
+    QCOMPARE(obj(QStringLiteral("configNav_cdrom"))->property("subtitle").toString(), QStringLiteral("光驱为空"));
+    QVERIFY(!obj(QStringLiteral("ejectMediaButton"))->property("visible").toBool());
+
+    // 注入已挂载光驱（ubuntu-qml.iso）：镜像名、路径、大小摘要、弹出按钮与左侧「已挂载」。
+    libvirtdata::DomainDetail cdromMountedDetail =
+        makeQmlDetail(QStringLiteral("ubuntu"), vmstate::PowerState::Running);
+    libvirtdata::DiskInfo cdromDisk;
+    cdromDisk.target = QStringLiteral("sda");
+    cdromDisk.bus = QStringLiteral("sata");
+    cdromDisk.device = QStringLiteral("cdrom");
+    cdromDisk.format = QStringLiteral("raw");
+    cdromDisk.path = m_isoLinuxPath;
+    cdromMountedDetail.disks << cdromDisk;
+    m_libvirt->domainDetailReady(QStringLiteral("ubuntu"), cdromMountedDetail);
+    QTRY_COMPARE(obj(QStringLiteral("cdromStatusText"))->property("text").toString(), QStringLiteral("已挂载"));
+    QTRY_COMPARE(obj(QStringLiteral("cdromMountedName"))->property("text").toString(), QStringLiteral("ubuntu-qml.iso"));
+    QVERIFY(obj(QStringLiteral("cdromMountedPath"))->property("text").toString().contains(QStringLiteral("ubuntu-qml.iso")));
+    QVERIFY(obj(QStringLiteral("cdromMountedMeta"))->property("text").toString().contains(QStringLiteral("MiB")));
+    QCOMPARE(obj(QStringLiteral("configNav_cdrom"))->property("subtitle").toString(), QStringLiteral("已挂载"));
+    QVERIFY(obj(QStringLiteral("ejectMediaButton"))->property("visible").toBool());
+    QVERIFY(!obj(QStringLiteral("cdromEmptyTitle"))->property("visible").toBool());
+
+    // ISO 镜像库弹层：搜索、无结果空态、当前已挂载禁选、确认后进入「准备挂载」。
+    m_isoCtl->refresh();
+    QTRY_VERIFY(m_isoCtl->entries().size() >= 2);
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("pickFromLibraryButton")), "clicked"));
+    QObject *libDlg = obj(QStringLiteral("cdromLibraryDialog"));
+    QVERIFY(libDlg != nullptr);
+    QTRY_VERIFY(libDlg->property("visible").toBool());
+    QTRY_COMPARE(obj(QStringLiteral("cdromLibraryTitle"))->property("text").toString(), QStringLiteral("ISO 镜像库"));
+    // 弹层打开时窗口级 Esc 关闭被抑制（Esc 先交给 Popup/搜索框处理，不会直接关掉设置窗口）；
+    // 关闭弹层后抑制解除，再打开继续验证。
+    QTRY_VERIFY(configDialogHost->property("suppressEscapeClose").toBool());
+    QVERIFY(QMetaObject::invokeMethod(libDlg, "close"));
+    QTRY_VERIFY(!libDlg->property("visible").toBool());
+    QTRY_VERIFY(!configDialogHost->property("suppressEscapeClose").toBool());
+    QVERIFY(configDialogHost->property("visible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("pickFromLibraryButton")), "clicked"));
+    QTRY_VERIFY(libDlg->property("visible").toBool());
+    QTRY_VERIFY(configDialogHost->property("suppressEscapeClose").toBool());
+    QTRY_VERIFY(obj(QStringLiteral("cdromLibraryRow_0")) != nullptr
+                && obj(QStringLiteral("cdromLibraryRow_1")) != nullptr);
+    QObject *libRow0 = obj(QStringLiteral("cdromLibraryRow_0"));
+    QObject *libRow1 = obj(QStringLiteral("cdromLibraryRow_1"));
+    // 当前挂载项禁用（按名称排序后 ubuntu-qml.iso 在 row0），另一项默认选中，确认可用。
+    QVERIFY(!libRow0->property("enabled").toBool() || !libRow1->property("enabled").toBool());
+    QVERIFY(obj(QStringLiteral("cdromLibraryConfirm"))->property("enabled").toBool());
+    obj(QStringLiteral("cdromLibrarySearch"))->setProperty("text", QStringLiteral("zzz-no-match"));
+    QTRY_VERIFY(obj(QStringLiteral("cdromLibraryEmptyTitle")) != nullptr
+                && obj(QStringLiteral("cdromLibraryEmptyTitle"))->property("visible").toBool());
+    QCOMPARE(obj(QStringLiteral("cdromLibraryEmptyTitle"))->property("text").toString(),
+             QStringLiteral("没有匹配的镜像"));
+    QVERIFY(!obj(QStringLiteral("cdromLibraryConfirm"))->property("enabled").toBool());
+    QVERIFY(obj(QStringLiteral("cdromLibrarySearchClear")) != nullptr
+            && obj(QStringLiteral("cdromLibrarySearchClear"))->property("visible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("cdromLibrarySearchClear")), "clicked"));
+    QTRY_VERIFY(obj(QStringLiteral("cdromLibraryConfirm"))->property("enabled").toBool());
+    QObject *libSelectRow = libRow0->property("enabled").toBool() ? libRow0 : libRow1;
+    QVERIFY(QMetaObject::invokeMethod(libSelectRow, "clicked"));
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("cdromLibraryConfirm")), "clicked"));
+    QTRY_VERIFY(!libDlg->property("visible").toBool());
+    QTRY_VERIFY(obj(QStringLiteral("pendingMountPanel"))->property("visible").toBool());
+    QCOMPARE(obj(QStringLiteral("pendingIsoName"))->property("text").toString(), QStringLiteral("Win11_Qml.iso"));
+    QVERIFY(obj(QStringLiteral("pendingSourceText"))->property("text").toString().contains(QStringLiteral("ISO 镜像库")));
+    QVERIFY(obj(QStringLiteral("pendingIsoMeta"))->property("text").toString().contains(QStringLiteral("MiB")));
+    QTRY_COMPARE(obj(QStringLiteral("configNav_cdrom"))->property("subtitle").toString(), QStringLiteral("待挂载"));
+    QVERIFY(obj(QStringLiteral("insertMediaButton")) != nullptr
+            && obj(QStringLiteral("insertMediaButton"))->property("enabled").toBool());
+    QVERIFY(!obj(QStringLiteral("pendingPlaceholder"))->property("visible").toBool());
+
+    // 确认挂载：下发 changeMedia（尚不自动挂载，必须先进入待挂载条再点按钮）。
+    QSignalSpy mediaSpy(m_configCtl, &ConfigController::actionDispatched);
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("insertMediaButton")), "clicked"));
+    QTRY_VERIFY(mediaSpy.count() >= 1);
+    QCOMPARE(mediaSpy.last().at(0).toString(), QStringLiteral("changeMedia"));
+    QCOMPARE(mediaSpy.last().at(1).toMap().value(QStringLiteral("path")).toString(), m_isoWinPath);
+    QVERIFY(!obj(QStringLiteral("insertMediaButton"))->property("enabled").toBool());
+    QVERIFY(obj(QStringLiteral("pendingStateText"))->property("text").toString().contains(QStringLiteral("正在挂载")));
+    m_configCtl->onOperationFinished(true, QStringLiteral("已更换安装介质"));
+    QTRY_VERIFY(!obj(QStringLiteral("pendingMountPanel"))->property("visible").toBool());
+    QVERIFY(obj(QStringLiteral("pendingPlaceholder"))->property("visible").toBool());
+    QVERIFY(obj(QStringLiteral("configToast"))->property("visible").toBool());
+    QVERIFY(obj(QStringLiteral("configToast"))->property("message").toString().contains(QStringLiteral("已挂载")));
+    libvirtdata::DomainDetail win11Detail = cdromMountedDetail;
+    win11Detail.disks.last().path = m_isoWinPath;
+    m_libvirt->domainDetailReady(QStringLiteral("ubuntu"), win11Detail);
+    QTRY_COMPARE(obj(QStringLiteral("cdromMountedName"))->property("text").toString(), QStringLiteral("Win11_Qml.iso"));
+    QTRY_COMPARE(obj(QStringLiteral("configNav_cdrom"))->property("subtitle").toString(), QStringLiteral("已挂载"));
+
+    // 弹出光驱：即时下发 ejectMedia；详情清空后回到空态。
+    mediaSpy.clear();
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("ejectMediaButton")), "clicked"));
+    QTRY_COMPARE(mediaSpy.count(), 1);
+    QCOMPARE(mediaSpy.at(0).at(0).toString(), QStringLiteral("ejectMedia"));
+    QVERIFY(!obj(QStringLiteral("ejectMediaButton"))->property("enabled").toBool());
+    m_configCtl->onOperationFinished(true, QStringLiteral("已弹出光驱"));
+    libvirtdata::DomainDetail emptyCdromDetail = win11Detail;
+    emptyCdromDetail.disks.last().path.clear();
+    m_libvirt->domainDetailReady(QStringLiteral("ubuntu"), emptyCdromDetail);
+    QTRY_COMPARE(obj(QStringLiteral("cdromStatusText"))->property("text").toString(), QStringLiteral("光驱为空"));
+    QTRY_COMPARE(obj(QStringLiteral("configNav_cdrom"))->property("subtitle").toString(), QStringLiteral("光驱为空"));
+    QVERIFY(obj(QStringLiteral("configToast"))->property("message").toString().contains(QStringLiteral("已弹出光驱")));
+
+    // 浏览本地文件：调用 deepin 系统文件管理器（D-Bus）；服务缺失时页内明确报错，不打开自绘弹层。
+    m_configCtl->setFileDialogServiceForTest(QStringLiteral("com.deepin.filemanager.filedialog.kvmtest.missing"));
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("browseIsoButton")), "clicked"));
+    QTRY_VERIFY(obj(QStringLiteral("cdromSourceError")) != nullptr
+                && obj(QStringLiteral("cdromSourceError"))->property("visible").toBool());
+    QVERIFY(obj(QStringLiteral("cdromSourceError"))->property("text").toString()
+            .contains(QStringLiteral("deepin 文件管理器")));
+    // 失败后必须解除 fileDialogBusy（两个来源入口重新可用），否则页签会卡在禁用态。
+    QTRY_VERIFY(obj(QStringLiteral("browseIsoButton"))->property("enabled").toBool()
+                && obj(QStringLiteral("pickFromLibraryButton"))->property("enabled").toBool());
+    m_configCtl->setFileDialogServiceForTest(QString());
+
+    // 系统文件管理器选中 ISO 后：仅回填「准备挂载」条（不自动挂载），并记住上次目录。
+    m_configCtl->isoFileDialogSelected(m_isoLinuxPath);
+    QTRY_VERIFY(obj(QStringLiteral("pendingMountPanel"))->property("visible").toBool());
+    QCOMPARE(obj(QStringLiteral("pendingIsoName"))->property("text").toString(), QStringLiteral("ubuntu-qml.iso"));
+    QVERIFY(obj(QStringLiteral("pendingSourceText"))->property("text").toString().contains(QStringLiteral("本地文件")));
+    QVERIFY(obj(QStringLiteral("pendingIsoMeta"))->property("text").toString().contains(QStringLiteral("MiB")));
+    QVERIFY(!obj(QStringLiteral("cdromSourceError"))->property("visible").toBool());
+    QTRY_COMPARE(m_config->isoDirectory(), m_isoDir.path());
+    QVERIFY(obj(QStringLiteral("insertMediaButton"))->property("enabled").toBool());
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("cancelPendingButton")), "clicked"));
+    QTRY_VERIFY(obj(QStringLiteral("pendingPlaceholder"))->property("visible").toBool());
+
+    // 手动输入 ISO 路径：默认折叠；空值 / 非 .iso / 不存在分别就地报错；合法路径进入待挂载。
+    QVERIFY(!obj(QStringLiteral("manualPathBody"))->property("visible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("manualPathToggle")), "clicked"));
+    QTRY_VERIFY(obj(QStringLiteral("manualPathBody"))->property("visible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("manualPathUseButton")), "clicked"));
+    QTRY_VERIFY(obj(QStringLiteral("manualPathError")) != nullptr
+                && obj(QStringLiteral("manualPathError"))->property("visible").toBool());
+    QCOMPARE(obj(QStringLiteral("manualPathError"))->property("text").toString(), QStringLiteral("请输入 ISO 文件路径"));
+    obj(QStringLiteral("manualIsoPathField"))->setProperty("text", QStringLiteral("/home/Nano/not-iso.img"));
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("manualPathUseButton")), "clicked"));
+    QTRY_VERIFY(obj(QStringLiteral("manualPathError"))->property("text").toString().contains(QStringLiteral(".iso")));
+    obj(QStringLiteral("manualIsoPathField"))->setProperty("text", m_isoDir.filePath(QStringLiteral("missing.iso")));
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("manualPathUseButton")), "clicked"));
+    QTRY_VERIFY(obj(QStringLiteral("manualPathError"))->property("text").toString().contains(QStringLiteral("找不到")));
+    obj(QStringLiteral("manualIsoPathField"))->setProperty("text", m_isoWinPath);
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("manualPathUseButton")), "clicked"));
+    QTRY_VERIFY(obj(QStringLiteral("pendingMountPanel"))->property("visible").toBool());
+    QCOMPARE(obj(QStringLiteral("pendingIsoName"))->property("text").toString(), QStringLiteral("Win11_Qml.iso"));
+    QVERIFY(obj(QStringLiteral("pendingSourceText"))->property("text").toString().contains(QStringLiteral("手动输入")));
+    QVERIFY(!obj(QStringLiteral("manualPathBody"))->property("visible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("cancelPendingButton")), "clicked"));
+    QTRY_VERIFY(obj(QStringLiteral("pendingPlaceholder"))->property("visible").toBool());
+
+    // 切到选项页签：页脚恢复常规的取消/保存与预览；CD/DVD 专属「关闭」隐藏。
     QVERIFY(QMetaObject::invokeMethod(tabOptions, "clicked"));
+    QTRY_VERIFY(obj(QStringLiteral("configOk"))->property("visible").toBool());
+    QVERIFY(!obj(QStringLiteral("configClosePage"))->property("visible").toBool());
+    QVERIFY(obj(QStringLiteral("configPreviewText"))->property("visible").toBool());
+    // 左侧 6 项 + 每个子页独立 ScrollView。
     const QStringList optionKeys{QStringLiteral("general"), QStringLiteral("power"),
                                  QStringLiteral("snapshot"), QStringLiteral("share"),
                                  QStringLiteral("tools"), QStringLiteral("advanced")};
@@ -1196,11 +2043,13 @@ void TestQmlMatrix::test_configDialog()
     for (QObject *row : optionRows)
         QCOMPARE(row->property("labelWidth").toInt(), 100);
 
-    // 冷修改常驻提示在运行中可见，且底部有预览/保存/取消。
+    // 运行中：顶部提醒条仍不出现（已移除），底部有预览/保存/取消。
     m_libvirt->domainDetailReady(QStringLiteral("ubuntu"),
                                  makeQmlDetail(QStringLiteral("ubuntu"),
                                                vmstate::PowerState::Running));
-    QTRY_VERIFY(coldBanner->property("visible").toBool());
+    QTRY_VERIFY(!m_configCtl->isShutoff());
+    QVERIFY2(obj(QStringLiteral("coldModifyBanner")) == nullptr,
+             "top cold-modify banner should stay removed");
     QObject *preview = obj(QStringLiteral("configPreviewText"));
     QObject *okButton = obj(QStringLiteral("configOk"));
     QObject *cancelButton = obj(QStringLiteral("configCancel"));
@@ -1499,6 +2348,8 @@ void TestQmlMatrix::test_storageToolPage()
     def.volumes << vol1 << vol2;
     libvirtdata::PoolDetail isos =
         makeQmlPool(QStringLiteral("isos"), QStringLiteral("/var/lib/libvirt/iso"), true, 50, 25);
+    isos.active = false;
+    isos.autostart = false;
     m_libvirt->poolsReady({def, isos});
     QTRY_COMPARE(m_storageCtl->poolCount(), 2);
 
@@ -1536,11 +2387,18 @@ void TestQmlMatrix::test_storageToolPage()
     QVERIFY(obj(QStringLiteral("poolDefaultMark")) != nullptr
             && obj(QStringLiteral("poolDefaultMark"))->property("visible").toBool());
     QVERIFY(!obj(QStringLiteral("poolSetDefaultButton"))->property("enabled").toBool());
+    QVERIFY(obj(QStringLiteral("poolEnsureReadyButton")) != nullptr);
+    QVERIFY(!obj(QStringLiteral("poolEnsureReadyButton"))->property("enabled").toBool());
 
-    // 新建目录池遮罩：空名称被拒留窗；合法值下发并关闭。
+    // 新建目录池遮罩：浏览按钮统一走 ConfigCtl.browseDirectory（deepin dde-file-dialog 目录模式，
+    // 离屏测试不发起 D-Bus 调用），保留手动输入。
     QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("storageCreateButton")), "clicked"));
     QTRY_VERIFY(obj(QStringLiteral("newPoolOverlay")) != nullptr
                 && obj(QStringLiteral("newPoolOverlay"))->property("visible").toBool());
+    QVERIFY(obj(QStringLiteral("newPoolBrowse")) != nullptr);
+    QVERIFY(obj(QStringLiteral("newPoolPathError")) != nullptr);
+
+    // 校验：空名称、相对路径、重复目录均就地提示且不关闭弹窗。
     obj(QStringLiteral("newPoolName"))->setProperty("text", QString());
     obj(QStringLiteral("newPoolPath"))->setProperty("text", QStringLiteral("/srv/data"));
     QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("newPoolOk")), "clicked"));
@@ -1548,6 +2406,16 @@ void TestQmlMatrix::test_storageToolPage()
                 .contains(QStringLiteral("不能为空")));
     QVERIFY(obj(QStringLiteral("newPoolOverlay"))->property("visible").toBool());
     obj(QStringLiteral("newPoolName"))->setProperty("text", QStringLiteral("data"));
+    obj(QStringLiteral("newPoolPath"))->setProperty("text", QStringLiteral("relative/path"));
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("newPoolOk")), "clicked"));
+    QTRY_VERIFY(obj(QStringLiteral("newPoolPathError"))->property("text").toString()
+                .contains(QStringLiteral("绝对路径")));
+    obj(QStringLiteral("newPoolPath"))->setProperty("text", QStringLiteral("/var/lib/libvirt/images"));
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("newPoolOk")), "clicked"));
+    QTRY_VERIFY(obj(QStringLiteral("newPoolPathError"))->property("text").toString()
+                .contains(QStringLiteral("已有存储池使用该目录")));
+    QVERIFY(obj(QStringLiteral("newPoolOverlay"))->property("visible").toBool());
+    obj(QStringLiteral("newPoolPath"))->setProperty("text", QStringLiteral("/srv/data"));
     QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("newPoolOk")), "clicked"));
     QTRY_VERIFY(!obj(QStringLiteral("newPoolOverlay"))->property("visible").toBool());
     QCOMPARE(dispatchSpy.count(), 1);
@@ -1561,10 +2429,18 @@ void TestQmlMatrix::test_storageToolPage()
                 .contains(QStringLiteral("仍被虚拟机引用")));
     QVERIFY(!obj(QStringLiteral("poolDeleteConfirmMask"))->property("visible").toBool());
 
-    // 选中 isos → 设为默认池 → 徽标/标记同步。
+    // 选中停用且未自启的 isos → 启动并设为自启 → 设为默认池 → 徽标/标记同步。
     m_storageCtl->select(QStringLiteral("isos"));
     QTRY_VERIFY(obj(QStringLiteral("poolDetailName"))->property("text").toString()
                 .contains(QStringLiteral("isos")));
+    QTRY_VERIFY(obj(QStringLiteral("poolEnsureReadyButton"))->property("enabled").toBool());
+    QVERIFY(obj(QStringLiteral("poolEnsureReadyButton"))->property("text").toString()
+                .contains(QStringLiteral("启动并设为自启")));
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("poolEnsureReadyButton")), "clicked"));
+    QCOMPARE(dispatchSpy.count(), 2);
+    QCOMPARE(dispatchSpy.at(1).at(0).toString(), QStringLiteral("ensurePoolReady"));
+    QVERIFY(obj(QStringLiteral("storageStatus"))->property("text").toString()
+                .contains(QStringLiteral("正在启动存储池并设为开机自启")));
     QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("poolSetDefaultButton")), "clicked"));
     QTRY_COMPARE(m_storageCtl->defaultPool(), QStringLiteral("isos"));
     QTRY_VERIFY(obj(QStringLiteral("storageDefaultBadge"))->property("text").toString()
@@ -1582,16 +2458,84 @@ void TestQmlMatrix::test_storageToolPage()
                 .contains(QStringLiteral("不删除")));
     QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("poolDeleteConfirmCancel")), "clicked"));
     QTRY_VERIFY(!deleteMask->property("visible").toBool());
-    QCOMPARE(dispatchSpy.count(), 2); // 仍只有 createPool + setDefaultPool
+    QCOMPARE(dispatchSpy.count(), 3); // createPool + ensurePoolReady + setDefaultPool
     QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("poolDeleteButton")), "clicked"));
     QTRY_VERIFY(deleteMask->property("visible").toBool());
     QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("poolDeleteConfirmOk")), "clicked"));
-    QTRY_COMPARE(dispatchSpy.count(), 3);
-    QCOMPARE(dispatchSpy.at(2).at(0).toString(), QStringLiteral("deletePool"));
+    QTRY_COMPARE(dispatchSpy.count(), 4);
+    QCOMPARE(dispatchSpy.at(3).at(0).toString(), QStringLiteral("deletePool"));
 
     // 收尾：关闭存储池工具标签，复位默认池选择。
     m_shell->closeTab(QStringLiteral("tool:storage"));
     QTRY_VERIFY(m_shell->currentTab() != QStringLiteral("tool:storage"));
+}
+
+void TestQmlMatrix::test_isoLibraryEmptyStates()
+{
+    if (m_shell->currentTab() != QStringLiteral("home"))
+        m_shell->activateTab(QStringLiteral("home"));
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("libToolIso")), "clicked"));
+    QTRY_COMPARE(m_shell->currentTab(), QStringLiteral("tool:iso"));
+    QTRY_VERIFY(obj(QStringLiteral("isoLibraryView")) != nullptr);
+
+    // 场景 1：扫描目录存在但没有 ISO（空目录）→ 整页空态 + 管理扫描目录入口。
+    QTemporaryDir emptyDir;
+    QVERIFY(emptyDir.isValid());
+    m_isoCtl->setScanDirsOverride({emptyDir.path()});
+    m_isoCtl->refresh();
+    QCOMPARE(m_isoCtl->entryCount(), 0);
+    QTRY_VERIFY(obj(QStringLiteral("isoEmptyWide")) != nullptr
+                && obj(QStringLiteral("isoEmptyWide"))->property("visible").toBool());
+    QTRY_COMPARE(obj(QStringLiteral("isoEmptyTitle"))->property("text").toString(),
+                 QStringLiteral("扫描目录里没有找到 ISO 镜像"));
+    QVERIFY(obj(QStringLiteral("isoEmptyDesc"))->property("text").toString()
+            .contains(QStringLiteral("已扫描 1 个可用目录")));
+    QVERIFY(obj(QStringLiteral("isoEmptyPrimary"))->property("text").toString()
+            .contains(QStringLiteral("管理扫描目录")));
+    QVERIFY(obj(QStringLiteral("isoEmptySecondary"))->property("text").toString()
+            .contains(QStringLiteral("刷新")));
+    QVERIFY(obj(QStringLiteral("isoEmptyImport"))->property("visible").toBool());
+    QVERIFY(obj(QStringLiteral("isoScanDirChip_0")) != nullptr);
+    QCOMPARE(obj(QStringLiteral("isoScanDirChip_0"))->property("height").toInt(), 24);
+
+    // 空态主按钮 → 扫描目录弹层（展示当前扫描目录行与 0 个 ISO 状态）。
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("isoEmptyPrimary")), "clicked"));
+    QTRY_VERIFY(obj(QStringLiteral("isoScanDirPopover")) != nullptr
+                && obj(QStringLiteral("isoScanDirPopover"))->property("visible").toBool());
+    QTRY_VERIFY(obj(QStringLiteral("isoPopDirRow_0")) != nullptr);
+    QCOMPARE(obj(QStringLiteral("isoPopDirRow_0"))->property("path").toString(), emptyDir.path());
+    QCOMPARE(obj(QStringLiteral("isoPopDirRow_0"))->property("isoCount").toInt(), 0);
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("isoPopClose")), "clicked"));
+    QTRY_VERIFY(!obj(QStringLiteral("isoScanDirPopover"))->property("visible").toBool());
+
+    // 场景 2：尚未设置扫描目录 → 空态主按钮「添加扫描目录…」；失败时 Toast 报错并解除 pending。
+    m_isoCtl->setScanDirsOverride(QStringList());
+    m_isoCtl->refresh();
+    QCOMPARE(m_isoCtl->scanDirStatus().size(), 0);
+    QTRY_COMPARE(obj(QStringLiteral("isoEmptyTitle"))->property("text").toString(),
+                 QStringLiteral("还没有设置扫描目录"));
+    QVERIFY(obj(QStringLiteral("isoScanStripEmptyText")) != nullptr
+            && obj(QStringLiteral("isoScanStripEmptyText"))->property("visible").toBool());
+    QVERIFY(obj(QStringLiteral("isoEmptyPrimary"))->property("text").toString()
+            .contains(QStringLiteral("添加扫描目录")));
+    QVERIFY(obj(QStringLiteral("isoEmptySecondary"))->property("text").toString()
+            .contains(QStringLiteral("导入 ISO")));
+
+    m_configCtl->setDirFileDialogServiceForTest(
+        QStringLiteral("com.deepin.filemanager.filedialog.kvmtest.missing"));
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("isoEmptyPrimary")), "clicked"));
+    QTRY_VERIFY(obj(QStringLiteral("isoToast")) != nullptr
+                && obj(QStringLiteral("isoToast"))->property("visible").toBool());
+    QVERIFY(obj(QStringLiteral("isoToast"))->property("message").toString()
+            .contains(QStringLiteral("deepin 文件管理器")));
+    QCOMPARE(obj(QStringLiteral("isoLibraryView"))->property("pendingDirAction").toString(), QString());
+    m_configCtl->setDirFileDialogServiceForTest(QString());
+
+    // 复原扫描根并关闭工具标签，避免影响后续 ISO 页用例。
+    m_isoCtl->setScanDirsOverride({m_isoDir.path()});
+    m_isoCtl->refresh();
+    m_shell->closeTab(QStringLiteral("tool:iso"));
+    QTRY_VERIFY(m_shell->currentTab() != QStringLiteral("tool:iso"));
 }
 
 void TestQmlMatrix::test_isoToolPage()
@@ -1785,6 +2729,45 @@ void TestQmlMatrix::test_isoToolPage()
     QVERIFY(dlg->property("visible").toBool());
     QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("isoImportCancel")), "clicked"));
     QTRY_VERIFY(!dlg->property("visible").toBool());
+
+    // ---- 扫描目录入口：范围条带 / 弹层 / 跳转首选项 / 目录对话框失败回退 ----
+    QVERIFY(obj(QStringLiteral("isoScanDirsButton")) != nullptr);
+    QVERIFY(obj(QStringLiteral("isoScanStrip")) != nullptr);
+    QTRY_VERIFY(obj(QStringLiteral("isoScanDirChip_0")) != nullptr);
+    QVERIFY(obj(QStringLiteral("isoManageDirsButton")) != nullptr);
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("isoScanDirsButton")), "clicked"));
+    QTRY_VERIFY(obj(QStringLiteral("isoScanDirPopover")) != nullptr
+                && obj(QStringLiteral("isoScanDirPopover"))->property("visible").toBool());
+    QTRY_VERIFY(obj(QStringLiteral("isoPopDirRow_0")) != nullptr);
+    QCOMPARE(obj(QStringLiteral("isoPopDirRow_0"))->property("path").toString(), m_isoDir.path());
+    QVERIFY(obj(QStringLiteral("isoPopAddDir")) != nullptr);
+    QVERIFY(obj(QStringLiteral("isoPopOpenPrefs")) != nullptr);
+
+    // 弹层 → 「打开首选项 · ISO 库与下载」直接定位到 ISO 库与下载分类。
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("isoPopOpenPrefs")), "clicked"));
+    QTRY_VERIFY(obj(QStringLiteral("preferencesDialogHost")) != nullptr
+                && obj(QStringLiteral("preferencesDialogHost"))->property("visible").toBool());
+    QTRY_VERIFY(obj(QStringLiteral("prefScanGroup")) != nullptr);
+    QTRY_VERIFY(!obj(QStringLiteral("isoScanDirPopover"))->property("visible").toBool());
+    obj(QStringLiteral("preferencesDialogHost"))->setProperty("visible", false);
+    QTRY_VERIFY(!obj(QStringLiteral("preferencesDialogHost"))->property("visible").toBool());
+
+    // 目录选择失败：页内 Toast 明确报错并解除 pending（不会卡住后续按钮）。
+    m_configCtl->setDirFileDialogServiceForTest(
+        QStringLiteral("com.deepin.filemanager.filedialog.kvmtest.missing"));
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("isoScanDirsButton")), "clicked"));
+    QTRY_VERIFY(obj(QStringLiteral("isoPopAddDir")) != nullptr
+                && obj(QStringLiteral("isoScanDirPopover"))->property("visible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("isoPopAddDir")), "clicked"));
+    QTRY_VERIFY(obj(QStringLiteral("isoToast")) != nullptr
+                && obj(QStringLiteral("isoToast"))->property("visible").toBool());
+    QVERIFY(obj(QStringLiteral("isoToast"))->property("message").toString()
+            .contains(QStringLiteral("deepin 文件管理器")));
+    QCOMPARE(obj(QStringLiteral("isoLibraryView"))->property("pendingDirAction").toString(), QString());
+    m_configCtl->setDirFileDialogServiceForTest(QString());
+    // 关闭弹层，避免影响后续收尾。
+    if (obj(QStringLiteral("isoScanDirPopover"))->property("visible").toBool())
+        QMetaObject::invokeMethod(obj(QStringLiteral("isoPopClose")), "clicked");
 
     // 收尾：复位筛选并关闭工具标签。
     m_isoCtl->setSourceFilter(QStringLiteral("all"));
@@ -1985,6 +2968,16 @@ void TestQmlMatrix::test_createWizard()
     existing.name = QStringLiteral("existing-vm");
     existing.state = vmstate::PowerState::Shutoff;
     snap.domains << existing;
+    libvirtdata::NetworkInfo defaultNet;
+    defaultNet.name = QStringLiteral("default");
+    defaultNet.active = true;
+    defaultNet.autostart = true;
+    snap.networks << defaultNet;
+    libvirtdata::NetworkInfo labNet;
+    labNet.name = QStringLiteral("lab-net");
+    labNet.active = true;
+    labNet.autostart = false;
+    snap.networks << labNet;
     m_libvirt->snapshotReady(snap);
 
     m_shell->activateTab(QStringLiteral("home"));
@@ -2043,8 +3036,14 @@ void TestQmlMatrix::test_createWizard()
     QTRY_VERIFY(obj(QStringLiteral("wizardError"))->property("text").toString()
                 .contains(QStringLiteral("名称")));
     QCOMPARE(m_wizardCtl->step(), 3);
+    QVERIFY(obj(QStringLiteral("wizardNameHint")) != nullptr);
+    obj(QStringLiteral("wizardName"))->setProperty("text", QStringLiteral("中文虚拟机"));
+    QTRY_VERIFY(m_wizardCtl->nameError().contains(QStringLiteral("中文")));
+    QVERIFY(obj(QStringLiteral("wizardNameHint"))->property("text").toString()
+                .contains(QStringLiteral("中文")));
     obj(QStringLiteral("wizardName"))->setProperty("text", QStringLiteral("qml-vm"));
     QTRY_COMPARE(m_wizardCtl->name(), QStringLiteral("qml-vm"));
+    QTRY_VERIFY(m_wizardCtl->nameError().isEmpty());
     m_wizardCtl->setFolder(QStringLiteral("work"));
     QTRY_VERIFY(m_wizardCtl->folders().contains(QStringLiteral("work")));
     QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("wizardNext")), "clicked"));
@@ -2062,6 +3061,28 @@ void TestQmlMatrix::test_createWizard()
     m_wizardCtl->setVideoModel(QStringLiteral("virtio"));
     QTRY_COMPARE(obj(QStringLiteral("wizardVcpu"))->property("value").toInt(), 4);
     QTRY_COMPARE(obj(QStringLiteral("wizardMemory"))->property("value").toInt(), 8192);
+    QVERIFY(obj(QStringLiteral("wizardVcpu"))->property("editable").toBool());
+    QVERIFY(obj(QStringLiteral("wizardMemory"))->property("editable").toBool());
+    QVERIFY(obj(QStringLiteral("wizardDisk"))->property("editable").toBool());
+    // 内存单位切换：GB 显示等值数值与 MiB 换算提示，切回 MiB 后恢复。
+    QVERIFY(obj(QStringLiteral("wizardMemoryUnit")) != nullptr);
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("wizardMemoryUnit")), "activated",
+                                      Q_ARG(int, 1)));
+    QTRY_COMPARE(m_wizardCtl->memoryUnit(), QStringLiteral("GB"));
+    QTRY_COMPARE(obj(QStringLiteral("wizardMemory"))->property("value").toDouble(), 8.0);
+    QTRY_VERIFY(obj(QStringLiteral("wizardMemoryEquivalent"))->property("visible").toBool());
+    QVERIFY(obj(QStringLiteral("wizardMemoryEquivalent"))->property("text").toString()
+                .contains(QStringLiteral("8192 MB")));
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("wizardMemoryUnit")), "activated",
+                                      Q_ARG(int, 0)));
+    QTRY_COMPARE(m_wizardCtl->memoryUnit(), QStringLiteral("MiB"));
+    QTRY_COMPARE(obj(QStringLiteral("wizardMemory"))->property("value").toInt(), 8192);
+    // 网络可选择本机其他虚拟网络。
+    QVERIFY(obj(QStringLiteral("wizardNetwork")) != nullptr);
+    QCOMPARE(m_wizardCtl->networks().size(), 2);
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("wizardNetwork")), "activated",
+                                      Q_ARG(int, 1)));
+    QTRY_COMPARE(m_wizardCtl->network(), QStringLiteral("lab-net"));
     QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("wizardNext")), "clicked"));
 
     // 第 6 步：摘要 + 完成创建（失败停留可重试；成功关闭并打开 VM 标签）。
@@ -2073,6 +3094,7 @@ void TestQmlMatrix::test_createWizard()
     QVERIFY(summary.contains(QStringLiteral("8192 MiB")));
     QVERIFY(summary.contains(QStringLiteral("80 GiB")));
     QVERIFY(summary.contains(QStringLiteral("work")));
+    QVERIFY(summary.contains(QStringLiteral("lab-net")));
     QCOMPARE(obj(QStringLiteral("wizardNext"))->property("text").toString(),
              QStringLiteral("完成"));
 
@@ -2164,7 +3186,10 @@ void TestQmlMatrix::test_entryWiring()
     QVERIFY(obj(QStringLiteral("aboutTitle"))->property("text").toString()
             .contains(QStringLiteral("KVM")));
     QVERIFY(obj(QStringLiteral("aboutVersion"))->property("text").toString()
-            .contains(QStringLiteral("2.0.0")));
+            .contains(QStringLiteral(APP_VERSION)));
+    QVERIFY(obj(QStringLiteral("aboutAuthor")) != nullptr);
+    QVERIFY(obj(QStringLiteral("aboutAuthor"))->property("text").toString()
+            .contains(QStringLiteral("Feelup")));
     QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("aboutClose")), "clicked"));
     QTRY_VERIFY(!about->property("visible").toBool());
 
@@ -2178,6 +3203,31 @@ void TestQmlMatrix::test_entryWiring()
                                       Q_ARG(QString, QStringLiteral("fit"))));
     QTRY_COMPARE(consoleView->property("zoom").toDouble(), 1.0);
     QVERIFY(consoleView->property("fitToView").toBool());
+    QVERIFY(consoleView->property("statusText").toString().contains(QStringLiteral("适应窗口")));
+
+    // 3.1) 工具栏“适应窗口 ▾”下拉：顶部为适应窗口，下方常用分辨率可发送到客户机。
+    QObject *toolFit = obj(QStringLiteral("toolFit"));
+    QObject *fitMenu = obj(QStringLiteral("toolFitMenu"));
+    QVERIFY2(toolFit != nullptr && fitMenu != nullptr, "fit toolbar button / menu should exist");
+    QVERIFY(QMetaObject::invokeMethod(toolFit, "clicked"));
+    QTRY_VERIFY(fitMenu->property("visible").toBool());
+    QVERIFY(obj(QStringLiteral("toolFitAuto")) != nullptr);
+    QVERIFY(obj(QStringLiteral("toolFitRes_1920x1080")) != nullptr);
+    QVERIFY(obj(QStringLiteral("toolFitRes_1280x720")) != nullptr);
+    QSignalSpy viewSpy(m_shell, &ShellState::viewRequested);
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("toolFitRes_1920x1080")), "clicked"));
+    QTRY_VERIFY(viewSpy.count() >= 1);
+    QCOMPARE(viewSpy.last().at(0).toString(), QStringLiteral("resolution:1920x1080"));
+    QTRY_VERIFY(!fitMenu->property("visible").toBool());
+    QTRY_VERIFY(!consoleView->property("autoSyncResolution").toBool());
+    QCOMPARE(consoleView->property("manualResolution").toString(), QStringLiteral("1920x1080"));
+    QVERIFY(consoleView->property("statusText").toString().contains(QStringLiteral("1920×1080")));
+    QVERIFY(QMetaObject::invokeMethod(toolFit, "clicked"));
+    QTRY_VERIFY(fitMenu->property("visible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("toolFitAuto")), "clicked"));
+    QTRY_VERIFY(!fitMenu->property("visible").toBool());
+    QTRY_VERIFY(consoleView->property("autoSyncResolution").toBool());
+    QCOMPARE(consoleView->property("manualResolution").toString(), QString());
     QVERIFY(consoleView->property("statusText").toString().contains(QStringLiteral("适应窗口")));
 
     win->show();
@@ -2307,6 +3357,11 @@ void TestQmlMatrix::test_preferencesSettings()
     const QString origTheme = m_config->themeMode();
     const QString origStartup = m_config->startupBehavior();
     const QString origDownloadDir = m_config->downloadDir();
+    QSettings origSettings;
+    const bool hadScanMarker = origSettings.contains(QStringLiteral("iso/scanDirsInitialized"));
+    const bool origScanMarker = origSettings.value(QStringLiteral("iso/scanDirsInitialized"), false).toBool();
+    const bool hadLegacyDirs = origSettings.contains(QStringLiteral("iso/extraDirs"));
+    const QStringList origLegacyDirs = origSettings.value(QStringLiteral("iso/extraDirs")).toStringList();
 
     QVERIFY(QMetaObject::invokeMethod(m_shell, "preferencesRequested"));
     QObject *prefs = obj(QStringLiteral("preferencesDialogHost"));
@@ -2357,23 +3412,116 @@ void TestQmlMatrix::test_preferencesSettings()
     obj(QStringLiteral("prefAutoOpenViewer"))->setProperty("checked", false);
     QTRY_VERIFY(!m_settings->autoOpenViewer());
 
-    // ISO 与下载：起始目录 + 扫描目录（去空/去重/规范化）+ 下载目录 + 预取加速。
+    // ISO 库与下载：扫描目录列表 + 起始位置 + 下载目录（路径经 deepin 文件管理器选择，修改即时生效）。
     QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("prefCat_iso")), "clicked"));
-    QTRY_VERIFY(obj(QStringLiteral("prefIsoDirectory")) != nullptr);
-    obj(QStringLiteral("prefIsoDirectory"))->setProperty("text", QStringLiteral(" /tmp/kvm-iso-start/ "));
-    obj(QStringLiteral("prefIsoScanDirs"))->setProperty(
-        "text", QStringLiteral("/tmp/iso-a/\n\n/tmp/iso-b\n/tmp/iso-a\n"));
-    QTRY_VERIFY(obj(QStringLiteral("prefDownloadDir")) != nullptr);
-    obj(QStringLiteral("prefDownloadDir"))->setProperty("text", QStringLiteral(" /tmp/kvm-dl/ "));
-    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("prefSaveIsoDirs")), "clicked"));
+    QTRY_VERIFY(obj(QStringLiteral("prefScanGroup")) != nullptr);
+    QVERIFY(obj(QStringLiteral("prefScanSummary")) != nullptr);
+    QVERIFY(obj(QStringLiteral("prefAddScanDir")) != nullptr);
+    QVERIFY(obj(QStringLiteral("prefStartDirValue")) != nullptr);
+    QVERIFY(obj(QStringLiteral("prefChangeStartDir")) != nullptr);
+    QVERIFY(obj(QStringLiteral("prefResetStartDir")) != nullptr);
+    QVERIFY(obj(QStringLiteral("prefDownloadDirValue")) != nullptr);
+    QVERIFY(obj(QStringLiteral("prefChooseDownloadDir")) != nullptr);
+    QVERIFY(obj(QStringLiteral("prefResetDownloadDir")) != nullptr);
+    QVERIFY(obj(QStringLiteral("prefDownloadAccelerate")) != nullptr);
+    QVERIFY(obj(QStringLiteral("prefToast")) != nullptr);
+    // 旧版手输文本框 / 独立保存按钮已移除。
+    QVERIFY(obj(QStringLiteral("prefIsoScanDirs")) == nullptr);
+    QVERIFY(obj(QStringLiteral("prefSaveIsoDirs")) == nullptr);
+    QVERIFY(obj(QStringLiteral("prefIsoDirectory")) == nullptr);
+
+    // 设置确定目录：列表逐条呈现，且不再隐式合并旧版 iso/extraDirs。
+    const QString scanA = QStringLiteral("/tmp/kvm-iso-a");
+    const QString scanB = QStringLiteral("/tmp/kvm-iso-b");
+    {
+        QSettings settings;
+        settings.setValue(QStringLiteral("iso/extraDirs"),
+                          QStringList{QStringLiteral("/tmp/kvm-legacy-iso")});
+        settings.sync();
+    }
+    QVERIFY(m_settings->applyIsoScanDirs(QStringList{scanA}));
+    QTRY_VERIFY(obj(QStringLiteral("prefScanDirRow_0")) != nullptr);
+    QCOMPARE(m_settings->isoScanDirs(), QStringList{scanA});
+    QTRY_VERIFY(!QSettings().contains(QStringLiteral("iso/extraDirs")));
+
+    // 添加扫描目录：先验证 deepin 文件管理器不可用时的失败回退（不启动真实对话框）。
+    m_configCtl->setDirFileDialogServiceForTest(
+        QStringLiteral("com.deepin.filemanager.filedialog.kvmtest.missing"));
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("prefAddScanDir")), "clicked"));
+    QTRY_VERIFY(obj(QStringLiteral("prefToast"))->property("visible").toBool());
+    QVERIFY(obj(QStringLiteral("prefToast"))->property("message").toString()
+            .contains(QStringLiteral("deepin 文件管理器")));
+    QCOMPARE(prefs->property("pendingDirPick").toString(), QString());
+    m_configCtl->setDirFileDialogServiceForTest(QString());
+
+    // 模拟系统目录选择返回：添加第二个目录 → 即时写入并 toast 反馈。
+    prefs->setProperty("pendingDirPick", QStringLiteral("addScan"));
+    m_configCtl->directoryDialogSelected(scanB);
+    QTRY_COMPARE(m_settings->isoScanDirs(), QStringList({scanA, scanB}));
+    QTRY_VERIFY(obj(QStringLiteral("prefScanDirRow_1")) != nullptr);
+    QVERIFY(obj(QStringLiteral("prefToast"))->property("message").toString()
+            .contains(QStringLiteral("已添加扫描目录")));
+
+    // 重复目录被拒绝：列表保持不变并提示。
+    prefs->setProperty("pendingDirPick", QStringLiteral("addScan"));
+    m_configCtl->directoryDialogSelected(scanA);
+    QCOMPARE(m_settings->isoScanDirs(), QStringList({scanA, scanB}));
+    QVERIFY(obj(QStringLiteral("prefToast"))->property("message").toString()
+            .contains(QStringLiteral("已在扫描列表")));
+
+    // 更换第 2 项为临时 ISO 目录。
+    prefs->setProperty("pendingDirPick", QStringLiteral("replaceScan"));
+    prefs->setProperty("pendingReplaceIndex", 1);
+    m_configCtl->directoryDialogSelected(m_isoDir.path());
+    QTRY_COMPARE(m_settings->isoScanDirs(), QStringList({scanA, m_isoDir.path()}));
+
+    // 点击行内「移除」：立即生效。
+    QTRY_VERIFY(obj(QStringLiteral("prefScanDirRemove_0")) != nullptr);
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("prefScanDirRemove_0")), "clicked"));
+    QTRY_COMPARE(m_settings->isoScanDirs(), QStringList{m_isoDir.path()});
+    QTRY_VERIFY(obj(QStringLiteral("prefScanDirRow_1")) == nullptr);
+    QTRY_VERIFY(obj(QStringLiteral("prefScanDirRow_0")) != nullptr);
+
+    // 取消目录选择不改变配置。
+    prefs->setProperty("pendingDirPick", QStringLiteral("startDir"));
+    m_configCtl->directoryDialogRejected();
+    QCOMPARE(prefs->property("pendingDirPick").toString(), QString());
+
+    // 移除全部 → 明确保存空列表（不会回退默认目录），显示空列表说明。
+    QTRY_VERIFY(obj(QStringLiteral("prefScanDirRemove_0")) != nullptr);
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("prefScanDirRemove_0")), "clicked"));
+    QTRY_VERIFY(m_settings->isoScanDirs().isEmpty());
+    QTRY_VERIFY(obj(QStringLiteral("prefScanDirsEmpty")) != nullptr
+                && obj(QStringLiteral("prefScanDirsEmpty"))->property("visible").toBool());
+
+    // 起始位置：目录选择回填 → 规范化保存；恢复默认清空。
+    prefs->setProperty("pendingDirPick", QStringLiteral("startDir"));
+    m_configCtl->directoryDialogSelected(QStringLiteral(" /tmp/kvm-iso-start/ "));
     QTRY_COMPARE(m_settings->isoDirectory(), QStringLiteral("/tmp/kvm-iso-start"));
-    QTRY_COMPARE(m_settings->isoScanDirs(),
-                 QStringList({QStringLiteral("/tmp/iso-a"), QStringLiteral("/tmp/iso-b")}));
+    QTRY_VERIFY(obj(QStringLiteral("prefStartDirValue"))->property("text").toString()
+                == QStringLiteral("/tmp/kvm-iso-start"));
+    QTRY_VERIFY(obj(QStringLiteral("prefResetStartDir"))->property("enabled").toBool());
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("prefResetStartDir")), "clicked"));
+    QTRY_VERIFY(m_settings->isoDirectory().isEmpty());
+    QTRY_VERIFY(obj(QStringLiteral("prefStartDirValue"))->property("text").toString()
+                .contains(QStringLiteral("默认")));
+
+    // 下载目录：选择回填 → 规范化保存；恢复默认清空。
+    prefs->setProperty("pendingDirPick", QStringLiteral("downloadDir"));
+    m_configCtl->directoryDialogSelected(QStringLiteral(" /tmp/kvm-dl/ "));
     QTRY_COMPARE(m_settings->downloadDir(), QStringLiteral("/tmp/kvm-dl"));
-    QVERIFY(obj(QStringLiteral("prefIsoStatus"))->property("text").toString()
-            .contains(QStringLiteral("已保存")));
+    QTRY_VERIFY(obj(QStringLiteral("prefDownloadDirValue"))->property("text").toString()
+                == QStringLiteral("/tmp/kvm-dl"));
+    QTRY_VERIFY(obj(QStringLiteral("prefResetDownloadDir"))->property("enabled").toBool());
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("prefResetDownloadDir")), "clicked"));
+    QTRY_VERIFY(m_settings->downloadDir().isEmpty());
+    QTRY_VERIFY(obj(QStringLiteral("prefDownloadDirValue"))->property("text").toString()
+                .contains(QStringLiteral("未设置")));
+
     obj(QStringLiteral("prefDownloadAccelerate"))->setProperty("checked", true);
     QTRY_VERIFY(m_settings->downloadAccelerate());
+    obj(QStringLiteral("prefDownloadAccelerate"))->setProperty("checked", false);
+    QTRY_VERIFY(!m_settings->downloadAccelerate());
 
     // 存储：默认存储池保存。
     QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("prefCat_storage")), "clicked"));
@@ -2388,7 +3536,7 @@ void TestQmlMatrix::test_preferencesSettings()
     QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("prefCat_about")), "clicked"));
     QTRY_VERIFY(obj(QStringLiteral("prefAboutVersion")) != nullptr);
     QVERIFY(obj(QStringLiteral("prefAboutVersion"))->property("text").toString()
-            .contains(QStringLiteral("2.0.0")));
+            .contains(QStringLiteral(APP_VERSION)));
     QCOMPARE(obj(QStringLiteral("prefAboutLicense"))->property("text").toString(),
              QStringLiteral("GPL-3.0-or-later"));
     QVERIFY(obj(QStringLiteral("prefAboutHomepage"))->property("text").toString()
@@ -2397,6 +3545,18 @@ void TestQmlMatrix::test_preferencesSettings()
     // 恢复原值并关闭。
     m_settings->setIsoDirectory(origIsoDir);
     m_settings->setIsoScanDirs(origScanDirs);
+    {
+        QSettings settings;
+        if (hadScanMarker)
+            settings.setValue(QStringLiteral("iso/scanDirsInitialized"), origScanMarker);
+        else
+            settings.remove(QStringLiteral("iso/scanDirsInitialized"));
+        if (hadLegacyDirs)
+            settings.setValue(QStringLiteral("iso/extraDirs"), origLegacyDirs);
+        else
+            settings.remove(QStringLiteral("iso/extraDirs"));
+        settings.sync();
+    }
     m_settings->setPoolDefault(origPool);
     m_settings->setAutoOpenViewer(origAutoOpen);
     m_settings->setAutoResumeSetup(origAutoResume);
@@ -2654,7 +3814,7 @@ void TestQmlMatrix::test_toolsAndAdvancedOptions()
     QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("configTabOptions")), "clicked"));
     QTRY_VERIFY(obj(QStringLiteral("configNav_tools")) != nullptr);
 
-    // 客机工具页：未缓存状态 → 安装/检测提示；Linux 命令与复制。
+    // 客户机工具页：未缓存状态 → 安装/检测提示；Linux 发行版切换命令与复制。
     QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("configNav_tools")), "clicked"));
     QTRY_VERIFY(obj(QStringLiteral("toolsSectionScroll")) != nullptr
                 && obj(QStringLiteral("toolsSectionScroll"))->property("visible").toBool());
@@ -2663,6 +3823,17 @@ void TestQmlMatrix::test_toolsAndAdvancedOptions()
              QStringLiteral("未缓存"));
     QVERIFY(obj(QStringLiteral("toolsLinuxCommand"))->property("text").toString()
             .contains(QStringLiteral("spice-vdagent")));
+    QVERIFY(obj(QStringLiteral("toolsLinuxCommand"))->property("text").toString()
+            .contains(QStringLiteral("apt-get")));
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("toolsLinuxDistro_1")), "clicked"));
+    QTRY_VERIFY(obj(QStringLiteral("toolsLinuxCommand"))->property("text").toString()
+                .contains(QStringLiteral("dnf")));
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("toolsLinuxDistro_2")), "clicked"));
+    QTRY_VERIFY(obj(QStringLiteral("toolsLinuxCommand"))->property("text").toString()
+                .contains(QStringLiteral("pacman")));
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("toolsLinuxDistro_0")), "clicked"));
+    QTRY_VERIFY(obj(QStringLiteral("toolsLinuxCommand"))->property("text").toString()
+                .contains(QStringLiteral("apt-get")));
     QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("toolsInstallButton")), "clicked"));
     QTRY_VERIFY(obj(QStringLiteral("toolsHintText"))->property("text").toString()
                 .contains(QStringLiteral("尚未下载")));
@@ -2795,8 +3966,8 @@ void TestQmlMatrix::test_menuCompleteness()
                            "fitWindow", "fullscreen", "refresh"})
         QVERIFY2(idsOf(QStringLiteral("view")).contains(QString::fromLatin1(id)), id);
     for (const char *id : {"start", "shutdownMenu", "reboot", "pause", "savestate",
-                           "restorestate", "abortstate", "snapshotMenu", "media", "cad",
-                           "clone", "export", "openConsole", "openExternal", "delete"})
+                           "restorestate", "abortstate", "snapshotMenu", "media", "sendKeyMenu",
+                           "clone", "export", "openConsole", "builtinConsole", "openExternal", "delete"})
         QVERIFY2(idsOf(QStringLiteral("vm")).contains(QString::fromLatin1(id)), id);
     for (const char *id : {"helpEnv", "helpDocs", "about"})
         QVERIFY2(idsOf(QStringLiteral("help")).contains(QString::fromLatin1(id)), id);
@@ -3357,6 +4528,14 @@ void TestQmlMatrix::test_consoleView()
     for (const QString &id : ids)
         QVERIFY2(obj(id) != nullptr, qPrintable(id));
 
+    // 工具栏“发送按键”必须真实弹出菜单（菜单高度 > 0），而不是无响应。
+    QVERIFY(obj(QStringLiteral("toolSendKeyMenu")) != nullptr);
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("toolCad")), "clicked"));
+    QTRY_VERIFY(obj(QStringLiteral("toolSendKeyMenu"))->property("visible").toBool());
+    QVERIFY(obj(QStringLiteral("toolSendKeyMenu"))->property("height").toDouble() > 100);
+    obj(QStringLiteral("toolSendKeyMenu"))->setProperty("visible", false);
+    QTRY_VERIFY(!obj(QStringLiteral("toolSendKeyMenu"))->property("visible").toBool());
+
     // 四端共用同一电源动作模型（控制台按钮/菜单均指向 Shell.powerActions）。
     // Popup 在首次打开时才实例化委托，先展开再查对象树。
     QObject *powerButton = obj(QStringLiteral("consolePowerButton"));
@@ -3416,9 +4595,215 @@ void TestQmlMatrix::test_consoleView()
     QCOMPARE(powerSpy.count(), powerBeforeClose);
     QCOMPARE(m_shell->currentTab(), QStringLiteral("vm:ubuntu"));
 
+    // 无法自动调整分辨率时的可操作引导卡：展示原因，并可直达「选项 › 客户机工具」。
+    QObject *consoleView = obj(QStringLiteral("consoleView"));
+    QObject *hint = obj(QStringLiteral("guestToolsHint"));
+    QVERIFY(consoleView != nullptr && hint != nullptr);
+    QVERIFY(!hint->property("visible").toBool());
+    consoleView->setProperty("guestToolsHintVisible", true);
+    QTRY_VERIFY(hint->property("visible").toBool());
+    QSignalSpy configToolsSpy(m_shell, &ShellState::configToolsRequested);
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("guestToolsHintOpen")), "clicked"));
+    QTRY_COMPARE(configToolsSpy.count(), 1);
+    QTRY_VERIFY(!hint->property("visible").toBool());
+    QObject *configDlg = obj(QStringLiteral("configDialogHost"));
+    QVERIFY(configDlg != nullptr);
+    QTRY_VERIFY(configDlg->property("visible").toBool());
+    QTRY_COMPARE(configDlg->property("tab").toString(), QStringLiteral("options"));
+    QCOMPARE(configDlg->property("activeKey").toString(), QStringLiteral("tools"));
+    configDlg->setProperty("visible", false);
+    QTRY_VERIFY(!configDlg->property("visible").toBool());
+
     m_shell->closeTab(QStringLiteral("vm:ubuntu"));
     QTRY_VERIFY(obj(QStringLiteral("consoleView")) == nullptr);
     QCOMPARE(powerSpy.count(), powerBeforeClose);
+}
+
+void TestQmlMatrix::test_vmShutdownKeepsAppOpen()
+{
+    feedSnapshot({makeDomain(QStringLiteral("win10"), vmstate::PowerState::Shutoff, 4, 8192),
+                  makeDomain(QStringLiteral("ubuntu"), vmstate::PowerState::Running, 2, 4096)});
+    m_shell->selectDomain(QStringLiteral("ubuntu"));
+    m_shell->openVmTab(QStringLiteral("ubuntu"));
+    auto *win = qobject_cast<QQuickWindow *>(m_root);
+    QVERIFY(win != nullptr);
+    win->show();
+    QVERIFY(QTest::qWaitForWindowExposed(win));
+    QTRY_VERIFY(obj(QStringLiteral("consoleView")) != nullptr);
+    QSignalSpy powerSpy(m_shell, &ShellState::powerActionInvoked);
+
+    emit m_libvirt->domainStateChanged(QStringLiteral("ubuntu"),
+                                       int(vmstate::PowerState::Shutoff));
+    QTRY_COMPARE(m_shell->activeVmPowerState(), QStringLiteral("shutoff"));
+    QTest::qWait(200);
+    QVERIFY(win->isVisible());
+    QVERIFY(!m_engine->rootObjects().isEmpty());
+    QCOMPARE(powerSpy.count(), 0);
+    QVERIFY(obj(QStringLiteral("vmTabView")) != nullptr);
+}
+
+void TestQmlMatrix::test_switchHomeAndCloseVmTabKeepsConsoleSafe()
+{
+    // 回归：打开运行中虚拟机的控制台标签后，反复点击“主页”切走并关闭标签，
+    // 不得因 ConsoleView/会话析构与 GLib 回调竞态导致进程崩溃。
+    feedSnapshot({makeDomain(QStringLiteral("win10"), vmstate::PowerState::Shutoff, 4, 8192),
+                  makeDomain(QStringLiteral("ubuntu"), vmstate::PowerState::Running, 2, 4096)});
+    libvirtdata::DomainDetail detail;
+    detail.name = QStringLiteral("ubuntu");
+    detail.spice = true;
+    detail.spiceListen = QStringLiteral("127.0.0.1");
+    detail.spicePort = 5900;
+    m_libvirt->domainDetailReady(QStringLiteral("ubuntu"), detail);
+
+    m_shell->selectDomain(QStringLiteral("ubuntu"));
+    m_shell->setActiveVmPowerState(QStringLiteral("running"));
+    m_shell->openVmTab(QStringLiteral("ubuntu"));
+    QTRY_VERIFY(obj(QStringLiteral("consoleView")) != nullptr);
+    QTRY_COMPARE(m_consoleCtl->sessionCount(), 1);
+
+    // 切到主页：ConsoleView 卸载并 closeConsole；再切回 VM 标签重新建连。
+    // closeConsole 会清掉端点详情缓存，因此切回后模拟一次 domainDetailReady 回包。
+    for (int i = 0; i < 4; ++i) {
+        m_shell->activateTab(QStringLiteral("home"));
+        QTRY_VERIFY(obj(QStringLiteral("homeView")) != nullptr);
+        QTRY_COMPARE(m_consoleCtl->sessionCount(), 0);
+        m_shell->activateTab(QStringLiteral("vm:ubuntu"));
+        QTRY_VERIFY(obj(QStringLiteral("consoleView")) != nullptr);
+        m_libvirt->domainDetailReady(QStringLiteral("ubuntu"), detail);
+        QTRY_COMPARE(m_consoleCtl->sessionCount(), 1);
+    }
+
+    // 关闭 VM 标签：显示会话随之关闭，主页正常显示，进程与窗口仍存活。
+    m_shell->closeTab(QStringLiteral("vm:ubuntu"));
+    QTRY_VERIFY(obj(QStringLiteral("consoleView")) == nullptr);
+    QTRY_VERIFY(obj(QStringLiteral("homeView")) != nullptr);
+    QTRY_COMPARE(m_consoleCtl->sessionCount(), 0);
+    QVERIFY(!m_engine->rootObjects().isEmpty());
+}
+
+void TestQmlMatrix::test_configDialogRunningStateGating()
+{
+    m_shell->selectDomain(QStringLiteral("ubuntu"));
+    m_shell->activateTab(QStringLiteral("home"));
+
+    if (QObject *existing = obj(QStringLiteral("configDialogHost")))
+        existing->setProperty("visible", false);
+
+    QVERIFY(QMetaObject::invokeMethod(m_shell, "configRequested"));
+    QObject *configDlg = obj(QStringLiteral("configDialogHost"));
+    QVERIFY(configDlg != nullptr);
+    QTRY_VERIFY(configDlg->property("visible").toBool());
+    m_libvirt->domainDetailReady(QStringLiteral("ubuntu"),
+                                 makeQmlDetail(QStringLiteral("ubuntu"),
+                                               vmstate::PowerState::Running));
+    QTRY_VERIFY(m_configCtl->loaded());
+
+    auto expectEnabled = [this](const char *name, bool expected) {
+        QObject *o = obj(QString::fromLatin1(name));
+        QVERIFY2(o != nullptr, name);
+        QVERIFY2(o->property("enabled").toBool() == expected,
+                 (QString::fromLatin1(name) + QStringLiteral(" enabled=%1 expected=%2")
+                      .arg(o->property("enabled").toBool()).arg(expected)).toUtf8().constData());
+    };
+    auto expectEditable = [this](const char *name, bool expected) {
+        QObject *o = obj(QString::fromLatin1(name));
+        QVERIFY2(o != nullptr, name);
+        QVERIFY2(o->property("editable").toBool() == expected,
+                 (QString::fromLatin1(name) + QStringLiteral(" editable=%1 expected=%2")
+                      .arg(o->property("editable").toBool()).arg(expected)).toUtf8().constData());
+    };
+
+    // 运行中：内存/处理器/显卡/引导顺序为冷修改（允许并重启生效），不得置灰。
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("configNav_memory")), "clicked"));
+    QTRY_VERIFY(obj(QStringLiteral("memorySpin")) != nullptr);
+    expectEditable("memorySpinValue", true);
+    expectEnabled("memoryUnitCombo", true);
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("configNav_cpu")), "clicked"));
+    QTRY_VERIFY(obj(QStringLiteral("vcpuSpin")) != nullptr);
+    expectEnabled("vcpuSpin", true);
+
+    // 运行中：硬盘增删改、迁移均为关机态专属，必须置灰；CD/DVD 挂载仍可用。
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("configNav_disk")), "clicked"));
+    QTRY_VERIFY(obj(QStringLiteral("diskAddPool")) != nullptr);
+    expectEnabled("diskAddPool", false);
+    expectEditable("diskAddSizeValue", false);
+    expectEnabled("diskAddUnitCombo", false);
+    expectEnabled("addDiskButton", false);
+    expectEnabled("resizeDiskButton", false);
+    expectEnabled("migrateDiskButton", false);
+    expectEnabled("removeDiskButton", false);
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("configNav_cdrom")), "clicked"));
+    QTRY_VERIFY(obj(QStringLiteral("cdromSectionScroll")) != nullptr
+                && obj(QStringLiteral("cdromSectionScroll"))->property("visible").toBool());
+    // 重设计后「挂载到光驱」只在选中镜像后的待挂载条出现；运行中两个来源入口保持可用。
+    expectEnabled("pickFromLibraryButton", true);
+    expectEnabled("browseIsoButton", true);
+    QVERIFY(obj(QStringLiteral("pendingPlaceholder")) != nullptr
+            && obj(QStringLiteral("pendingPlaceholder"))->property("visible").toBool());
+
+    // 运行中：克隆/备份导出输入与按钮、快照能力探测置灰；备注、电源项可用。
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("configTabOptions")), "clicked"));
+    // 选项页签会记忆上次停留的子页（跨对话框复用），先显式切到「常规」再断言门控。
+    QTRY_VERIFY(obj(QStringLiteral("configNav_general")) != nullptr);
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("configNav_general")), "clicked"));
+    QTRY_VERIFY(obj(QStringLiteral("generalNoteField")) != nullptr);
+    expectEnabled("generalNoteField", true);
+    expectEnabled("cloneNameField", false);
+    expectEnabled("cloneLinkedSwitch", false);
+    expectEnabled("cloneButton", false);
+    expectEnabled("exportDirField", false);
+    expectEnabled("exportButton", false);
+
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("configNav_power")), "clicked"));
+    QTRY_VERIFY(obj(QStringLiteral("powerAcpiButton")) != nullptr);
+    expectEnabled("powerAcpiButton", true);
+    expectEnabled("powerForceOffButton", true);
+    expectEnabled("autostartSwitch", true);
+
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("configNav_snapshot")), "clicked"));
+    QTRY_VERIFY(obj(QStringLiteral("probeSnapshotOption")) != nullptr);
+    expectEnabled("probeSnapshotOption", false);
+    expectEnabled("openSnapshotManager", true);
+
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("configNav_advanced")), "clicked"));
+    QTRY_VERIFY(obj(QStringLiteral("probeSnapshotAdvanced")) != nullptr);
+    expectEnabled("probeSnapshotAdvanced", false);
+    expectEnabled("sendCadButton", true);
+
+    // 关机后：关机态专属选项恢复可用；仅运行态可用的关机/CAD 按钮置灰。
+    m_libvirt->domainDetailReady(QStringLiteral("ubuntu"),
+                                 makeQmlDetail(QStringLiteral("ubuntu"),
+                                               vmstate::PowerState::Shutoff));
+    QTRY_VERIFY(m_configCtl->isShutoff());
+    QTRY_VERIFY(obj(QStringLiteral("probeSnapshotAdvanced"))->property("enabled").toBool());
+    expectEnabled("probeSnapshotAdvanced", true);
+    expectEnabled("sendCadButton", false);
+
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("configNav_power")), "clicked"));
+    QTest::qWait(50);
+    expectEnabled("powerAcpiButton", false);
+    expectEnabled("powerForceOffButton", false);
+
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("configTabHardware")), "clicked"));
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("configNav_disk")), "clicked"));
+    QTest::qWait(50);
+    expectEnabled("diskAddPool", true);
+    expectEditable("diskAddSizeValue", true);
+    expectEnabled("addDiskButton", true);
+
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("configTabOptions")), "clicked"));
+    QVERIFY(QMetaObject::invokeMethod(obj(QStringLiteral("configNav_general")), "clicked"));
+    QTest::qWait(50);
+    expectEnabled("cloneNameField", true);
+    expectEnabled("cloneButton", true);
+    expectEnabled("exportDirField", true);
+    expectEnabled("exportButton", true);
+
+    QObject *cancel = obj(QStringLiteral("configCancel"));
+    QVERIFY(cancel != nullptr);
+    QVERIFY(QMetaObject::invokeMethod(cancel, "clicked"));
+    configDlg->setProperty("visible", false);
+    QTRY_VERIFY(!configDlg->property("visible").toBool());
 }
 
 QTEST_MAIN(TestQmlMatrix)

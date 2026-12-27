@@ -1,0 +1,2289 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="rose">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KVM 助手 · ISO 库与下载重设计稿（目录浏览 · 镜像库入口 · 原生文件对话框）</title>
+<style>
+/* ============================================================
+   1. 主题令牌 · 跟随 deepin 系统强调色（默认 系统玫红）
+   ============================================================ */
+:root{
+  --page-bg:#edf1f6; --page-bg-2:#e7edf4; --page-border:#d7dfe8;
+  --page-text:#17212b; --page-text-2:#53616f; --page-text-3:#64717e;
+
+  --bg:#f1f4f8; --sidebar:#f8fafc; --surface:#ffffff; --surface-2:#f6f8fb; --surface-3:#edf1f5;
+  --border:#e2e8ee; --border-strong:#ccd5df;
+
+  --text:#18222c; --text-2:#53616f; --text-3:#64717e;
+
+  --brand:#d8406b; --brand-strong:#bf3159; --brand-weak:#fdf0f4; --brand-border:#f2c1cf;
+  --brand-text:#b12a51; --brand-soft:rgba(216,64,107,.10);
+
+  --success:#0f7340; --success-bg:#eaf7ef; --success-border:#bfe3cc;
+  --warning:#8a5c00; --warning-bg:#fdf4e3; --warning-border:#efd7a6;
+  --danger:#c43b3b; --danger-bg:#fdefef; --danger-border:#f0c3c3;
+  --info:#0064cc; --info-bg:#eaf4ff; --info-border:#b9d8fb;
+
+  --muted-bg:#f1f3f6; --muted-text:#64717e;
+  --focus:0 0 0 3px rgba(216,64,107,.24);
+
+  --shadow-win:0 34px 76px -22px rgba(22,40,62,.34), 0 14px 30px -16px rgba(22,40,62,.18), 0 1px 2px rgba(22,40,62,.06);
+  --shadow-pop:0 24px 60px -14px rgba(14,28,46,.30), 0 6px 16px rgba(14,28,46,.12);
+  --shadow-dlg:0 30px 80px rgba(11,22,36,.38), 0 8px 22px rgba(11,22,36,.18);
+  --shadow-toast:0 12px 32px rgba(10,18,28,.26);
+  --toast-bg:#1b2530; --toast-text:#f7fafc; --toast-ok:#7ee2a8;
+  --overlay:rgba(14,24,36,.44);
+
+  --orb-a:#d5deea; --orb-b:#ffffff; --orb-c:#edd2dc; --orb-d:#c8d6e6;
+}
+:root[data-theme="blue"]{
+  --brand:#0081ff; --brand-strong:#006ad8; --brand-weak:#eaf4ff; --brand-border:#b3d6ff;
+  --brand-text:#0062c8; --brand-soft:rgba(0,129,255,.10);
+  --focus:0 0 0 3px rgba(0,129,255,.22);
+  --orb-c:#c9e2ff; --orb-d:#bfd4ea;
+}
+:root[data-theme="dark"]{
+  --page-bg:#0e1319; --page-bg-2:#111820; --page-border:#27323e;
+  --page-text:#eef3f8; --page-text-2:#9eacbb; --page-text-3:#8b98a8;
+
+  --bg:#151b22; --sidebar:#12181e; --surface:#1d242d; --surface-2:#222a34; --surface-3:#2a333f;
+  --border:#2e3946; --border-strong:#445162;
+
+  --text:#e9eff5; --text-2:#a8b5c4; --text-3:#8b98a8;
+
+  --brand:#f2729c; --brand-strong:#ff8db2; --brand-weak:#37232c; --brand-border:#6a3c4e;
+  --brand-text:#ff9ebc; --brand-soft:rgba(242,114,156,.14);
+
+  --success:#58cb8a; --success-bg:#183325; --success-border:#2c5a41;
+  --warning:#e5b25d; --warning-bg:#362b18; --warning-border:#5f4a26;
+  --danger:#f07a7a; --danger-bg:#3a2022; --danger-border:#6b3538;
+  --info:#63b0ff; --info-bg:#1b2c42; --info-border:#2f4d72;
+
+  --muted-bg:#27303b; --muted-text:#93a1af;
+  --focus:0 0 0 3px rgba(242,114,156,.30);
+
+  --shadow-win:0 36px 84px -18px rgba(0,0,0,.66), 0 12px 26px rgba(0,0,0,.38);
+  --shadow-pop:0 26px 66px rgba(0,0,0,.55), 0 6px 18px rgba(0,0,0,.35);
+  --shadow-dlg:0 30px 76px rgba(0,0,0,.62), 0 8px 24px rgba(0,0,0,.4);
+  --shadow-toast:0 12px 32px rgba(0,0,0,.42);
+  --toast-bg:#f1f5f9; --toast-text:#121820; --toast-ok:#0f7340;
+  --overlay:rgba(0,0,0,.58);
+
+  --orb-a:#93a2b4; --orb-b:#eef3f8; --orb-c:#c77d97; --orb-d:#7c92aa;
+}
+
+/* ============================================================
+   2. 基础
+   ============================================================ */
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0; min-height:100vh; color:var(--page-text); font-size:13px; line-height:1.55;
+  font-family:"Source Han Sans SC","Noto Sans CJK SC","Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  background:
+    radial-gradient(900px 480px at 6% -10%, color-mix(in srgb, var(--brand) 13%, transparent) 0%, transparent 62%),
+    radial-gradient(780px 420px at 97% 0%, rgba(0,129,255,.08) 0%, transparent 60%),
+    linear-gradient(180deg, var(--page-bg) 0%, var(--page-bg-2) 100%);
+  -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+}
+::selection{background:color-mix(in srgb, var(--brand) 24%, transparent)}
+button,input,select{font-family:inherit}
+button{cursor:pointer}
+button:disabled{cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--brand); outline-offset:2px}
+[hidden]{display:none !important}
+.mono{font-family:"Source Han Mono SC","JetBrains Mono","SFMono-Regular",Consolas,monospace}
+
+.ic{
+  width:18px; height:18px; flex:none; display:block;
+  fill:none; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round;
+}
+.ic.xs{width:12px;height:12px}
+.ic.sm{width:14px;height:14px}
+.ic.lg{width:22px;height:22px}
+.ic.xl{width:26px;height:26px}
+.ic.fill{fill:currentColor;stroke:none}
+
+/* ============================================================
+   3. 演示页框架
+   ============================================================ */
+.demo-bar{
+  position:sticky; top:0; z-index:80; min-height:54px; padding:0 28px;
+  display:flex; align-items:center; justify-content:space-between; gap:18px;
+  background:color-mix(in srgb, var(--surface) 88%, transparent);
+  border-bottom:1px solid var(--page-border);
+  backdrop-filter:blur(14px) saturate(1.2); -webkit-backdrop-filter:blur(14px) saturate(1.2);
+}
+.demo-brand{display:flex; align-items:center; gap:9px; min-width:0; font-size:13px; font-weight:700; white-space:nowrap}
+.brand-mark{
+  width:26px; height:26px; border-radius:8px; flex:none; display:grid; place-items:center;
+  color:#fff; background:linear-gradient(145deg, var(--brand), var(--brand-strong));
+  box-shadow:0 4px 10px -2px color-mix(in srgb, var(--brand) 45%, transparent);
+}
+.brand-mark .ic{width:16px;height:16px}
+.brand-sep{color:var(--page-text-3); font-weight:400}
+.brand-sub{font-weight:500; color:var(--page-text-2); overflow:hidden; text-overflow:ellipsis}
+.brand-tag{
+  font-size:10.5px; font-weight:500; color:var(--page-text-2); padding:2px 8px; margin-left:4px;
+  border:1px solid var(--page-border); border-radius:999px; background:color-mix(in srgb, var(--surface) 70%, transparent);
+}
+.demo-tools{display:flex; align-items:center; gap:9px; flex:none}
+.demo-tools .lbl{font-size:11.5px; color:var(--page-text-2)}
+.seg{
+  display:inline-flex; gap:2px; padding:2px; border-radius:9px;
+  background:color-mix(in srgb, var(--page-text) 6%, transparent);
+  border:1px solid var(--page-border);
+}
+.seg button{
+  height:26px; padding:0 11px; border:0; border-radius:7px; background:transparent;
+  font-size:11.5px; color:var(--page-text-2); white-space:nowrap; transition:background-color .15s ease, color .15s ease, box-shadow .15s ease;
+}
+.seg button:hover{color:var(--page-text)}
+.seg button.active{background:var(--surface); color:var(--page-text); font-weight:600; box-shadow:0 1px 3px rgba(14,30,48,.12)}
+
+.wrap{
+  max-width:1620px; margin:0 auto; padding:24px 28px 64px;
+  display:grid; grid-template-columns:minmax(0,1fr) 344px; gap:24px; align-items:start;
+}
+.showcase{min-width:0; display:flex; flex-direction:column; gap:34px}
+.notes{position:sticky; top:76px; display:flex; flex-direction:column; gap:14px; max-height:calc(100vh - 96px); overflow:auto; padding-bottom:4px}
+.notes::-webkit-scrollbar{width:8px}
+.notes::-webkit-scrollbar-thumb{background:var(--page-border); border-radius:8px}
+
+.mock-block{min-width:0; scroll-margin-top:74px; border-radius:18px; transition:box-shadow .3s ease}
+.mock-block.flash{animation:blockFlash 1.1s ease}
+@keyframes blockFlash{
+  0%{box-shadow:0 0 0 0 color-mix(in srgb, var(--brand) 40%, transparent)}
+  100%{box-shadow:0 0 0 16px transparent}
+}
+.block-head{display:flex; align-items:flex-start; gap:10px; margin-bottom:12px; min-width:0}
+.block-num{
+  font-size:12px; font-weight:700; color:var(--brand-text); background:var(--brand-weak);
+  border:1px solid var(--brand-border); border-radius:8px; padding:2px 7px; margin-top:2px; letter-spacing:.02em; flex:none;
+}
+.block-copy{min-width:0; flex:1}
+.block-copy h2{margin:0; font-size:16px; line-height:1.35; font-weight:700; letter-spacing:-.1px}
+.block-copy p{margin:3px 0 0; font-size:12px; line-height:1.6; color:var(--page-text-2)}
+.block-tag{
+  flex:none; margin-left:auto; font-size:10.5px; color:var(--page-text-2); padding:3px 9px; white-space:nowrap;
+  border:1px solid var(--page-border); border-radius:999px; background:color-mix(in srgb, var(--surface) 72%, transparent);
+}
+
+/* ============================================================
+   4. 应用窗口外壳
+   ============================================================ */
+.app{
+  position:relative; display:flex; flex-direction:column; min-width:0; overflow:hidden;
+  background:var(--bg); border:1px solid var(--border-strong); border-radius:14px;
+  box-shadow:var(--shadow-win); color:var(--text);
+  animation:rise .5s cubic-bezier(.2,.8,.2,1) both;
+}
+@keyframes rise{from{opacity:0; transform:translateY(12px) scale(.994)} to{opacity:1; transform:none}}
+
+.win-title{
+  position:relative; height:40px; flex:none; display:flex; align-items:center; gap:8px;
+  padding:0 10px 0 12px; background:var(--surface-2); border-bottom:1px solid var(--border);
+}
+.win-title-center{
+  position:absolute; left:50%; transform:translateX(-50%); font-size:12.5px; font-weight:600;
+  color:var(--text); white-space:nowrap; pointer-events:none;
+}
+.kvm-mark{
+  width:22px; height:22px; border-radius:6px; flex:none; display:grid; place-items:center;
+  color:#fff; background:linear-gradient(145deg, var(--brand), var(--brand-strong));
+}
+.win-title-actions{margin-left:auto; display:flex; align-items:center; gap:2px}
+.tb{
+  width:30px; height:28px; border:0; border-radius:7px; display:grid; place-items:center;
+  background:transparent; color:var(--text-2); transition:background-color .14s ease, color .14s ease;
+}
+.tb:hover{background:color-mix(in srgb, var(--text) 8%, transparent); color:var(--text)}
+.tb.close:hover{background:#d64545; color:#fff}
+
+.menubar{
+  height:28px; flex:none; display:flex; align-items:center; gap:2px; padding:0 12px;
+  background:var(--surface); border-bottom:1px solid var(--border); font-size:11.5px; color:var(--text-2);
+}
+.menubar span{padding:2px 8px; border-radius:5px}
+
+.app-tabs{
+  height:36px; flex:none; display:flex; align-items:stretch; gap:4px; padding:0 14px;
+  background:var(--surface); border-bottom:1px solid var(--border);
+}
+.atab{
+  display:inline-flex; align-items:center; gap:6px; padding:0 12px; font-size:12px; color:var(--text-2);
+  border-bottom:2px solid transparent; margin-bottom:-1px; white-space:nowrap;
+}
+.atab.on{color:var(--brand-text); font-weight:600; border-bottom-color:var(--brand); background:linear-gradient(180deg, transparent, var(--brand-soft))}
+.atab-close{font-size:13px; color:var(--text-3); line-height:1}
+
+/* 通用按钮 */
+.btn{
+  display:inline-flex; align-items:center; justify-content:center; gap:6px; height:32px; padding:0 13px;
+  border-radius:8px; border:1px solid var(--border-strong); background:var(--surface); color:var(--text);
+  font-size:12px; font-weight:600; line-height:1; white-space:nowrap;
+  transition:background-color .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease, transform .12s ease;
+}
+.btn:hover:not(:disabled){border-color:var(--brand); color:var(--brand-text); background:color-mix(in srgb, var(--surface) 88%, var(--brand-weak))}
+.btn:active:not(:disabled){transform:translateY(1px)}
+.btn.primary{background:var(--brand); border-color:var(--brand); color:#fff; box-shadow:0 3px 9px -2px color-mix(in srgb, var(--brand) 42%, transparent)}
+.btn.primary:hover:not(:disabled){background:var(--brand-strong); border-color:var(--brand-strong); color:#fff}
+.btn.ghost{border-color:transparent; background:transparent; color:var(--text-2); font-weight:500}
+.btn.ghost:hover:not(:disabled){background:var(--surface-2); border-color:var(--border); color:var(--text)}
+.btn.sm{height:28px; padding:0 10px; font-size:11.5px}
+.btn:disabled, .btn[disabled]{opacity:.52; box-shadow:none}
+.icon-btn{
+  width:28px; height:28px; flex:none; border:0; border-radius:7px; display:grid; place-items:center;
+  background:transparent; color:var(--text-2); transition:background-color .14s ease, color .14s ease;
+}
+.icon-btn:hover{background:var(--surface-2); color:var(--text)}
+.icon-btn.danger:hover{background:var(--danger-bg); color:var(--danger)}
+.link-btn{
+  display:inline-flex; align-items:center; gap:2px; border:0; background:transparent; padding:2px 4px;
+  color:var(--brand-text); font-size:11.5px; font-weight:600; border-radius:6px; white-space:nowrap;
+}
+.link-btn:hover{background:var(--brand-weak)}
+
+.live-chip{
+  display:inline-flex; align-items:center; gap:5px; height:23px; padding:0 9px 0 8px;
+  border-radius:999px; border:1px solid var(--border); background:var(--surface);
+  font-size:10.5px; font-weight:500; color:var(--text-2); white-space:nowrap;
+}
+.live-chip .ic{color:var(--brand)}
+
+.page-title-row{display:flex; align-items:center; flex-wrap:wrap; gap:9px}
+.page-title-row h2{margin:0; font-size:19px; line-height:1.25; font-weight:700; letter-spacing:-.1px}
+.page-sub{margin:5px 0 0; font-size:12px; line-height:1.55; color:var(--text-2)}
+
+/* ============================================================
+   5. 01 ISO 镜像库页面
+   ============================================================ */
+.lib-app{min-height:620px}
+.lib-page{flex:1; min-height:0; display:flex; flex-direction:column; background:var(--bg)}
+.lib-head{
+  display:flex; align-items:flex-start; justify-content:space-between; gap:14px; padding:16px 20px 13px;
+  background:var(--surface); border-bottom:1px solid var(--border);
+}
+.lib-head-copy{min-width:0}
+.head-actions{display:flex; align-items:center; gap:8px; flex:none; padding-top:2px}
+
+.pop-anchor{position:relative}
+.dir-popover{
+  position:absolute; top:calc(100% + 7px); right:0; z-index:30; width:396px; max-width:min(396px, 86vw);
+  background:var(--surface); border:1px solid var(--border-strong); border-radius:13px;
+  box-shadow:var(--shadow-pop); padding:14px; color:var(--text);
+  animation:popIn .16s ease both;
+}
+@keyframes popIn{from{opacity:0; transform:translateY(-5px) scale(.985)} to{opacity:1; transform:none}}
+.pop-head{display:flex; align-items:flex-start; justify-content:space-between; gap:8px; margin-bottom:10px}
+.pop-head h3{margin:0; font-size:13.5px; font-weight:700}
+.pop-head p{margin:2px 0 0; font-size:11px; color:var(--text-2)}
+.pop-dir-list{display:flex; flex-direction:column; gap:6px; max-height:230px; overflow:auto}
+.pop-dir-row{
+  display:flex; align-items:center; gap:9px; padding:8px 8px 8px 9px; border-radius:9px;
+  border:1px solid var(--border); background:var(--surface-2); min-width:0;
+}
+.pop-dir-row.is-missing{border-color:var(--warning-border); background:var(--warning-bg)}
+.pop-dir-row .dir-ico{width:28px; height:28px; border-radius:8px}
+.pop-dir-main{flex:1; min-width:0; display:flex; flex-direction:column; gap:2px}
+.pop-dir-path{font-size:11.5px; font-weight:600; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.pop-dir-meta{display:flex; align-items:center; gap:5px; flex-wrap:wrap}
+.pop-dir-actions{display:flex; align-items:center; gap:2px; flex:none}
+.pop-empty{
+  border:1px dashed var(--border-strong); border-radius:10px; padding:16px 12px; text-align:center;
+  font-size:11.5px; color:var(--text-2); background:var(--surface-2);
+}
+.pop-foot{display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:11px; padding-top:11px; border-top:1px solid var(--border); flex-wrap:wrap}
+
+.scan-strip{
+  display:flex; align-items:center; gap:7px; flex-wrap:wrap; padding:9px 20px;
+  background:var(--surface-2); border-bottom:1px solid var(--border); font-size:11.5px; color:var(--text-2); min-height:42px;
+}
+.scan-strip.is-warn{background:var(--warning-bg); border-bottom-color:var(--warning-border); color:var(--warning)}
+.scan-strip .strip-label{font-weight:600; display:inline-flex; align-items:center; gap:5px; color:var(--text-2); flex:none}
+.scan-strip.is-warn .strip-label{color:var(--warning)}
+.scan-strip .spacer{flex:1}
+.dir-chip{
+  display:inline-flex; align-items:center; gap:5px; min-height:24px; max-width:340px; padding:2px 8px 2px 7px;
+  border-radius:7px; border:1px solid var(--border); background:var(--surface); color:var(--text);
+  font-size:11px; line-height:1.3;
+}
+.dir-chip .path{white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-family:"Source Han Mono SC","JetBrains Mono",Consolas,monospace; font-size:10.5px}
+.dir-chip .num{font-weight:700; color:var(--brand-text); font-size:10.5px; flex:none}
+.dir-chip.ok .ic{color:var(--brand)}
+.dir-chip.warn{border-color:var(--warning-border); background:color-mix(in srgb, var(--surface) 65%, var(--warning-bg)); color:var(--warning)}
+.dir-chip.warn .ic{color:var(--warning)}
+.dir-chip.muted{color:var(--text-2); border-style:dashed}
+
+.lib-body{flex:1; min-height:0; display:flex; flex-direction:column}
+.lib-split{flex:1; min-height:0; display:flex}
+.lib-pane-list{
+  width:368px; flex:none; min-height:0; display:flex; flex-direction:column; padding:11px 10px 10px;
+  background:var(--surface); border-right:1px solid var(--border); gap:8px;
+}
+.chips{display:flex; flex-wrap:wrap; gap:5px}
+.chip{
+  display:inline-flex; align-items:center; gap:4px; height:25px; padding:0 8px; border-radius:7px;
+  border:1px solid var(--border); background:var(--surface); color:var(--text-2);
+  font-size:11px; font-weight:500; line-height:1; white-space:nowrap; transition:background-color .14s ease, color .14s ease, border-color .14s ease;
+}
+.chip:hover{border-color:var(--brand-border); color:var(--brand-text); background:var(--brand-weak)}
+.chip.on{border-color:var(--brand-border); background:var(--brand-weak); color:var(--brand-text); font-weight:700}
+.chip .chip-count{font-size:10.5px; font-weight:600; opacity:.85; font-variant-numeric:tabular-nums}
+
+.list-tools{display:flex; align-items:center; gap:7px; min-width:0}
+.search{
+  flex:1; min-width:0; height:32px; display:flex; align-items:center; gap:6px; padding:0 9px;
+  border:1px solid var(--border-strong); border-radius:8px; background:var(--surface); color:var(--text-2);
+}
+.search:focus-within{border-color:var(--brand); box-shadow:var(--focus)}
+.search input{flex:1; min-width:0; border:0; outline:0; background:transparent; color:var(--text); font-size:11.5px}
+.search input::placeholder{color:var(--text-3)}
+#libSort{
+  height:32px; max-width:104px; padding:0 6px; border-radius:8px; border:1px solid var(--border-strong);
+  background:var(--surface); color:var(--text); font-size:11.5px;
+}
+
+.iso-list{flex:1; min-height:0; overflow:auto; display:flex; flex-direction:column; gap:3px; padding-right:2px}
+.iso-list::-webkit-scrollbar{width:7px}
+.iso-list::-webkit-scrollbar-thumb{background:var(--border-strong); border-radius:7px}
+.iso-row{
+  width:100%; flex:none; display:flex; align-items:center; gap:9px; padding:7px 8px; border-radius:9px;
+  border:1px solid transparent; background:transparent; color:var(--text); text-align:left;
+  transition:background-color .13s ease, border-color .13s ease;
+}
+.iso-row:hover{background:var(--surface-2); border-color:var(--border)}
+.iso-row.on{background:var(--brand-weak); border-color:var(--brand-border)}
+.iso-row .disc-box{
+  width:34px; height:34px; flex:none; display:grid; place-items:center; border-radius:9px;
+  background:var(--surface-2); border:1px solid var(--border);
+}
+.iso-row.on .disc-box{background:var(--surface); border-color:var(--brand-border)}
+.disc-art{width:28px; height:28px; display:block}
+.iso-row-main{flex:1; min-width:0; display:flex; flex-direction:column; gap:1px}
+.iso-row-name{font-size:12px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--text)}
+.iso-row.on .iso-row-name{color:var(--brand-text)}
+.iso-row-sub{font-size:10.5px; color:var(--text-3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.iso-row-side{display:flex; flex-direction:column; align-items:flex-end; gap:2px; flex:none}
+.iso-row-size{font-size:10.5px; color:var(--text-2); font-variant-numeric:tabular-nums; white-space:nowrap}
+.star-mark{color:#d99a1d; font-size:12px; line-height:1}
+
+.list-empty{
+  flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;
+  padding:24px 12px; gap:6px; color:var(--text-2);
+}
+.list-empty strong{font-size:12.5px; color:var(--text)}
+.list-empty p{margin:0; font-size:11.5px; line-height:1.6; max-width:240px}
+
+.lib-pane-detail{flex:1; min-width:0; min-height:0; overflow:auto; padding:16px 20px 18px; background:var(--window-bg, var(--bg))}
+.detail-empty{
+  height:100%; min-height:300px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px;
+  color:var(--text-3); text-align:center;
+}
+.detail-empty .ico-ring{
+  width:52px; height:52px; border-radius:16px; display:grid; place-items:center;
+  background:var(--surface); border:1px solid var(--border); color:var(--text-3);
+}
+.detail-head{display:flex; align-items:flex-start; gap:12px; margin-bottom:12px}
+.detail-disc{
+  width:46px; height:46px; flex:none; display:grid; place-items:center; border-radius:12px;
+  background:var(--surface); border:1px solid var(--border); box-shadow:0 1px 2px rgba(20,40,64,.05);
+}
+.detail-disc .disc-art{width:36px; height:36px}
+.detail-title-col{flex:1; min-width:0}
+.detail-title{font-size:15px; font-weight:700; line-height:1.35; color:var(--text); word-break:break-all}
+.detail-badges{display:flex; flex-wrap:wrap; gap:5px; margin-top:6px}
+.tag{
+  display:inline-flex; align-items:center; gap:3px; height:21px; padding:0 7px; border-radius:6px;
+  font-size:10.5px; font-weight:600; border:1px solid var(--border); background:var(--surface-2); color:var(--text-2); white-space:nowrap;
+}
+.tag.ok{background:var(--success-bg); border-color:var(--success-border); color:var(--success)}
+.tag.brand{background:var(--brand-weak); border-color:var(--brand-border); color:var(--brand-text)}
+.tag.warn{background:var(--warning-bg); border-color:var(--warning-border); color:var(--warning)}
+
+.kv-card{
+  background:var(--surface); border:1px solid var(--border); border-radius:11px; padding:4px 13px; margin-bottom:13px;
+}
+.kv-row{display:flex; align-items:flex-start; gap:12px; padding:8px 0; border-bottom:1px solid var(--border); font-size:11.5px}
+.kv-row:last-child{border-bottom:0}
+.kv-label{width:68px; flex:none; color:var(--text-3); padding-top:1px}
+.kv-val{flex:1; min-width:0; color:var(--text); word-break:break-all; line-height:1.55}
+.kv-val.mono{font-size:11px}
+.kv-val .copy-mini{
+  margin-left:6px; display:inline-flex; vertical-align:-2px; width:22px; height:22px; border:0; border-radius:6px;
+  background:transparent; color:var(--text-3);
+}
+.kv-val .copy-mini:hover{background:var(--surface-2); color:var(--text)}
+.detail-actions{display:flex; flex-wrap:wrap; gap:7px; margin-bottom:12px}
+.detail-note{
+  display:flex; align-items:flex-start; gap:6px; font-size:11px; line-height:1.6; color:var(--text-3);
+  padding:9px 11px; border-radius:9px; background:var(--surface-2); border:1px solid var(--border);
+}
+
+/* 镜像库整页空态 */
+.lib-empty-wide{
+  flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px;
+  padding:38px 24px 46px; text-align:center; background:var(--bg);
+}
+.empty-ico{
+  width:62px; height:62px; border-radius:19px; display:grid; place-items:center;
+  background:var(--surface); border:1px solid var(--border); color:var(--brand);
+  box-shadow:0 6px 18px -10px rgba(20,40,64,.22);
+}
+.empty-ico .ic{width:28px; height:28px}
+.empty-ico.warn{color:var(--warning)}
+.lib-empty-wide h3{margin:4px 0 0; font-size:15.5px; font-weight:700}
+.lib-empty-wide p{margin:0; max-width:520px; font-size:12px; line-height:1.7; color:var(--text-2)}
+.empty-actions{display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:8px; margin-top:4px}
+.empty-dirs{display:flex; flex-wrap:wrap; justify-content:center; gap:6px; max-width:600px; margin-top:2px}
+.empty-tip{display:flex; align-items:center; gap:5px; font-size:11px; color:var(--text-3); margin-top:2px}
+
+/* ============================================================
+   6. 02 首选项对话框
+   ============================================================ */
+.pref-app{min-height:0}
+.pref-body{display:flex; min-height:0; flex:1; background:var(--bg)}
+.pref-nav{
+  width:204px; flex:none; padding:10px 8px; background:var(--surface); border-right:1px solid var(--border);
+  display:flex; flex-direction:column; gap:3px;
+}
+.pref-nav-item{
+  display:flex; align-items:flex-start; gap:9px; width:100%; padding:8px 9px; border:0; border-radius:9px;
+  background:transparent; color:var(--text-2); text-align:left; transition:background-color .14s ease, color .14s ease;
+}
+.pref-nav-item .ic{margin-top:1px}
+.pref-nav-item:hover{background:var(--surface-2); color:var(--text)}
+.pref-nav-item.on{background:var(--brand-weak); color:var(--brand-text)}
+.pref-nav-item.on .ic{color:var(--brand)}
+.pref-nav-copy{display:flex; flex-direction:column; min-width:0; gap:1px}
+.pref-nav-name{font-size:12px; font-weight:600; line-height:1.35}
+.pref-nav-sub{font-size:10px; color:var(--text-3); line-height:1.4; white-space:normal}
+.pref-nav-item.on .pref-nav-sub{color:var(--brand-text); opacity:.85}
+
+.pref-content{flex:1; min-width:0; padding:16px 22px 20px; display:flex; flex-direction:column; gap:14px; background:var(--surface-2)}
+.pref-page-head{padding:0 2px}
+.pref-page-head h2{font-size:17px}
+.pref-group{
+  background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:13px 15px 13px;
+  box-shadow:0 1px 2px rgba(20,40,64,.04);
+}
+.group-head{display:flex; align-items:flex-start; justify-content:space-between; gap:10px; margin-bottom:9px}
+.group-head h3{margin:0; font-size:13px; font-weight:700; color:var(--text)}
+.group-head p{margin:2px 0 0; font-size:11.5px; line-height:1.55; color:var(--text-2); max-width:600px}
+.group-head code{
+  font-family:"Source Han Mono SC","JetBrains Mono",Consolas,monospace; font-size:10.5px; padding:1px 4px; border-radius:4px;
+  background:var(--surface-2); border:1px solid var(--border); color:var(--text-2);
+}
+.count-pill{
+  flex:none; display:inline-flex; align-items:center; height:23px; padding:0 9px; border-radius:999px;
+  border:1px solid var(--border); background:var(--surface-2); font-size:10.5px; font-weight:600; color:var(--text-2); white-space:nowrap;
+}
+.dir-list{display:flex; flex-direction:column; gap:6px}
+.dir-row{
+  display:flex; align-items:center; gap:10px; padding:9px 10px; border-radius:10px;
+  border:1px solid var(--border); background:var(--surface); min-width:0; transition:border-color .14s ease, background-color .14s ease;
+}
+.dir-row:hover{border-color:var(--border-strong)}
+.dir-row.is-missing{border-color:var(--warning-border); background:var(--warning-bg)}
+.dir-ico{
+  width:34px; height:34px; flex:none; display:grid; place-items:center; border-radius:9px;
+  background:var(--surface-2); border:1px solid var(--border); color:var(--brand);
+}
+.dir-row.is-missing .dir-ico{color:var(--warning); border-color:var(--warning-border); background:color-mix(in srgb, var(--surface) 60%, var(--warning-bg))}
+.dir-main{flex:1; min-width:0; display:flex; flex-direction:column; gap:3px}
+.dir-path{font-size:12px; font-weight:600; color:var(--text); word-break:break-all; line-height:1.4}
+.dir-meta{display:flex; align-items:center; gap:5px; flex-wrap:wrap}
+.dir-actions{display:flex; align-items:center; gap:4px; flex:none}
+.badge{
+  display:inline-flex; align-items:center; gap:3px; height:20px; padding:0 6px; border-radius:6px;
+  font-size:10.5px; font-weight:600; white-space:nowrap; border:1px solid var(--border); background:var(--surface-2); color:var(--text-2);
+}
+.badge.ok{background:var(--success-bg); border-color:var(--success-border); color:var(--success)}
+.badge.warn{background:var(--warning-bg); border-color:var(--warning-border); color:var(--warning)}
+.badge.muted{color:var(--text-3)}
+.badge.brand{background:var(--brand-weak); border-color:var(--brand-border); color:var(--brand-text)}
+
+.dir-list-empty{
+  border:1px dashed var(--border-strong); border-radius:10px; padding:15px 14px; text-align:center;
+  background:var(--surface-2); font-size:11.5px; color:var(--text-2);
+}
+.dir-list-empty strong{color:var(--text)}
+
+.add-row{display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:9px}
+.quick-add{display:flex; align-items:center; gap:5px; flex-wrap:wrap; font-size:11px; color:var(--text-3)}
+.chip-btn{
+  height:24px; padding:0 8px; border-radius:7px; border:1px solid var(--border); background:var(--surface-2);
+  color:var(--text-2); font-size:10.5px; font-weight:500; display:inline-flex; align-items:center; gap:3px;
+}
+.chip-btn:hover:not(:disabled){border-color:var(--brand-border); color:var(--brand-text); background:var(--brand-weak)}
+.chip-btn:disabled{opacity:.55}
+.group-hint{display:flex; align-items:flex-start; gap:5px; margin:8px 0 0; font-size:10.8px; line-height:1.55; color:var(--text-3)}
+.group-hint .ic{margin-top:1px}
+
+.setting-row{
+  display:flex; align-items:flex-start; gap:12px; padding:10px 0; border-top:1px solid var(--border);
+}
+.setting-row:first-of-type{border-top:0; padding-top:2px}
+.setting-row:last-child{padding-bottom:2px}
+.row-main{flex:1; min-width:0; display:flex; flex-direction:column; gap:3px}
+.row-label{font-size:12px; font-weight:600; color:var(--text); line-height:1.4}
+.row-value{font-size:12px; color:var(--text); word-break:break-all; line-height:1.5}
+.row-value.mono{font-size:11.5px; font-family:"Source Han Mono SC","JetBrains Mono",Consolas,monospace}
+.row-value.is-default{color:var(--text-2); font-weight:500}
+.row-help{font-size:10.8px; line-height:1.55; color:var(--text-3)}
+.row-actions{display:flex; align-items:center; gap:5px; flex:none; padding-top:2px}
+
+.switch{
+  width:40px; height:22px; border-radius:999px; border:1px solid var(--border-strong); background:var(--surface-3);
+  padding:2px; display:inline-flex; align-items:center; transition:background-color .16s ease, border-color .16s ease; flex:none;
+}
+.switch span{
+  width:16px; height:16px; border-radius:50%; background:var(--surface); box-shadow:0 1px 3px rgba(12,24,40,.25);
+  transition:transform .16s ease;
+}
+.switch[aria-checked="true"]{background:var(--brand); border-color:var(--brand)}
+.switch[aria-checked="true"] span{transform:translateX(18px); background:#fff}
+
+.pref-foot{
+  flex:none; height:48px; display:flex; align-items:center; justify-content:space-between; gap:10px; padding:0 16px;
+  background:var(--surface-2); border-top:1px solid var(--border);
+}
+.foot-note{display:inline-flex; align-items:center; gap:5px; font-size:11px; color:var(--text-3)}
+.foot-note .ic{color:var(--success)}
+
+/* ============================================================
+   7. 03 文件对话框修复说明卡
+   ============================================================ */
+.fix-card{
+  display:grid; grid-template-columns:1fr 1.15fr; gap:0; overflow:hidden;
+  background:var(--surface); border:1px solid var(--border-strong); border-radius:14px; box-shadow:var(--shadow-win);
+}
+.fix-col{padding:16px 18px; min-width:0}
+.fix-col.bad{background:color-mix(in srgb, var(--surface-2) 84%, var(--danger-bg)); border-right:1px solid var(--border)}
+.fix-col h3{margin:8px 0 4px; font-size:13.5px; font-weight:700; color:var(--text)}
+.fix-col p{margin:0 0 8px; font-size:12px; line-height:1.65; color:var(--text-2)}
+.fix-col ul{margin:0; padding-left:17px; font-size:11.5px; line-height:1.7; color:var(--text-2)}
+.fix-col li::marker{color:var(--text-3)}
+.fix-col code{
+  font-family:"Source Han Mono SC","JetBrains Mono",Consolas,monospace; font-size:10.5px; padding:1px 4px; border-radius:4px;
+  background:var(--surface); border:1px solid var(--border); color:var(--text-2);
+}
+.pill{
+  display:inline-flex; align-items:center; height:21px; padding:0 8px; border-radius:999px; font-size:10.5px; font-weight:700;
+}
+.pill.bad{background:var(--danger-bg); border:1px solid var(--danger-border); color:var(--danger)}
+.pill.ok{background:var(--success-bg); border:1px solid var(--success-border); color:var(--success)}
+.fix-actions{display:flex; flex-wrap:wrap; gap:7px; margin-top:12px}
+
+/* ============================================================
+   8. deepin 文件管理器（系统文件选择对话框）
+   ============================================================ */
+.fd-overlay{
+  position:fixed; inset:0; z-index:120; display:flex; align-items:center; justify-content:center; padding:24px;
+  background:var(--overlay); backdrop-filter:blur(2px); -webkit-backdrop-filter:blur(2px);
+  animation:fadeIn .16s ease both;
+}
+@keyframes fadeIn{from{opacity:0} to{opacity:1}}
+.file-dialog{
+  width:min(880px, 100%); height:min(570px, 92vh); display:flex; flex-direction:column; overflow:hidden;
+  background:var(--surface); color:var(--text); border:1px solid var(--border-strong); border-radius:13px;
+  box-shadow:var(--shadow-dlg); animation:dlgIn .2s cubic-bezier(.2,.8,.2,1) both;
+}
+@keyframes dlgIn{from{opacity:0; transform:translateY(8px) scale(.985)} to{opacity:1; transform:none}}
+.fd-titlebar{
+  height:42px; flex:none; display:flex; align-items:center; gap:7px; padding:0 8px 0 12px;
+  background:var(--surface); border-bottom:1px solid var(--border);
+}
+.fd-app-ico{width:24px; height:24px; flex:none; display:grid; place-items:center}
+.fd-app-ico .folder-art{width:24px; height:24px}
+.fd-side-toggle{width:24px; height:24px; display:grid; place-items:center; color:var(--text-2); flex:none}
+.fd-tab{
+  height:30px; display:inline-flex; align-items:center; gap:7px; padding:0 16px; margin-left:2px;
+  border:1px solid var(--border); border-bottom-color:transparent; border-radius:9px 9px 0 0;
+  background:var(--surface-2); color:var(--text); font-size:12px; font-weight:600; margin-bottom:-8px; padding-bottom:8px; max-width:260px;
+}
+.fd-tab .sq{width:7px; height:7px; border-radius:2px; background:var(--brand); flex:none}
+.fd-tab span:last-child{white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.fd-plus{
+  width:26px; height:26px; border:0; border-radius:7px; background:transparent; color:var(--text-2); font-size:17px; line-height:1;
+  display:grid; place-items:center; margin-bottom:-8px;
+}
+.fd-plus:hover{background:var(--surface-2); color:var(--text)}
+.fd-spacer{flex:1}
+.fd-close{width:28px; height:28px; border:0; border-radius:7px; background:transparent; color:var(--text-2); display:grid; place-items:center}
+.fd-close:hover{background:var(--surface-2); color:var(--text)}
+
+.fd-body{flex:1; min-height:0; display:flex; background:var(--surface)}
+.fd-side{
+  width:164px; flex:none; padding:10px 8px; display:flex; flex-direction:column; gap:1px; overflow:auto;
+  background:var(--surface-2); border-right:1px solid var(--border);
+}
+.fd-side-title{font-size:10.5px; font-weight:600; color:var(--text-3); padding:4px 8px 5px}
+.fd-side-title.sep{margin-top:9px; padding-top:10px; border-top:1px solid var(--border)}
+.fd-nav-item{
+  display:flex; align-items:center; gap:8px; width:100%; padding:6px 8px; border:0; border-radius:7px;
+  background:transparent; color:var(--text); font-size:11.5px; text-align:left; white-space:nowrap;
+}
+.fd-nav-item .ic{color:var(--text-2)}
+.fd-nav-item:hover{background:var(--surface-3)}
+.fd-nav-item.on{background:var(--brand-weak); color:var(--brand-text); font-weight:600}
+.fd-nav-item.on .ic{color:var(--brand)}
+
+.fd-main{flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; background:var(--surface)}
+.fd-toolbar{
+  height:42px; flex:none; display:flex; align-items:center; gap:4px; padding:0 10px;
+  border-bottom:1px solid var(--border); min-width:0;
+}
+.fd-navbtns{display:flex; align-items:center; gap:1px; flex:none}
+.fd-tool-btn{
+  width:28px; height:28px; border:0; border-radius:7px; display:grid; place-items:center; flex:none;
+  background:transparent; color:var(--text-2);
+}
+button.fd-tool-btn:hover{background:var(--surface-2); color:var(--text)}
+button.fd-tool-btn:disabled{opacity:.35}
+.fd-crumbs{
+  flex:1; min-width:0; height:28px; display:flex; align-items:center; gap:1px; padding:0 4px;
+  overflow:hidden; white-space:nowrap; font-size:11.5px;
+}
+.fd-crumb{
+  border:0; background:transparent; padding:3px 6px; border-radius:6px; color:var(--text-2); font-size:11.5px; flex:none; max-width:150px;
+  overflow:hidden; text-overflow:ellipsis;
+}
+.fd-crumb:hover{background:var(--surface-2); color:var(--text)}
+.fd-crumb.cur{color:var(--brand-text); font-weight:700}
+.fd-crumb-sep{color:var(--text-3); font-size:11px; flex:none}
+.fd-viewtools{display:flex; align-items:center; gap:1px; flex:none}
+.fd-viewtools .fd-tool-btn.on{background:var(--brand-weak); color:var(--brand)}
+
+.fd-view{
+  flex:1; min-height:0; overflow:auto; padding:14px 14px 8px; display:grid;
+  grid-template-columns:repeat(auto-fill, minmax(96px, 1fr)); gap:8px 4px; align-content:start;
+}
+.fd-view::-webkit-scrollbar{width:8px}
+.fd-view::-webkit-scrollbar-thumb{background:var(--border-strong); border-radius:8px}
+.fd-tile{
+  display:flex; flex-direction:column; align-items:center; gap:5px; padding:8px 4px 7px; min-width:0;
+  border:1px solid transparent; border-radius:9px; background:transparent; color:var(--text); text-align:center;
+}
+.fd-tile:hover{background:var(--surface-2)}
+.fd-tile.on{background:var(--brand-weak); border-color:var(--brand-border)}
+.fd-tile .tile-art{width:52px; height:52px; display:grid; place-items:center; border-radius:9px}
+.fd-tile .tile-art .folder-art{width:48px; height:48px}
+.fd-tile .tile-art .disc-art{width:46px; height:46px}
+.fd-tile-label{
+  width:100%; font-size:11px; line-height:1.35; color:var(--text); word-break:break-all;
+  display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; min-height:30px;
+}
+.fd-tile.dir .fd-tile-label{font-weight:500}
+.fd-view-empty{
+  grid-column:1 / -1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px;
+  min-height:220px; color:var(--text-3); font-size:11.5px; text-align:center; padding:20px;
+}
+.fd-status{
+  height:26px; flex:none; display:flex; align-items:center; justify-content:center; gap:12px; padding:0 16px;
+  font-size:10.5px; color:var(--text-2); border-top:1px solid var(--border); background:var(--surface);
+}
+.fd-zoom{width:76px; height:4px; border-radius:4px; background:var(--border); position:relative; display:inline-block}
+.fd-zoom i{position:absolute; left:0; top:0; bottom:0; width:58%; border-radius:4px; background:var(--border-strong)}
+.fd-zoom em{position:absolute; left:56%; top:50%; width:10px; height:10px; border-radius:50%; background:var(--brand); transform:translate(-50%,-50%); display:block}
+.fd-footer{
+  flex:none; padding:7px 14px 12px; border-top:1px solid var(--border); background:var(--surface);
+  display:flex; flex-direction:column; gap:6px;
+}
+.fd-format-row{display:flex; align-items:center; justify-content:center; min-height:16px}
+.fd-format-label{font-size:10.5px; color:var(--text-2)}
+.fd-actions-row{display:flex; align-items:center; gap:10px; min-width:0}
+.fd-select-wrap{flex:1; min-width:0}
+.fd-select-wrap select{
+  width:100%; height:33px; border-radius:8px; border:1px solid var(--border-strong); background:var(--surface);
+  color:var(--text); padding:0 9px; font-size:11.5px;
+}
+.fd-hint{
+  font-size:10.5px; line-height:1.4; color:var(--text-3); flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.fd-hint.err{color:var(--danger)}
+.fd-buttons{display:flex; align-items:center; gap:7px; flex:none}
+.fd-btn{
+  min-width:78px; height:33px; padding:0 16px; border-radius:8px; border:1px solid var(--border-strong);
+  background:var(--surface-2); color:var(--text); font-size:12px; font-weight:600; white-space:nowrap;
+}
+.fd-btn:hover:not(:disabled){border-color:var(--brand); color:var(--brand-text); background:var(--brand-weak)}
+.fd-btn.primary{background:var(--brand); border-color:var(--brand); color:#fff; box-shadow:0 3px 9px -2px color-mix(in srgb, var(--brand) 40%, transparent)}
+.fd-btn.primary:hover:not(:disabled){background:var(--brand-strong); border-color:var(--brand-strong); color:#fff}
+.fd-btn:disabled{opacity:.5; box-shadow:none}
+
+/* ============================================================
+   9. 右侧设计说明
+   ============================================================ */
+.note-card{
+  background:color-mix(in srgb, var(--surface) 84%, transparent); border:1px solid var(--page-border);
+  border-radius:14px; padding:14px 15px; box-shadow:0 8px 22px -16px rgba(16,32,54,.25);
+}
+.note-card.hero-note{
+  background:
+    radial-gradient(280px 140px at 100% 0%, color-mix(in srgb, var(--brand) 16%, transparent), transparent 70%),
+    color-mix(in srgb, var(--surface) 92%, transparent);
+  border-color:color-mix(in srgb, var(--brand) 26%, var(--page-border));
+}
+.note-kicker{
+  display:inline-block; font-size:10px; font-weight:700; letter-spacing:.08em; text-transform:uppercase;
+  color:var(--brand-text); background:var(--brand-weak); border:1px solid var(--brand-border); border-radius:999px; padding:2px 8px;
+}
+.note-card.hero-note h2{margin:9px 0 6px; font-size:16px; line-height:1.45; font-weight:700; letter-spacing:-.1px}
+.note-card.hero-note p{margin:0; font-size:11.8px; line-height:1.68; color:var(--page-text-2)}
+.note-card h3{margin:0 0 8px; font-size:12.5px; font-weight:700; color:var(--page-text); display:flex; align-items:center; gap:6px}
+.note-card h3 .ic{color:var(--brand)}
+.problem-list{margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:9px; counter-reset:pb}
+.problem-list li{position:relative; padding-left:22px; font-size:11.5px; line-height:1.64; color:var(--page-text-2); counter-increment:pb}
+.problem-list li::before{
+  content:counter(pb); position:absolute; left:0; top:1px; width:16px; height:16px; border-radius:5px;
+  display:grid; place-items:center; font-size:9.5px; font-weight:700; color:var(--brand-text);
+  background:var(--brand-weak); border:1px solid var(--brand-border);
+}
+.problem-list b, .dot-list b, .map-list b{color:var(--page-text); font-weight:600}
+.problem-list code, .dot-list code, .map-list code{
+  font-family:"Source Han Mono SC","JetBrains Mono",Consolas,monospace; font-size:10.3px; padding:1px 4px; border-radius:4px;
+  color:var(--page-text-2); background:var(--surface-2); border:1px solid var(--page-border);
+}
+.dot-list{margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:7px}
+.dot-list li{position:relative; padding-left:13px; font-size:11.5px; line-height:1.64; color:var(--page-text-2)}
+.dot-list li::before{
+  content:""; position:absolute; left:2px; top:7px; width:5px; height:5px; border-radius:50%;
+  background:var(--brand); opacity:.8;
+}
+.map-list{margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:7px}
+.map-list li{display:flex; flex-direction:column; gap:1px; font-size:11.2px; line-height:1.58; color:var(--page-text-2)}
+.map-list li span{
+  font-family:"Source Han Mono SC","JetBrains Mono",Consolas,monospace; font-size:10px; font-weight:600; color:var(--brand-text);
+}
+
+/* ============================================================
+   10. Toast
+   ============================================================ */
+.toast{
+  position:fixed; left:50%; bottom:26px; z-index:200; transform:translate(-50%, 16px); opacity:0; pointer-events:none;
+  display:flex; align-items:center; gap:8px; max-width:min(560px, 90vw); padding:9px 15px; border-radius:10px;
+  background:var(--toast-bg); color:var(--toast-text); font-size:12px; font-weight:500; line-height:1.45;
+  box-shadow:var(--shadow-toast); transition:opacity .2s ease, transform .2s ease;
+}
+.toast.show{opacity:1; transform:translate(-50%, 0)}
+.toast .ic{color:var(--toast-ok); flex:none}
+
+/* ============================================================
+   11. 响应式
+   ============================================================ */
+@media (max-width: 1340px){
+  .wrap{grid-template-columns:minmax(0,1fr); max-width:990px}
+  .notes{position:static; max-height:none; overflow:visible; display:grid; grid-template-columns:repeat(2,minmax(0,1fr))}
+  .note-card.hero-note{grid-column:1 / -1}
+}
+@media (max-width: 860px){
+  .demo-bar{padding:8px 14px; flex-wrap:wrap; height:auto; gap:8px}
+  .brand-tag{display:none}
+  .wrap{padding:16px 12px 48px; gap:20px}
+  .block-head{flex-wrap:wrap}
+  .block-tag{margin-left:0}
+  .lib-head{flex-direction:column}
+  .head-actions{flex-wrap:wrap; width:100%}
+  .lib-pane-list{width:100%; border-right:0; border-bottom:1px solid var(--border)}
+  .lib-split{flex-direction:column}
+  .lib-pane-detail{min-height:260px}
+  .pref-nav{display:none}
+  .pref-content{padding:14px 12px 16px}
+  .dir-row,.setting-row{flex-wrap:wrap}
+  .dir-actions,.row-actions{width:100%; padding-left:44px}
+  .setting-row .row-actions{padding-left:0}
+  .fix-card{grid-template-columns:1fr}
+  .fix-col.bad{border-right:0; border-bottom:1px solid var(--border)}
+  .fd-side{display:none}
+  .file-dialog{height:min(560px, 94vh)}
+  .notes{grid-template-columns:1fr}
+  .fd-actions-row{flex-wrap:wrap}
+  .fd-hint{order:3; flex-basis:100%}
+}
+@media (prefers-reduced-motion: reduce){
+  *, *::before, *::after{animation-duration:.001ms !important; transition-duration:.001ms !important}
+}
+</style>
+</head>
+<body>
+
+<!-- SVG 图标与素材 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <radialGradient id="g-disc" cx="36%" cy="32%" r="78%">
+      <stop offset="0" stop-color="#f2fdff"/>
+      <stop offset=".45" stop-color="#cfe9ff"/>
+      <stop offset=".78" stop-color="#d9d7fa"/>
+      <stop offset="1" stop-color="#f2c6e2"/>
+    </radialGradient>
+    <linearGradient id="g-folder" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6cbcff"/>
+      <stop offset="1" stop-color="#2a7be4"/>
+    </linearGradient>
+  </defs>
+  <symbol id="i-disc" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.4"/>
+    <path d="M15.6 7.1a6.5 6.5 0 0 0-2.2-1.1"/><path d="M8.4 16.9a6.5 6.5 0 0 0 2.2 1.1"/>
+  </symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24">
+    <path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>
+  </symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.6l4.3 4.4L19 7.2"/></symbol>
+  <symbol id="i-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.2l2.7 2.7 5.3-5.6"/></symbol>
+  <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="M9 5.5 15.5 12 9 18.5"/></symbol>
+  <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="M15 5.5 8.5 12 15 18.5"/></symbol>
+  <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="M5.5 9 12 15.5 18.5 9"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.2M12 7.8h.01"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3.8 2.9 19.2h18.2z"/><path d="M12 9.5v4.5M12 16.8h.01"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13.2 2.8 5.4 13.4h5.8l-.8 7.8 8.2-11h-6z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11.2 12 4l8 7.2"/><path d="M6.2 9.8v9.2h11.6V9.8"/><path d="M10 19v-5h4v5"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></symbol>
+  <symbol id="i-import" viewBox="0 0 24 24"><path d="M12 4v10M7.8 10 12 14.2 16.2 10"/><path d="M4.5 15.5v3.5h15v-3.5"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.3-5.4"/><path d="M19.5 4.5v4h-4"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6.5 3.5h7L18 8v12.5H6.5z"/><path d="M13.5 3.5V8H18M9.2 12.2h5.6M9.2 15.6h5.6"/></symbol>
+  <symbol id="i-harddisk" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M3.5 12.5h17"/><circle cx="7.2" cy="15.8" r=".7"/><path d="M11 15.8h5.5"/></symbol>
+  <symbol id="i-display" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8.5 20h7M12 16.5V20"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8.5 6.5h11M8.5 12h11M8.5 17.5h11"/><path d="M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l.8 12.2h9.4L17.5 7"/><path d="M10 11v5M14 11v5"/></symbol>
+  <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-square" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+  <symbol id="i-line" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-sort" viewBox="0 0 24 24"><path d="M7 5v14M4 8l3-3 3 3M17 19V5M14 16l3 3 3-3"/></symbol>
+  <symbol id="i-external" viewBox="0 0 24 24"><path d="M9.5 5H5v14h14v-4.5"/><path d="M14 4h6v6M20 4l-8.5 8.5"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.4M12 18.1v2.4M4.9 7.6l2 1.2M17.1 15.2l2 1.2M4.9 16.4l2-1.2M17.1 8.8l2-1.2"/></symbol>
+  <symbol id="i-sidebar" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9 4.5v15"/></symbol>
+</svg>
+
+<header class="demo-bar">
+  <div class="demo-brand">
+    <span class="brand-mark"><svg class="ic"><use href="#i-disc"/></svg></span>
+    <span>KVM 助手</span>
+    <span class="brand-sep">·</span>
+    <span class="brand-sub">ISO 库与下载 · 目录浏览与镜像库重设计稿</span>
+    <span class="brand-tag">可交互原型</span>
+  </div>
+  <div class="demo-tools">
+    <span class="lbl">预览主题</span>
+    <div class="seg" role="group" aria-label="主题预览">
+      <button type="button" data-set-theme="rose" class="active" aria-pressed="true">系统玫红</button>
+      <button type="button" data-set-theme="blue" aria-pressed="false">deepin 蓝</button>
+      <button type="button" data-set-theme="dark" aria-pressed="false">深色</button>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+  <main class="showcase">
+
+    <!-- ============================================================
+         01 · ISO 镜像库页面
+         ============================================================ -->
+    <section class="mock-block" id="sec-library" aria-labelledby="secLibTitle">
+      <div class="block-head">
+        <span class="block-num">01</span>
+        <div class="block-copy">
+          <h2 id="secLibTitle">ISO 镜像库 · 把「去哪找镜像」放到页面上</h2>
+          <p>头部新增「扫描目录」入口与目录弹层；空态、目录缺失与筛选无结果各自给出明确下一步；扫描范围始终可见，不再藏在首选项深处。</p>
+        </div>
+        <span class="block-tag">主窗口 › ISO 库</span>
+      </div>
+
+      <div class="app lib-app" id="libApp">
+        <div class="win-title">
+          <span class="kvm-mark"><svg class="ic sm"><use href="#i-harddisk"/></svg></span>
+          <span class="win-title-center">KVM 助手</span>
+          <div class="win-title-actions">
+            <button type="button" class="tb" aria-label="最小化（示意）"><svg class="ic sm"><use href="#i-line"/></svg></button>
+            <button type="button" class="tb" aria-label="最大化（示意）"><svg class="ic sm"><use href="#i-square"/></svg></button>
+            <button type="button" class="tb close" aria-label="关闭（示意）"><svg class="ic sm"><use href="#i-x"/></svg></button>
+          </div>
+        </div>
+        <div class="menubar" aria-hidden="true">
+          <span>文件</span><span>编辑</span><span>查看</span><span>虚拟机</span><span>帮助</span>
+        </div>
+        <div class="app-tabs" aria-hidden="true">
+          <span class="atab">deepin27</span>
+          <span class="atab on">ISO 库 <span class="atab-close">×</span></span>
+        </div>
+
+        <div class="lib-page">
+          <header class="lib-head">
+            <div class="lib-head-copy">
+              <div class="page-title-row">
+                <h2>ISO 镜像库</h2>
+                <span class="live-chip"><svg class="ic xs"><use href="#i-folder"/></svg><span id="libSummaryChip">扫描目录 3 个 · 共 8 个 ISO</span></span>
+              </div>
+              <p class="page-sub">扫描目录第一层的安装镜像；支持本地导入与镜像源下载</p>
+            </div>
+            <div class="head-actions">
+              <div class="pop-anchor">
+                <button type="button" class="btn" id="libDirBtn" data-action="toggle-popover" aria-haspopup="dialog" aria-expanded="false">
+                  <svg class="ic sm"><use href="#i-folder"/></svg>扫描目录
+                </button>
+                <div class="dir-popover" id="dirPopover" hidden role="dialog" aria-label="扫描目录">
+                  <div class="pop-head">
+                    <div>
+                      <h3>扫描目录</h3>
+                      <p>镜像库只显示这些目录第一层的 .iso 文件</p>
+                    </div>
+                    <button type="button" class="icon-btn" data-action="close-popover" aria-label="关闭目录面板"><svg class="ic sm"><use href="#i-x"/></svg></button>
+                  </div>
+                  <div id="dirPopoverBody"></div>
+                  <div class="pop-foot">
+                    <button type="button" class="btn sm" data-action="add-scan"><svg class="ic sm"><use href="#i-plus"/></svg>添加目录…</button>
+                    <button type="button" class="link-btn" data-action="open-prefs">打开首选项 · ISO 库与下载<svg class="ic xs"><use href="#i-chevron-right"/></svg></button>
+                  </div>
+                </div>
+              </div>
+              <button type="button" class="btn" data-action="toast-import"><svg class="ic sm"><use href="#i-import"/></svg>导入 ISO…</button>
+              <button type="button" class="btn" data-action="toast-download"><svg class="ic sm"><use href="#i-download"/></svg>下载镜像…</button>
+              <button type="button" class="btn ghost" data-action="toast-refresh" aria-label="刷新镜像库"><svg class="ic sm"><use href="#i-refresh"/></svg>刷新</button>
+            </div>
+          </header>
+
+          <div id="scanStrip"></div>
+
+          <div class="lib-body" id="libBody">
+            <div class="lib-empty-wide" id="libEmptyWide" hidden></div>
+            <div class="lib-split" id="libSplit">
+              <div class="lib-pane-list">
+                <div class="chips" id="libChips" role="group" aria-label="镜像筛选"></div>
+                <div class="list-tools">
+                  <label class="search">
+                    <svg class="ic sm"><use href="#i-search"/></svg>
+                    <input id="libSearch" type="search" placeholder="搜索文件名、来源或路径…" autocomplete="off" aria-label="搜索镜像">
+                  </label>
+                  <select id="libSort" aria-label="排序方式">
+                    <option value="recent">最近使用</option>
+                    <option value="name">按名称</option>
+                    <option value="size">按大小</option>
+                  </select>
+                </div>
+                <div class="iso-list" id="libList" role="listbox" aria-label="ISO 镜像"></div>
+                <div class="list-empty" id="libListEmpty" hidden></div>
+              </div>
+              <div class="lib-pane-detail" id="libDetail"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         02 · 首选项 › ISO 库与下载
+         ============================================================ -->
+    <section class="mock-block" id="sec-prefs" aria-labelledby="secPrefsTitle">
+      <div class="block-head">
+        <span class="block-num">02</span>
+        <div class="block-copy">
+          <h2 id="secPrefsTitle">首选项 › ISO 库与下载 · 目录列表取代手输文本框</h2>
+          <p>把「扫描目录」升为唯一主入口并逐条显示结果；「起始位置」单独一组并写明不入库；所有路径通过 deepin 文件管理器浏览选择，改动即时生效。</p>
+        </div>
+        <span class="block-tag">首选项 › ISO 库与下载</span>
+      </div>
+
+      <div class="app pref-app" id="prefApp">
+        <div class="win-title">
+          <span class="win-title-center">首选项</span>
+          <div class="win-title-actions">
+            <button type="button" class="tb close" data-action="close-pref" aria-label="关闭首选项"><svg class="ic sm"><use href="#i-x"/></svg></button>
+          </div>
+        </div>
+        <div class="pref-body">
+          <nav class="pref-nav" aria-label="首选项分类">
+            <button type="button" class="pref-nav-item" data-action="pref-other">
+              <svg class="ic"><use href="#i-info"/></svg>
+              <span class="pref-nav-copy"><span class="pref-nav-name">常规</span><span class="pref-nav-sub">语言、主题、确认与启动</span></span>
+            </button>
+            <button type="button" class="pref-nav-item" data-action="pref-other">
+              <svg class="ic"><use href="#i-display"/></svg>
+              <span class="pref-nav-copy"><span class="pref-nav-name">显示</span><span class="pref-nav-sub">显示后端与外部程序</span></span>
+            </button>
+            <button type="button" class="pref-nav-item on" aria-current="page">
+              <svg class="ic"><use href="#i-disc"/></svg>
+              <span class="pref-nav-copy"><span class="pref-nav-name">ISO 库与下载</span><span class="pref-nav-sub">扫描目录、浏览起点与下载</span></span>
+            </button>
+            <button type="button" class="pref-nav-item" data-action="pref-other">
+              <svg class="ic"><use href="#i-harddisk"/></svg>
+              <span class="pref-nav-copy"><span class="pref-nav-name">存储</span><span class="pref-nav-sub">默认存储池</span></span>
+            </button>
+            <button type="button" class="pref-nav-item" data-action="pref-other">
+              <svg class="ic"><use href="#i-info"/></svg>
+              <span class="pref-nav-copy"><span class="pref-nav-name">关于</span><span class="pref-nav-sub">版本与许可证</span></span>
+            </button>
+          </nav>
+
+          <div class="pref-content">
+            <div class="pref-page-head">
+              <div class="page-title-row">
+                <h2>ISO 库与下载</h2>
+                <span class="live-chip"><svg class="ic xs fill"><use href="#i-bolt"/></svg>修改即时生效</span>
+              </div>
+              <p class="page-sub">管理镜像库的扫描目录、浏览本地 ISO 时的起始位置，以及下载缓存与预取加速。</p>
+            </div>
+
+            <section class="pref-group" aria-labelledby="prefScanTitle">
+              <div class="group-head">
+                <div>
+                  <h3 id="prefScanTitle">镜像库扫描目录</h3>
+                  <p>镜像库会扫描下列目录<strong>第一层</strong>的 <code>.iso</code> 文件。添加、更换或移除后立即重新扫描。</p>
+                </div>
+                <span class="count-pill" id="prefScanSummary">3 个目录 · 8 个 ISO</span>
+              </div>
+              <div class="dir-list" id="prefScanList"></div>
+              <div class="add-row">
+                <button type="button" class="btn primary" data-action="add-scan"><svg class="ic sm"><use href="#i-folder"/></svg>添加扫描目录…</button>
+                <div class="quick-add">
+                  <span>快捷添加</span>
+                  <button type="button" class="chip-btn" data-action="quick-add" data-path="/home/Nano/Downloads">下载</button>
+                  <button type="button" class="chip-btn" data-action="quick-add" data-path="/home/Nano/ISO-备份">ISO 备份</button>
+                </div>
+              </div>
+              <p class="group-hint"><svg class="ic xs"><use href="#i-info"/></svg><span>点击「添加扫描目录…」会打开 deepin 文件管理器选择文件夹；无需手动输入路径，也不会有隐藏的默认目录。</span></p>
+            </section>
+
+            <section class="pref-group" aria-labelledby="prefLocalTitle">
+              <div class="group-head">
+                <div>
+                  <h3 id="prefLocalTitle">浏览本地文件</h3>
+                  <p>CD/DVD 页点击「浏览本地文件…」时，系统文件管理器默认打开的位置。</p>
+                </div>
+              </div>
+              <div class="setting-row">
+                <div class="row-main">
+                  <span class="row-label">起始位置</span>
+                  <span class="row-value" id="prefStartValue"></span>
+                  <span class="row-help">只影响文件选择窗口打开时的文件夹，<strong>不会</strong>把这里面的镜像加入镜像库。</span>
+                </div>
+                <div class="row-actions">
+                  <button type="button" class="btn sm" data-action="change-start">更改…</button>
+                  <button type="button" class="btn ghost sm" id="prefResetStart" data-action="reset-start">恢复默认</button>
+                </div>
+              </div>
+            </section>
+
+            <section class="pref-group" aria-labelledby="prefDlTitle">
+              <div class="group-head">
+                <div>
+                  <h3 id="prefDlTitle">下载</h3>
+                  <p>Windows 客户机工具盘等下载文件的保存位置与预取方式。</p>
+                </div>
+              </div>
+              <div class="setting-row">
+                <div class="row-main">
+                  <span class="row-label">下载目录</span>
+                  <span class="row-value" id="prefDownloadValue"></span>
+                  <span class="row-help">留空时使用应用默认缓存目录；可选择任意本地文件夹。</span>
+                </div>
+                <div class="row-actions">
+                  <button type="button" class="btn sm" data-action="choose-download">选择…</button>
+                  <button type="button" class="btn ghost sm" id="prefResetDownload" data-action="reset-download">恢复默认</button>
+                </div>
+              </div>
+              <div class="setting-row">
+                <div class="row-main">
+                  <span class="row-label">预取加速</span>
+                  <span class="row-help">安装或升级前用 aria2 预取软件包（会多一次系统授权）。</span>
+                </div>
+                <div class="row-actions">
+                  <button type="button" class="switch" id="prefAccel" role="switch" aria-checked="false" aria-label="预取加速"><span></span></button>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+        <footer class="pref-foot">
+          <span class="foot-note"><svg class="ic sm"><use href="#i-check-circle"/></svg>设置修改会立即保存</span>
+          <button type="button" class="btn" data-action="close-pref">关闭</button>
+        </footer>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         03 · 系统文件对话框修复
+         ============================================================ -->
+    <section class="mock-block" id="sec-filedialog" aria-labelledby="secFdTitle">
+      <div class="block-head">
+        <span class="block-num">03</span>
+        <div class="block-copy">
+          <h2 id="secFdTitle">系统文件对话框 · 用回 deepin 文件管理器的完整选择器</h2>
+          <p>「浏览本地文件…」与首选项里的目录选择都调用 deepin 文件管理器（deepin 25 的 dde-select-dialog）；修复后底部保留「取消 / 选择（打开）」操作区。</p>
+        </div>
+        <span class="block-tag">dde-select-dialog-x11 / wayland</span>
+      </div>
+
+      <div class="fix-card">
+        <div class="fix-col bad">
+          <span class="pill bad">当前问题 · 截图 1</span>
+          <h3>只有文件视图，没有底部操作区</h3>
+          <p>对话框打开后只剩标签栏、侧栏和文件网格，底部没有「格式 / 取消 / 打开」，看起来像一扇普通文件管理器窗口，用户无法确认“到底选了哪一个文件”。</p>
+          <ul>
+            <li>DFM 6.6.7 中，底部操作栏由 <code>setAcceptMode()</code> 触发挂载；目录尚未切换完成时该调用会被跳过。</li>
+            <li>修复思路：先 <code>setDirectory()</code> 定位起始目录，待目录就绪后再下发 <code>fileMode / acceptMode</code>，最后 <code>show()</code>。</li>
+          </ul>
+        </div>
+        <div class="fix-col good">
+          <span class="pill ok">修复后 · 目标形态（截图 2）</span>
+          <h3>deepin 文件管理器原生选择器</h3>
+          <p>保持 deepin 系统一致的侧栏、面包屑、网格与底部操作栏；选目录时隐藏「格式」，只保留「取消 / 选择」；选 ISO 时保留「格式 [ISO 镜像 (*.iso)]」与「取消 / 打开」。</p>
+          <ul>
+            <li>ISO 库与首选项的所有路径按钮统一走它，不再手输路径。</li>
+            <li>选中结果返回绝对路径后，仍按既有流程进入「准备挂载」确认或写入扫描目录。</li>
+          </ul>
+          <div class="fix-actions">
+            <button type="button" class="btn" data-action="preview-dir-dialog"><svg class="ic sm"><use href="#i-folder"/></svg>预览：选择目录（首选项）</button>
+            <button type="button" class="btn primary" data-action="preview-file-dialog"><svg class="ic sm"><use href="#i-disc"/></svg>预览：选择 ISO 镜像（CD/DVD）</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ============================================================
+       右侧设计说明
+       ============================================================ -->
+  <aside class="notes" aria-label="设计说明">
+    <div class="note-card hero-note">
+      <span class="note-kicker">设计说明</span>
+      <h2>路径从哪里来、去哪儿改，<br>在页面上一次说清</h2>
+      <p>截图 3–5 里真正困扰人的不是“路径写错了”，而是页面把三个不同的目录概念挤在同一张表单里，并且把「起始目录」放在了最显眼的位置。重设计先理顺概念，再谈视觉。</p>
+    </div>
+
+    <div class="note-card">
+      <h3><svg class="ic sm"><use href="#i-alert"/></svg>本次定位到的问题</h3>
+      <ol class="problem-list">
+        <li><b>「起始目录」不参与镜像库扫描。</b>它只决定文件对话框打开时的起点；旧逻辑扫描的是内置默认 <code>~/Downloads</code>、<code>~/桌面</code> 加上「扫描目录」。所以只填第一栏时，镜像库看不到 <code>/media/Nano/Date1/软件/ISO</code>，反而报 <code>目录不存在：/home/Nano/桌面</code>（截图 4）。</li>
+        <li><b>三种目录挤在同一表单、只能手输。</b>「起始目录 / 扫描目录（多行 TextArea）/ 下载目录」都是文本框；且「保存目录设置」按钮与底部「设置修改会立即保存」互相矛盾。</li>
+        <li><b>ISO 镜像库没有目录入口。</b>头部只有导入 / 下载 / 刷新；空态只说“放入扫描目录”或底部一行“目录不存在”，用户不知道去哪里改。</li>
+        <li><b>文件对话框缺少底部操作栏。</b>DFM 6.6.7 中 <code>FileDialogStatusBar</code> 由 <code>setAcceptMode()</code> 挂载；若目录尚未切换完成（<code>isFileView == false</code>）就调用，会直接返回，底部栏不再出现（截图 1）。</li>
+      </ol>
+    </div>
+
+    <div class="note-card">
+      <h3><svg class="ic sm"><use href="#i-check-circle"/></svg>设计要点</h3>
+      <ul class="dot-list">
+        <li><b>扫描目录是镜像库的唯一来源。</b>不再隐式追加默认目录；首次启动把 <code>~/Downloads</code>、<code>~/桌面</code> 物化为可见行（不存在会标出），删掉即不再扫描——所见即所扫。</li>
+        <li><b>「起始位置」单独成组并写清“不入库”。</b>和扫描目录在视觉与文案上彻底分开。</li>
+        <li><b>路径全部用「浏览…」。</b>添加 / 更换 / 选择统一唤起 deepin 文件管理器的目录选择模式；手动输入最多作为二级高级入口，不再作为唯一方式。</li>
+        <li><b>目录行展示实时结果。</b><code>6 个 ISO</code> / <code>目录不存在</code> / <code>0 个 ISO</code>；缺失目录可就地「更换…」或移除，不阻塞其它目录。</li>
+        <li><b>镜像库页内闭环。</b>头部「扫描目录」弹层可查看、添加、更换、移除，并一键跳到首选项；空态 / 缺失态直接给可执行的主按钮。</li>
+        <li><b>即时生效。</b>去掉「保存目录设置」，路径变化即保存并重新扫描，用 Toast 反馈“已添加 / 已刷新（N 个 ISO）”。</li>
+        <li><b>空态分三种。</b>未设置扫描目录 / 目录内没有镜像 / 筛选无结果，各自给对应下一步，而不是共用一句“未找到 ISO 镜像”。</li>
+      </ul>
+    </div>
+
+    <div class="note-card">
+      <h3><svg class="ic sm"><use href="#i-settings"/></svg>落地时对应的改动</h3>
+      <ul class="map-list">
+        <li><span>IsoController::scanDirs()</span>去掉隐式默认合并：只扫配置列表；默认目录在首次初始化时物化进配置并可在界面删除；扫描警告按目录返回，供镜像库与首选项同时显示。</li>
+        <li><span>IsoLibraryView.qml</span>头部加「扫描目录」按钮 + 目录弹层；新增整页空态（未设置 / 无镜像）与列表筛选空态；底部状态文本收进结构化提示。</li>
+        <li><span>PreferencesDialog.qml</span>isoPage 重构为三组卡片：扫描目录列表（浏览 / 更换 / 移除）、起始位置（浏览 / 恢复默认）、下载（浏览 / 恢复默认 / 预取开关）；删除 TextArea 与保存按钮。</li>
+        <li><span>SystemFileDialog</span>新增目录选择模式（<code>FileMode::Directory</code>，校验目标为目录）；打开顺序改为先定位目录、等待 <code>directoryChanged</code> 后再应用 <code>fileMode / acceptMode</code>，修复底部操作栏缺失。</li>
+        <li><span>SettingsController</span>用列表写接口替换 <code>applyIsoScanDirsText</code>；路径变更后主动通知 <code>IsoController::refresh()</code>；<code>isoStartDir</code> 文案与字段命名区分“浏览起点”。</li>
+      </ul>
+    </div>
+
+    <div class="note-card demo-note">
+      <h3><svg class="ic sm"><use href="#i-disc"/></svg>可以点一点</h3>
+      <ul class="dot-list">
+        <li>首选项里点「添加扫描目录… / 更换… / 更改… / 选择…」，会打开 deepin 文件管理器的目录选择对话框。</li>
+        <li>ISO 库点头部「扫描目录」查看 / 移除目录，或从弹层跳到首选项；<code>/home/Nano/桌面</code> 是缺失目录示例，可移除或更换。</li>
+        <li>移除全部目录、或只保留空目录，查看镜像库与首选项的空态 / 警告态。</li>
+        <li>点「预览：选择 ISO 镜像」查看修复后的文件选择对话框（带格式下拉与取消 / 打开）。</li>
+      </ul>
+    </div>
+  </aside>
+</div>
+
+<!-- ============================================================
+     deepin 文件管理器 · 系统文件选择对话框（示意）
+     ============================================================ -->
+<div class="fd-overlay" id="fdOverlay" hidden>
+  <div class="file-dialog" id="fileDialog" role="dialog" aria-modal="true" aria-labelledby="fdTabLabel">
+    <div class="fd-titlebar">
+      <span class="fd-app-ico" aria-hidden="true">
+        <svg class="folder-art" viewBox="0 0 48 48"><path d="M5 12a4 4 0 0 1 4-4h10l4 5h16a4 4 0 0 1 4 4v19a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z" fill="url(#g-folder)"/><path d="M5 19h38v17a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z" fill="#fff" opacity=".14"/></svg>
+      </span>
+      <span class="fd-side-toggle" aria-hidden="true"><svg class="ic sm"><use href="#i-sidebar"/></svg></span>
+      <button type="button" class="fd-tab" id="fdTabBtn" title="">
+        <span class="sq" aria-hidden="true"></span><span id="fdTabLabel">ISO</span>
+      </button>
+      <button type="button" class="fd-plus" aria-hidden="true" tabindex="-1" data-action="picker-fake">+</button>
+      <span class="fd-spacer"></span>
+      <button type="button" class="fd-close" data-action="picker-cancel" aria-label="关闭文件选择器"><svg class="ic sm"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="fd-body">
+      <nav class="fd-side" aria-label="文件位置">
+        <span class="fd-side-title">快捷访问</span>
+        <button type="button" class="fd-nav-item" data-pick-path="/home/Nano"><svg class="ic sm"><use href="#i-home"/></svg>主目录</button>
+        <button type="button" class="fd-nav-item" data-pick-path="/home/Nano/Downloads"><svg class="ic sm"><use href="#i-download"/></svg>下载</button>
+        <button type="button" class="fd-nav-item" data-pick-path="/home/Nano/文档"><svg class="ic sm"><use href="#i-doc"/></svg>文档</button>
+        <button type="button" class="fd-nav-item" data-pick-path="/home/Nano/ISO-备份"><svg class="ic sm"><use href="#i-disc"/></svg>ISO 备份</button>
+        <span class="fd-side-title sep">分区</span>
+        <button type="button" class="fd-nav-item" data-pick-path="/media/Nano/Date1/软件/ISO"><svg class="ic sm"><use href="#i-harddisk"/></svg>软件 (Date1)</button>
+      </nav>
+      <div class="fd-main">
+        <div class="fd-toolbar">
+          <div class="fd-navbtns">
+            <button type="button" class="fd-tool-btn" id="fdUp" aria-label="上一级目录"><svg class="ic sm"><use href="#i-arrow-up"/></svg></button>
+            <button type="button" class="fd-tool-btn" id="fdHome" aria-label="主目录"><svg class="ic sm"><use href="#i-home"/></svg></button>
+          </div>
+          <div class="fd-crumbs" id="fdCrumbs"></div>
+          <div class="fd-viewtools" aria-hidden="true">
+            <span class="fd-tool-btn on"><svg class="ic sm"><use href="#i-grid"/></svg></span>
+            <span class="fd-tool-btn"><svg class="ic sm"><use href="#i-list"/></svg></span>
+            <span class="fd-tool-btn"><svg class="ic sm"><use href="#i-search"/></svg></span>
+          </div>
+        </div>
+        <div class="fd-view" id="fdView" role="listbox" aria-label="文件列表"></div>
+        <div class="fd-status"><span id="fdCount">0 项</span><span class="fd-zoom" aria-hidden="true"><i></i><em></em></span></div>
+        <div class="fd-footer" id="fdFooter"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite">
+  <svg class="ic sm"><use href="#i-check-circle"/></svg><span id="toastText"></span>
+</div>
+
+<script>
+(function(){
+  'use strict';
+
+  /* ============================================================
+     1. 数据
+     ============================================================ */
+  function iso(name, size, bytes, cat, modified, opts){
+    return Object.assign({ name: name, size: size, bytes: bytes, cat: cat, modified: modified,
+                           favorite: false, recentMin: null }, opts || {});
+  }
+
+  // 演示用文件系统：目录与其第一层 .iso 文件
+  const FS = {
+    '/': { dirs: ['/home', '/media'], isos: [] },
+    '/home': { dirs: ['/home/Nano'], isos: [] },
+    '/home/Nano': { dirs: ['/home/Nano/Downloads', '/home/Nano/文档', '/home/Nano/ISO-备份'], isos: [] },
+    '/home/Nano/Downloads': { dirs: [], isos: [
+      iso('openEuler-24.03-LTS-x86_64-dvd.iso', '3.8 GiB', 4078866432, 'linux', '2026-12-15 19:20'),
+      iso('debian-13.1.0-amd64-netinst.iso', '658 MiB', 689963008, 'linux', '2026-12-14 11:10')
+    ]},
+    '/home/Nano/文档': { dirs: [], isos: [] },
+    '/home/Nano/ISO-备份': { dirs: [], isos: [
+      iso('archlinux-2026.12.01-x86_64.iso', '1.4 GiB', 1503238553, 'linux', '2026-12-22 08:30')
+    ]},
+    '/media': { dirs: ['/media/Nano'], isos: [] },
+    '/media/Nano': { dirs: ['/media/Nano/Date1'], isos: [] },
+    '/media/Nano/Date1': { dirs: ['/media/Nano/Date1/软件'], isos: [] },
+    '/media/Nano/Date1/软件': { dirs: ['/media/Nano/Date1/软件/ISO'], isos: [] },
+    '/media/Nano/Date1/软件/ISO': {
+      dirs: ['/media/Nano/Date1/软件/ISO/其他镜像', '/media/Nano/Date1/软件/ISO/备份'],
+      isos: [
+        iso('deepin-desktop-23.1-amd64.iso', '3.2 GiB', 3435973836, 'linux', '2026-12-20 10:12', { favorite: true, recentMin: 12 }),
+        iso('linuxmint-27-cinnamon-64bit.iso', '2.9 GiB', 3113851289, 'linux', '2026-12-21 18:40'),
+        iso('ventoy-1.1.1-2-livecd.iso', '68.4 MiB', 71722598, 'linux', '2026-12-19 09:05'),
+        iso('cn_windows_10_22h2_x64_677031.iso', '5.4 GiB', 5798205849, 'windows', '2026-12-18 22:15'),
+        iso('Windows XP SP3 中文版 x86.iso', '622 MiB', 652214272, 'windows', '2026-12-17 14:30', { recentMin: 1440 }),
+        iso('XTZJ_GHOST_Win10_2026_12.iso', '4.1 GiB', 4402341478, 'windows', '2026-12-16 08:00')
+      ]
+    },
+    '/media/Nano/Date1/软件/ISO/其他镜像': { dirs: [], isos: [] },
+    '/media/Nano/Date1/软件/ISO/备份': { dirs: [], isos: [] }
+  };
+
+  const state = {
+    scanDirs: ['/media/Nano/Date1/软件/ISO', '/home/Nano/Downloads', '/home/Nano/桌面'],
+    startDir: '/media/Nano/Date1/软件/ISO',
+    downloadDir: '',
+    accel: false,
+    selectedPath: '/media/Nano/Date1/软件/ISO/deepin-desktop-23.1-amd64.iso',
+    filter: 'all',
+    query: '',
+    sort: 'recent',
+    popoverOpen: false
+  };
+
+  let picker = null;
+  let lastFocus = null;
+  let toastTimer = 0;
+
+  function $(sel, el){ return (el || document).querySelector(sel); }
+  function $$(sel, el){ return Array.prototype.slice.call((el || document).querySelectorAll(sel)); }
+  function esc(v){
+    return String(v == null ? '' : v)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function shortPath(p){
+    if (!p) return '';
+    if (p === '/home/Nano') return '主目录';
+    if (p.indexOf('/home/Nano/') === 0) return '~/' + p.slice('/home/Nano/'.length);
+    return p;
+  }
+  function dirName(p){
+    if (!p || p === '/') return '/';
+    const parts = p.split('/').filter(Boolean);
+    return parts.length ? parts[parts.length - 1] : '/';
+  }
+  function catLabel(cat){ return cat === 'windows' ? 'Windows' : 'Linux'; }
+  function dirInfo(path){
+    const node = FS[path];
+    return { exists: !!node, isos: node ? node.isos : [] };
+  }
+  function dirExists(path){ return !!FS[path]; }
+
+  function allEntries(){
+    const out = []; const seen = {};
+    state.scanDirs.forEach(function(d){
+      const node = FS[d];
+      if (!node) return;
+      node.isos.forEach(function(item){
+        const path = d.replace(/\/$/, '') + '/' + item.name;
+        if (seen[path]) return;
+        seen[path] = true;
+        out.push(Object.assign({}, item, { path: path, dir: d }));
+      });
+    });
+    return out;
+  }
+  function filteredEntries(entries){
+    const q = state.query.trim().toLowerCase();
+    const list = entries.filter(function(e){
+      if (state.filter === 'favorite' && !e.favorite) return false;
+      if (state.filter === 'recent' && e.recentMin == null) return false;
+      if (state.filter === 'windows' && e.cat !== 'windows') return false;
+      if (state.filter === 'linux' && e.cat !== 'linux') return false;
+      if (q && (e.name + ' ' + e.path + ' 扫描目录 ' + shortPath(e.dir)).toLowerCase().indexOf(q) < 0) return false;
+      return true;
+    });
+    list.sort(function(a, b){
+      if (state.sort === 'name') return a.name.localeCompare(b.name, 'zh-CN');
+      if (state.sort === 'size') return b.bytes - a.bytes;
+      const ra = a.recentMin == null ? 1e9 : a.recentMin;
+      const rb = b.recentMin == null ? 1e9 : b.recentMin;
+      if (ra !== rb) return ra - rb;
+      return a.modified < b.modified ? 1 : -1;
+    });
+    return list;
+  }
+
+  function discArt(){
+    return '<svg class="disc-art" viewBox="0 0 48 48" aria-hidden="true">' +
+      '<circle cx="24" cy="24" r="21" fill="url(#g-disc)" stroke="rgba(90,120,160,.22)" stroke-width="1"/>' +
+      '<circle cx="24" cy="24" r="12.5" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1.1"/>' +
+      '<circle cx="24" cy="24" r="6.2" fill="#f6f8fb" stroke="rgba(90,120,160,.25)" stroke-width="1"/>' +
+      '<circle cx="24" cy="24" r="2.4" fill="#cfd8e3"/>' +
+      '<path d="M12.5 15.2A14.5 14.5 0 0 1 22 9.6" fill="none" stroke="rgba(255,255,255,.85)" stroke-width="1.8" stroke-linecap="round"/>' +
+    '</svg>';
+  }
+  function folderArt(){
+    return '<svg class="folder-art" viewBox="0 0 48 48" aria-hidden="true">' +
+      '<path d="M5 12a4 4 0 0 1 4-4h10l4 5h16a4 4 0 0 1 4 4v19a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z" fill="url(#g-folder)"/>' +
+      '<path d="M5 19h38v17a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z" fill="#fff" opacity=".14"/>' +
+    '</svg>';
+  }
+
+  /* ============================================================
+     2. Toast
+     ============================================================ */
+  function showToast(msg){
+    const el = $('#toast');
+    $('#toastText').textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ el.classList.remove('show'); }, 3000);
+  }
+  function setToastIcon(kind){
+    const use = $('#toast use');
+    if (!use) return;
+    use.setAttribute('href', kind === 'alert' ? '#i-alert' : '#i-check-circle');
+  }
+
+  /* ============================================================
+     3. 首选项渲染
+     ============================================================ */
+  function renderPrefs(){
+    const available = state.scanDirs.filter(function(d){ return dirExists(d); });
+    const missing = state.scanDirs.length - available.length;
+    const isoCount = allEntries().length;
+    let summary = state.scanDirs.length + ' 个目录 · ' + isoCount + ' 个 ISO';
+    if (missing > 0) summary = available.length + ' 个可用 · ' + missing + ' 个不存在 · ' + isoCount + ' 个 ISO';
+    $('#prefScanSummary').textContent = summary;
+
+    const list = $('#prefScanList');
+    if (!state.scanDirs.length){
+      list.innerHTML = '<div class="dir-list-empty"><strong>尚未添加扫描目录</strong><br>添加后 ISO 镜像库会立即扫描其中的 .iso 文件；也可以随时移除。</div>';
+    } else {
+      list.innerHTML = state.scanDirs.map(function(d, i){
+        const info = dirInfo(d);
+        let rowCls = 'dir-row' + (info.exists ? '' : ' is-missing');
+        let meta = '';
+        if (!info.exists){
+          meta = '<span class="badge warn"><svg class="ic xs"><use href="#i-alert"/></svg>目录不存在</span>' +
+                 '<span class="badge muted">不会扫描</span>';
+        } else if (info.isos.length > 0){
+          meta = '<span class="badge ok"><svg class="ic xs"><use href="#i-check"/></svg>' + info.isos.length + ' 个 ISO</span>' +
+                 '<span class="badge muted">第一层 · 已扫描</span>';
+        } else {
+          meta = '<span class="badge muted">0 个 ISO</span><span class="badge muted">目录为空</span>';
+        }
+        return '<div class="' + rowCls + '" data-dir-row="' + i + '">' +
+          '<span class="dir-ico"><svg class="ic"><use href="#' + (info.exists ? 'i-folder' : 'i-alert') + '"/></svg></span>' +
+          '<div class="dir-main">' +
+            '<span class="dir-path mono">' + esc(d) + '</span>' +
+            '<div class="dir-meta">' + meta + '</div>' +
+          '</div>' +
+          '<div class="dir-actions">' +
+            '<button type="button" class="btn sm" data-action="replace-scan" data-index="' + i + '">更换…</button>' +
+            '<button type="button" class="icon-btn danger" data-action="remove-scan" data-index="' + i + '" aria-label="移除目录 ' + esc(d) + '" title="移除"><svg class="ic sm"><use href="#i-trash"/></svg></button>' +
+          '</div>' +
+        '</div>';
+      }).join('');
+    }
+
+    // 快捷添加按钮状态
+    $$('.quick-add .chip-btn').forEach(function(btn){
+      const p = btn.getAttribute('data-path');
+      const added = state.scanDirs.indexOf(p) >= 0;
+      btn.disabled = added;
+      btn.innerHTML = (added ? '<svg class="ic xs"><use href="#i-check"/></svg>' : '') + esc(btn.getAttribute('data-label') || btn.textContent.replace(/\s+/g, '').replace('已添加', ''));
+      btn.setAttribute('data-label', btn.getAttribute('data-label') || btn.textContent.replace(/\s+/g, ''));
+    });
+
+    // 起始位置
+    const startEl = $('#prefStartValue');
+    if (state.startDir){
+      startEl.className = 'row-value mono';
+      startEl.textContent = state.startDir;
+    } else {
+      startEl.className = 'row-value is-default';
+      startEl.textContent = '默认（主目录）';
+    }
+    $('#prefResetStart').disabled = !state.startDir;
+
+    // 下载目录
+    const dlEl = $('#prefDownloadValue');
+    if (state.downloadDir){
+      dlEl.className = 'row-value mono';
+      dlEl.textContent = state.downloadDir;
+    } else {
+      dlEl.className = 'row-value is-default';
+      dlEl.textContent = '未设置（使用默认缓存目录）';
+    }
+    $('#prefResetDownload').disabled = !state.downloadDir;
+
+    // 预取开关
+    const sw = $('#prefAccel');
+    sw.setAttribute('aria-checked', state.accel ? 'true' : 'false');
+  }
+
+  /* ============================================================
+     4. ISO 镜像库渲染
+     ============================================================ */
+  function renderChips(entries){
+    const defs = [
+      { key: 'all', label: '全部', count: entries.length },
+      { key: 'favorite', label: '收藏', count: entries.filter(function(e){ return e.favorite; }).length },
+      { key: 'recent', label: '最近使用', count: entries.filter(function(e){ return e.recentMin != null; }).length },
+      { key: 'windows', label: 'Windows', count: entries.filter(function(e){ return e.cat === 'windows'; }).length },
+      { key: 'linux', label: 'Linux', count: entries.filter(function(e){ return e.cat === 'linux'; }).length }
+    ];
+    $('#libChips').innerHTML = defs.map(function(d){
+      return '<button type="button" class="chip' + (state.filter === d.key ? ' on' : '') + '" data-action="set-filter" data-filter="' + d.key + '" aria-pressed="' + (state.filter === d.key ? 'true' : 'false') + '">' +
+        esc(d.label) + ' <span class="chip-count">' + d.count + '</span></button>';
+    }).join('');
+  }
+
+  function renderScanStrip(entries){
+    const strip = $('#scanStrip');
+    if (!state.scanDirs.length){
+      strip.className = 'scan-strip is-warn';
+      strip.innerHTML = '<span class="strip-label"><svg class="ic sm"><use href="#i-alert"/></svg>尚未设置扫描目录，镜像库暂时为空</span>' +
+        '<span class="spacer"></span>' +
+        '<button type="button" class="link-btn" data-action="add-scan">添加扫描目录…</button>' +
+        '<button type="button" class="link-btn" data-action="open-prefs">打开首选项<svg class="ic xs"><use href="#i-chevron-right"/></svg></button>';
+      return;
+    }
+    const hasMissing = state.scanDirs.some(function(d){ return !dirExists(d); });
+    let html = '<span class="strip-label">' + (hasMissing ? '<svg class="ic sm"><use href="#i-alert"/></svg>扫描目录' : '扫描目录') + '</span>';
+    state.scanDirs.forEach(function(d){
+      const info = dirInfo(d);
+      if (!info.exists){
+        html += '<span class="dir-chip warn" title="' + esc(d) + '"><svg class="ic xs"><use href="#i-alert"/></svg><span class="path">' + esc(shortPath(d)) + '</span><span>· 目录不存在</span></span>';
+      } else {
+        html += '<span class="dir-chip ok" title="' + esc(d) + '"><svg class="ic xs"><use href="#i-folder"/></svg><span class="path">' + esc(shortPath(d)) + '</span><span class="num">' + info.isos.length + '</span></span>';
+      }
+    });
+    html += '<span class="spacer"></span>';
+    if (hasMissing){
+      html += '<button type="button" class="link-btn" data-action="remove-missing">移除失效目录</button>';
+    }
+    html += '<button type="button" class="link-btn" data-action="toggle-popover">管理目录<svg class="ic xs"><use href="#i-chevron-right"/></svg></button>';
+    strip.className = 'scan-strip' + (hasMissing ? ' is-warn' : '');
+    strip.innerHTML = html;
+  }
+
+  function renderPopover(){
+    const body = $('#dirPopoverBody');
+    if (!state.scanDirs.length){
+      body.innerHTML = '<div class="pop-empty">还没有扫描目录。添加一个文件夹后，镜像库会立即显示其中的 .iso 文件。</div>';
+      return;
+    }
+    body.innerHTML = '<div class="pop-dir-list">' + state.scanDirs.map(function(d, i){
+      const info = dirInfo(d);
+      let badge = info.exists
+        ? '<span class="badge ' + (info.isos.length ? 'ok' : 'muted') + '">' + info.isos.length + ' 个 ISO</span>'
+        : '<span class="badge warn">目录不存在</span>';
+      return '<div class="pop-dir-row' + (info.exists ? '' : ' is-missing') + '">' +
+        '<span class="dir-ico"><svg class="ic sm"><use href="#' + (info.exists ? 'i-folder' : 'i-alert') + '"/></svg></span>' +
+        '<div class="pop-dir-main">' +
+          '<span class="pop-dir-path mono" title="' + esc(d) + '">' + esc(shortPath(d)) + '</span>' +
+          '<div class="pop-dir-meta">' + badge + '</div>' +
+        '</div>' +
+        '<div class="pop-dir-actions">' +
+          '<button type="button" class="btn sm" data-action="replace-scan" data-index="' + i + '">更换…</button>' +
+          '<button type="button" class="icon-btn danger" data-action="remove-scan" data-index="' + i + '" aria-label="移除目录 ' + esc(d) + '"><svg class="ic sm"><use href="#i-trash"/></svg></button>' +
+        '</div>' +
+      '</div>';
+    }).join('') + '</div>';
+  }
+
+  function renderDetail(entry){
+    const box = $('#libDetail');
+    if (!entry){
+      box.innerHTML = '<div class="detail-empty">' +
+        '<span class="ico-ring"><svg class="ic lg"><use href="#i-disc"/></svg></span>' +
+        '<span>选择左侧镜像查看详情</span></div>';
+      return;
+    }
+    const recentText = entry.recentMin == null ? '—' : (entry.recentMin < 60 ? entry.recentMin + ' 分钟前' : (entry.recentMin < 2880 ? '昨天' : Math.round(entry.recentMin / 1440) + ' 天前'));
+    box.innerHTML =
+      '<div class="detail-head">' +
+        '<span class="detail-disc">' + discArt() + '</span>' +
+        '<div class="detail-title-col">' +
+          '<div class="detail-title">' + esc(entry.name) + '</div>' +
+          '<div class="detail-badges">' +
+            '<span class="tag brand">' + catLabel(entry.cat) + '</span>' +
+            '<span class="tag">' + esc(entry.size) + '</span>' +
+            (entry.favorite ? '<span class="tag warn">★ 已收藏</span>' : '') +
+            (entry.recentMin != null ? '<span class="tag ok">最近使用</span>' : '') +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="kv-card">' +
+        '<div class="kv-row"><span class="kv-label">文件路径</span><span class="kv-val mono">' + esc(entry.path) +
+          '<button type="button" class="copy-mini" data-action="copy-path" data-path="' + esc(entry.path) + '" aria-label="复制路径" title="复制路径"><svg class="ic xs"><use href="#i-copy"/></svg></button></span></div>' +
+        '<div class="kv-row"><span class="kv-label">所在目录</span><span class="kv-val mono">' + esc(shortPath(entry.dir)) + '</span></div>' +
+        '<div class="kv-row"><span class="kv-label">来源</span><span class="kv-val">扫描目录</span></div>' +
+        '<div class="kv-row"><span class="kv-label">修改时间</span><span class="kv-val">' + esc(entry.modified) + '</span></div>' +
+        '<div class="kv-row"><span class="kv-label">最近使用</span><span class="kv-val">' + esc(recentText) + '</span></div>' +
+        '<div class="kv-row"><span class="kv-label">SHA-256</span><span class="kv-val" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="color:var(--text-3)">尚未计算</span>' +
+          '<button type="button" class="btn sm" data-action="toast-sha">计算 SHA-256</button></span></div>' +
+      '</div>' +
+      '<div class="detail-actions">' +
+        '<button type="button" class="btn primary" data-action="toast-insert">插入到虚拟机…</button>' +
+        '<button type="button" class="btn" disabled>弹出光驱</button>' +
+        '<button type="button" class="btn" data-action="toggle-fav">' + (entry.favorite ? '取消收藏' : '收藏') + '</button>' +
+        '<button type="button" class="btn" data-action="toast-pool">导入到池</button>' +
+        '<button type="button" class="btn ghost" data-action="toast-cleanup">清理未用…</button>' +
+      '</div>' +
+      '<div class="detail-note"><svg class="ic sm"><use href="#i-info"/></svg><span>挂载目标需要存在光驱设备（CD/DVD）。运行中的虚拟机插入 ISO 后可在控制台「更换 ISO」中随时切换或弹出。</span></div>';
+  }
+
+  function renderLibrary(){
+    const entries = allEntries();
+    if (!entries.some(function(e){ return e.path === state.selectedPath; })){
+      state.selectedPath = entries.length ? entries[0].path : null;
+    }
+    const available = state.scanDirs.filter(dirExists).length;
+
+    // 头部摘要
+    const gone = state.scanDirs.length - available;
+    $('#libSummaryChip').textContent = state.scanDirs.length
+      ? '扫描目录 ' + state.scanDirs.length + ' 个' + (gone ? '（' + gone + ' 个失效）' : '') + ' · 共 ' + entries.length + ' 个 ISO'
+      : '尚未设置扫描目录';
+
+    renderScanStrip(entries);
+    renderPopover();
+
+    const wide = $('#libEmptyWide');
+    const split = $('#libSplit');
+
+    if (!entries.length){
+      wide.hidden = false;
+      split.hidden = true;
+      const noDirs = !state.scanDirs.length;
+      const existing = state.scanDirs.filter(dirExists);
+      const missing = state.scanDirs.filter(function(d){ return !dirExists(d); });
+      if (noDirs){
+        wide.innerHTML =
+          '<span class="empty-ico"><svg class="ic"><use href="#i-folder"/></svg></span>' +
+          '<h3>还没有设置扫描目录</h3>' +
+          '<p>ISO 镜像库需要知道去哪里查找镜像。选择一个文件夹后，会立即扫描其中第一层的 .iso 文件。</p>' +
+          '<div class="empty-actions">' +
+            '<button type="button" class="btn primary" data-action="add-scan"><svg class="ic sm"><use href="#i-plus"/></svg>添加扫描目录…</button>' +
+            '<button type="button" class="btn" data-action="toast-import"><svg class="ic sm"><use href="#i-import"/></svg>导入 ISO…</button>' +
+          '</div>' +
+          '<div class="empty-dirs">' +
+            '<button type="button" class="link-btn" data-action="quick-add" data-path="/home/Nano/Downloads">+ 添加下载目录（2 个 ISO）</button>' +
+            '<button type="button" class="link-btn" data-action="quick-add" data-path="/home/Nano/ISO-备份">+ 添加 ISO 备份（1 个 ISO）</button>' +
+          '</div>' +
+          '<div class="empty-tip"><svg class="ic xs"><use href="#i-info"/></svg>也可以到首选项中统一管理扫描目录</div>';
+      } else {
+        const dirNames = state.scanDirs.map(function(d){ return '<code class="mono" style="font-size:10.5px;background:var(--surface-2);padding:1px 5px;border-radius:5px;border:1px solid var(--border)">' + esc(shortPath(d)) + '</code>'; }).join('、');
+        wide.innerHTML =
+          '<span class="empty-ico warn"><svg class="ic"><use href="#i-search"/></svg></span>' +
+          '<h3>扫描目录里没有找到 ISO 镜像</h3>' +
+          '<p>已扫描 ' + existing.length + ' 个可用目录：' + dirNames + '。请确认目录是否正确，或把 <code class="mono">.iso</code> 文件放入后刷新' +
+          (missing.length ? '（另有 ' + missing.length + ' 个目录不存在，已标记为失效）' : '') + '。</p>' +
+          '<div class="empty-actions">' +
+            '<button type="button" class="btn primary" data-action="toggle-popover"><svg class="ic sm"><use href="#i-folder"/></svg>管理扫描目录</button>' +
+            '<button type="button" class="btn" data-action="toast-refresh"><svg class="ic sm"><use href="#i-refresh"/></svg>刷新</button>' +
+            '<button type="button" class="btn ghost" data-action="toast-import"><svg class="ic sm"><use href="#i-import"/></svg>导入 ISO…</button>' +
+          '</div>' +
+          '<div class="empty-tip"><svg class="ic xs"><use href="#i-info"/></svg>在首选项 › ISO 库与下载 中可以集中查看每个目录的扫描结果</div>';
+      }
+      $('#libDetail').innerHTML = '';
+      return;
+    }
+
+    wide.hidden = true;
+    split.hidden = false;
+    renderChips(entries);
+    const list = filteredEntries(entries);
+    const listEl = $('#libList');
+    const emptyEl = $('#libListEmpty');
+
+    if (!list.length){
+      listEl.innerHTML = '';
+      listEl.hidden = true;
+      emptyEl.hidden = false;
+      emptyEl.innerHTML =
+        '<strong>没有匹配的镜像</strong>' +
+        '<p>换个关键词，或者清除筛选条件查看全部 ' + entries.length + ' 个镜像。</p>' +
+        '<button type="button" class="btn sm" data-action="clear-filters">清除筛选</button>';
+    } else {
+      emptyEl.hidden = true;
+      listEl.hidden = false;
+      listEl.innerHTML = list.map(function(e){
+        const on = e.path === state.selectedPath;
+        return '<button type="button" class="iso-row' + (on ? ' on' : '') + '" role="option" aria-selected="' + (on ? 'true' : 'false') + '" data-action="select-iso" data-path="' + esc(e.path) + '">' +
+          '<span class="disc-box">' + discArt() + '</span>' +
+          '<span class="iso-row-main">' +
+            '<span class="iso-row-name">' + esc(e.name) + '</span>' +
+            '<span class="iso-row-sub">' + catLabel(e.cat) + ' · ' + esc(shortPath(e.dir)) + '</span>' +
+          '</span>' +
+          '<span class="iso-row-side">' +
+            '<span class="iso-row-size">' + esc(e.size) + '</span>' +
+            (e.favorite ? '<span class="star-mark" aria-label="已收藏">★</span>' : '') +
+          '</span>' +
+        '</button>';
+      }).join('');
+    }
+
+    const selected = entries.filter(function(e){ return e.path === state.selectedPath; })[0] || null;
+    renderDetail(selected);
+    $('#libSort').value = state.sort;
+    if ($('#libSearch').value !== state.query) $('#libSearch').value = state.query;
+  }
+
+  function renderAll(){
+    renderPrefs();
+    renderLibrary();
+  }
+
+  /* ============================================================
+     5. deepin 文件管理器（系统文件选择对话框）
+     ============================================================ */
+  const pickerTitles = {
+    scan: '选择扫描目录',
+    replace: '更换扫描目录',
+    start: '选择起始位置',
+    download: '选择下载目录',
+    'preview-file': '选择 ISO 镜像',
+    'preview-dir': '选择目录'
+  };
+
+  function openPicker(opts){
+    lastFocus = document.activeElement;
+    closePopover(false);
+    picker = {
+      mode: opts.mode,
+      purpose: opts.purpose,
+      replaceIndex: opts.replaceIndex == null ? null : opts.replaceIndex,
+      currentPath: dirExists(opts.currentPath) ? opts.currentPath : '/home/Nano',
+      selected: null,
+      error: ''
+    };
+    $('#fdOverlay').hidden = false;
+    renderPicker();
+    setTimeout(function(){
+      const first = $('#fdView .fd-tile');
+      const focusTarget = first || $('#fdHome');
+      if (focusTarget) try { focusTarget.focus(); } catch (e) {}
+    }, 30);
+  }
+
+  function closePicker(restoreFocus){
+    if (!picker) return;
+    picker = null;
+    $('#fdOverlay').hidden = true;
+    if (restoreFocus !== false && lastFocus && document.contains(lastFocus)){
+      try { lastFocus.focus(); } catch (e) {}
+    }
+    lastFocus = null;
+  }
+
+  function pickerTargetPath(){
+    if (!picker) return '';
+    if (picker.mode === 'file'){
+      return picker.selected && picker.selected.type === 'file' ? picker.selected.path : '';
+    }
+    if (picker.selected && picker.selected.type === 'dir') return picker.selected.path;
+    return picker.currentPath;
+  }
+
+  function pickerDuplicateError(){
+    if (!picker) return '';
+    if (picker.mode !== 'dir') return '';
+    if (picker.purpose !== 'scan' && picker.purpose !== 'replace') return '';
+    const target = pickerTargetPath();
+    if (!target) return '';
+    const dup = state.scanDirs.some(function(d, i){
+      return d === target && i !== picker.replaceIndex;
+    });
+    return dup ? '该目录已在扫描列表中，请选择其他文件夹' : '';
+  }
+
+  function pickerNode(){
+    return FS[picker.currentPath] || FS['/home/Nano'];
+  }
+
+  function renderPicker(){
+    if (!picker) return;
+    const dialog = $('#fileDialog');
+    const title = pickerTitles[picker.purpose] || (picker.mode === 'dir' ? '选择目录' : '选择文件');
+    dialog.setAttribute('aria-label', title);
+    const tabLabel = dirName(picker.currentPath);
+    $('#fdTabLabel').textContent = tabLabel;
+    $('#fdTabBtn').setAttribute('title', title + ' · ' + picker.currentPath);
+    $('#fdOverlay').setAttribute('data-picker-mode', picker.mode);
+
+    // 侧栏高亮
+    $$('.fd-side .fd-nav-item').forEach(function(btn){
+      const p = btn.getAttribute('data-pick-path');
+      btn.classList.toggle('on', p === picker.currentPath);
+    });
+
+    // 面包屑
+    const crumbs = $('#fdCrumbs');
+    const segs = picker.currentPath.split('/').filter(Boolean);
+    let acc = '';
+    let crumbHtml = '<span class="fd-tool-btn" aria-hidden="true"><svg class="ic sm"><use href="#i-harddisk"/></svg></span>';
+    if (segs.length > 4){
+      crumbHtml += '<span class="fd-crumb-sep">…</span>';
+    }
+    segs.forEach(function(seg, idx){
+      acc += '/' + seg;
+      const displayIdx = idx;
+      if (segs.length > 4 && displayIdx < segs.length - 4) return;
+      const isLast = idx === segs.length - 1;
+      crumbHtml += '<button type="button" class="fd-crumb' + (isLast ? ' cur' : '') + '" data-pick-path="' + esc(acc) + '"' + (isLast ? ' aria-current="location"' : '') + '>' + esc(seg) + '</button>';
+      if (!isLast) crumbHtml += '<span class="fd-crumb-sep">/</span>';
+    });
+    crumbs.innerHTML = crumbHtml;
+
+    // 列表项
+    const node = pickerNode();
+    const items = [];
+    node.dirs.forEach(function(d){
+      if (dirExists(d)) items.push({ type: 'dir', name: dirName(d), path: d });
+    });
+    if (picker.mode === 'file'){
+      node.isos.forEach(function(it){
+        items.push({ type: 'file', name: it.name, path: picker.currentPath.replace(/\/$/, '') + '/' + it.name });
+      });
+    }
+    const view = $('#fdView');
+    if (!items.length){
+      view.innerHTML = '<div class="fd-view-empty"><svg class="ic lg"><use href="#i-folder"/></svg><span>' +
+        (picker.mode === 'dir' ? '此文件夹没有子文件夹；可直接点击「选择」使用当前目录。' : '此文件夹中没有 ISO 镜像；请返回上一级或选择其他文件夹。') +
+        '</span></div>';
+    } else {
+      view.innerHTML = items.map(function(it){
+        const on = picker.selected && picker.selected.path === it.path;
+        return '<button type="button" class="fd-tile ' + it.type + (on ? ' on' : '') + '" role="option" aria-selected="' + (on ? 'true' : 'false') + '"' +
+          ' data-tile-type="' + it.type + '" data-tile-name="' + esc(it.name) + '" data-tile-path="' + esc(it.path) + '" title="' + esc(it.name) + '">' +
+          '<span class="tile-art">' + (it.type === 'dir' ? folderArt() : discArt()) + '</span>' +
+          '<span class="fd-tile-label">' + esc(it.name) + '</span>' +
+        '</button>';
+      }).join('');
+    }
+    $('#fdCount').textContent = items.length + ' 项';
+
+    // 页脚
+    picker.error = pickerDuplicateError();
+    const footer = $('#fdFooter');
+    const hint = picker.error ? picker.error : (function(){
+      if (picker.mode === 'file'){
+        if (picker.selected && picker.selected.type === 'file') return '已选择：' + picker.selected.name;
+        return '请选择一个 .iso 文件';
+      }
+      if (picker.selected && picker.selected.type === 'dir') return '已选文件夹：' + picker.selected.name;
+      return '当前文件夹：' + shortPath(picker.currentPath);
+    })();
+    const confirmDisabled = picker.mode === 'file'
+      ? !(picker.selected && picker.selected.type === 'file')
+      : !!picker.error;
+    if (picker.mode === 'file'){
+      footer.innerHTML =
+        '<div class="fd-format-row"><span class="fd-format-label">格式</span></div>' +
+        '<div class="fd-actions-row">' +
+          '<div class="fd-select-wrap"><select id="fdFilter" aria-label="文件格式"><option>ISO 镜像 (*.iso)</option><option>所有文件 (*)</option></select></div>' +
+          '<span class="fd-hint' + (picker.error ? ' err' : '') + '" id="fdHint">' + esc(hint) + '</span>' +
+          '<div class="fd-buttons">' +
+            '<button type="button" class="fd-btn" data-action="picker-cancel">取消</button>' +
+            '<button type="button" class="fd-btn primary" id="fdConfirm" data-action="picker-confirm"' + (confirmDisabled ? ' disabled' : '') + '>打开</button>' +
+          '</div>' +
+        '</div>';
+    } else {
+      footer.innerHTML =
+        '<div class="fd-actions-row">' +
+          '<span class="fd-hint' + (picker.error ? ' err' : '') + '" id="fdHint">' + esc(hint) + '</span>' +
+          '<div class="fd-buttons">' +
+            '<button type="button" class="fd-btn" data-action="picker-cancel">取消</button>' +
+            '<button type="button" class="fd-btn primary" id="fdConfirm" data-action="picker-confirm"' + (confirmDisabled ? ' disabled' : '') + '>选择</button>' +
+          '</div>' +
+        '</div>';
+    }
+    $('#fdUp').disabled = picker.currentPath === '/';
+  }
+
+  function pickerNavigate(path){
+    if (!picker || !dirExists(path)) return;
+    picker.currentPath = path;
+    picker.selected = null;
+    picker.error = '';
+    renderPicker();
+  }
+
+  function pickerSelect(type, name, path){
+    if (!picker) return;
+    picker.selected = { type: type, name: name, path: path };
+    renderPicker();
+  }
+
+  function addScanDir(path, replaceIndex){
+    const info = dirInfo(path);
+    if (!info.exists) return false;
+    const duplicate = state.scanDirs.some(function(d, i){ return d === path && i !== replaceIndex; });
+    if (duplicate) return false;
+    let msg = '';
+    if (replaceIndex != null){
+      const old = state.scanDirs[replaceIndex];
+      state.scanDirs[replaceIndex] = path;
+      msg = '已更换扫描目录：' + shortPath(old) + ' → ' + shortPath(path) + '（' + info.isos.length + ' 个 ISO）';
+    } else {
+      state.scanDirs.push(path);
+      msg = '已添加扫描目录：' + shortPath(path) + '（' + info.isos.length + ' 个 ISO）';
+    }
+    renderAll();
+    setToastIcon('ok');
+    showToast(msg);
+    return true;
+  }
+
+  function confirmPicker(){
+    if (!picker || picker.error) return;
+    const purpose = picker.purpose;
+    const mode = picker.mode;
+    if (mode === 'file'){
+      if (!(picker.selected && picker.selected.type === 'file')) return;
+      const name = picker.selected.name;
+      closePicker();
+      setToastIcon('ok');
+      showToast('已选择本地 ISO：' + name + '（仅本次使用，下一步进入「准备挂载」确认）');
+      return;
+    }
+    const target = pickerTargetPath();
+    if (mode === 'dir'){
+      if (purpose === 'scan'){
+        closePicker(false);
+        addScanDir(target, null);
+        return;
+      }
+      if (purpose === 'replace'){
+        const idx = picker.replaceIndex;
+        closePicker(false);
+        addScanDir(target, idx);
+        return;
+      }
+      if (purpose === 'start'){
+        state.startDir = target;
+        closePicker();
+        renderAll();
+        setToastIcon('ok');
+        showToast('已更新起始位置：' + shortPath(target) + '（仅影响浏览起点，不入库）');
+        return;
+      }
+      if (purpose === 'download'){
+        state.downloadDir = target;
+        closePicker();
+        renderAll();
+        setToastIcon('ok');
+        showToast('已更新下载目录：' + shortPath(target));
+        return;
+      }
+      if (purpose === 'preview-dir'){
+        closePicker();
+        setToastIcon('ok');
+        showToast('示意：已选择目录 ' + shortPath(target) + '（不修改任何设置）');
+        return;
+      }
+    }
+    closePicker();
+  }
+
+  /* ============================================================
+     6. 弹层开关
+     ============================================================ */
+  function openPopover(){
+    state.popoverOpen = true;
+    const pop = $('#dirPopover');
+    pop.hidden = false;
+    $('#libDirBtn').setAttribute('aria-expanded', 'true');
+    renderPopover();
+  }
+  function closePopover(restoreFocus){
+    if (!state.popoverOpen) return;
+    state.popoverOpen = false;
+    const pop = $('#dirPopover');
+    if (pop) pop.hidden = true;
+    const btn = $('#libDirBtn');
+    if (btn){
+      btn.setAttribute('aria-expanded', 'false');
+      if (restoreFocus) try { btn.focus(); } catch (e) {}
+    }
+  }
+  function togglePopover(){
+    if (state.popoverOpen) closePopover(false); else openPopover();
+  }
+
+  function focusPrefsSection(){
+    closePopover(false);
+    const sec = $('#sec-prefs');
+    sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    sec.classList.remove('flash');
+    void sec.offsetWidth;
+    sec.classList.add('flash');
+    setToastIcon('ok');
+    showToast('已定位到「首选项 › ISO 库与下载」');
+  }
+
+  /* ============================================================
+     7. 事件
+     ============================================================ */
+  function handleAction(action, el){
+    switch (action){
+      case 'toggle-popover':
+        togglePopover();
+        break;
+      case 'close-popover':
+        closePopover(true);
+        break;
+      case 'open-prefs':
+        focusPrefsSection();
+        break;
+      case 'add-scan':
+        openPicker({ mode: 'dir', purpose: 'scan', currentPath: '/home/Nano' });
+        break;
+      case 'replace-scan': {
+        const idx = parseInt(el.getAttribute('data-index'), 10);
+        const p = state.scanDirs[idx] || '/home/Nano';
+        openPicker({ mode: 'dir', purpose: 'replace', replaceIndex: idx, currentPath: dirExists(p) ? p : (state.startDir || '/home/Nano') });
+        break;
+      }
+      case 'remove-scan': {
+        const idx = parseInt(el.getAttribute('data-index'), 10);
+        const removed = state.scanDirs[idx];
+        if (removed == null) break;
+        state.scanDirs.splice(idx, 1);
+        if (state.startDir === removed) state.startDir = '';
+        renderAll();
+        setToastIcon('ok');
+        showToast('已移除扫描目录：' + shortPath(removed));
+        break;
+      }
+      case 'remove-missing': {
+        const before = state.scanDirs.length;
+        state.scanDirs = state.scanDirs.filter(dirExists);
+        renderAll();
+        setToastIcon('ok');
+        showToast('已移除 ' + (before - state.scanDirs.length) + ' 个失效目录');
+        break;
+      }
+      case 'change-start':
+        openPicker({ mode: 'dir', purpose: 'start', currentPath: dirExists(state.startDir) ? state.startDir : '/home/Nano' });
+        break;
+      case 'reset-start':
+        state.startDir = '';
+        renderAll();
+        setToastIcon('ok');
+        showToast('起始位置已恢复默认（主目录）');
+        break;
+      case 'choose-download':
+        openPicker({ mode: 'dir', purpose: 'download', currentPath: dirExists(state.downloadDir) ? state.downloadDir : '/home/Nano' });
+        break;
+      case 'reset-download':
+        state.downloadDir = '';
+        renderAll();
+        setToastIcon('ok');
+        showToast('下载目录已恢复默认缓存目录');
+        break;
+      case 'quick-add': {
+        const p = el.getAttribute('data-path');
+        if (state.scanDirs.indexOf(p) >= 0) break;
+        addScanDir(p, null);
+        break;
+      }
+      case 'pref-other':
+        setToastIcon('info');
+        showToast('本稿只展示「ISO 库与下载」页；其余分类保持现状');
+        break;
+      case 'close-pref':
+        setToastIcon('info');
+        showToast('示意：关闭首选项（无未保存修改，修改已即时生效）');
+        break;
+      case 'set-filter':
+        state.filter = el.getAttribute('data-filter') || 'all';
+        renderLibrary();
+        break;
+      case 'clear-filters':
+        state.filter = 'all';
+        state.query = '';
+        $('#libSearch').value = '';
+        renderLibrary();
+        break;
+      case 'select-iso':
+        state.selectedPath = el.getAttribute('data-path');
+        renderLibrary();
+        break;
+      case 'toggle-fav': {
+        const target = state.selectedPath;
+        const all = allEntries();
+        all.forEach(function(e){
+          if (e.path === target){
+            const node = FS[e.dir];
+            const raw = node && node.isos.filter(function(x){ return x.name === e.name; })[0];
+            if (raw) raw.favorite = !raw.favorite;
+          }
+        });
+        renderAll();
+        break;
+      }
+      case 'copy-path': {
+        const p = el.getAttribute('data-path') || '';
+        if (navigator.clipboard && navigator.clipboard.writeText){
+          navigator.clipboard.writeText(p).then(function(){
+            setToastIcon('ok');
+            showToast('已复制完整路径');
+          }).catch(function(){
+            setToastIcon('ok');
+            showToast('已复制完整路径（示意）');
+          });
+        } else {
+          setToastIcon('ok');
+          showToast('已复制完整路径（示意）');
+        }
+        break;
+      }
+      case 'toast-import':
+        setToastIcon('info');
+        showToast('示意：「导入 ISO…」沿用现有导入对话框');
+        break;
+      case 'toast-download':
+        setToastIcon('info');
+        showToast('示意：「下载镜像…」沿用现有下载对话框');
+        break;
+      case 'toast-refresh': {
+        renderAll();
+        setToastIcon('ok');
+        showToast('已重新扫描 ' + state.scanDirs.length + ' 个目录，共 ' + allEntries().length + ' 个 ISO');
+        break;
+      }
+      case 'toast-insert':
+        setToastIcon('info');
+        showToast('示意：打开「插入到虚拟机…」目标选择');
+        break;
+      case 'toast-sha':
+        setToastIcon('info');
+        showToast('示意：后台计算 SHA-256（不在此稿范围）');
+        break;
+      case 'toast-pool':
+        setToastIcon('info');
+        showToast('示意：导入到存储池');
+        break;
+      case 'toast-cleanup':
+        setToastIcon('info');
+        showToast('示意：清理未使用的池内 ISO');
+        break;
+      case 'preview-dir-dialog':
+        openPicker({ mode: 'dir', purpose: 'preview-dir', currentPath: '/media/Nano/Date1/软件/ISO' });
+        break;
+      case 'preview-file-dialog':
+        openPicker({ mode: 'file', purpose: 'preview-file', currentPath: '/media/Nano/Date1/软件/ISO' });
+        break;
+      case 'picker-cancel':
+        closePicker();
+        break;
+      case 'picker-confirm':
+        confirmPicker();
+        break;
+      case 'picker-fake':
+        setToastIcon('info');
+        showToast('示意：deepin 文件管理器的标签栏，不在此稿交互范围');
+        break;
+      default:
+        break;
+    }
+  }
+
+  document.addEventListener('click', function(e){
+    const themeBtn = e.target.closest('[data-set-theme]');
+    if (themeBtn){
+      const theme = themeBtn.getAttribute('data-set-theme');
+      document.documentElement.setAttribute('data-theme', theme);
+      $$('[data-set-theme]').forEach(function(b){
+        const on = b === themeBtn;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      return;
+    }
+
+    // 主题外的普通 data-action
+    const actionEl = e.target.closest('[data-action]');
+    if (actionEl){
+      handleAction(actionEl.getAttribute('data-action'), actionEl);
+    }
+
+    // 弹层外部点击关闭（触发「打开目录弹层」的按钮本身不算外部点击）
+    const isPopToggle = actionEl && actionEl.getAttribute('data-action') === 'toggle-popover';
+    if (state.popoverOpen && !e.target.closest('.pop-anchor') && !isPopToggle){
+      closePopover(false);
+    }
+  });
+
+  // 文件选择对话框内部事件
+  document.addEventListener('click', function(e){
+    if (!picker) return;
+
+    const navBtn = e.target.closest('[data-pick-path]');
+    if (navBtn && navBtn.closest('#fileDialog')){
+      e.preventDefault();
+      pickerNavigate(navBtn.getAttribute('data-pick-path'));
+      return;
+    }
+
+    const tile = e.target.closest('.fd-tile');
+    if (tile && tile.closest('#fdView')){
+      e.preventDefault();
+      pickerSelect(tile.getAttribute('data-tile-type'), tile.getAttribute('data-tile-name'), tile.getAttribute('data-tile-path'));
+      return;
+    }
+  });
+
+  document.addEventListener('dblclick', function(e){
+    if (!picker) return;
+    const tile = e.target.closest('.fd-tile');
+    if (!tile || !tile.closest('#fdView')) return;
+    e.preventDefault();
+    const type = tile.getAttribute('data-tile-type');
+    const path = tile.getAttribute('data-tile-path');
+    if (type === 'dir'){
+      pickerNavigate(path);
+    } else {
+      pickerSelect(type, tile.getAttribute('data-tile-name'), path);
+      confirmPicker();
+    }
+  });
+
+  // 目录弹层 / 文件对话框的拖拽点按关闭：点遮罩空白处关闭
+  document.addEventListener('mousedown', function(e){
+    if (picker && e.target === $('#fdOverlay')){
+      closePicker();
+    }
+  });
+
+  // 搜索 / 排序
+  document.addEventListener('input', function(e){
+    if (e.target && e.target.id === 'libSearch'){
+      state.query = e.target.value || '';
+      renderLibrary();
+    }
+  });
+  document.addEventListener('change', function(e){
+    if (e.target && e.target.id === 'libSort'){
+      state.sort = e.target.value || 'recent';
+      renderLibrary();
+    }
+  });
+
+  // 键盘：Esc / Tab 焦点循环
+  document.addEventListener('keydown', function(e){
+    if (picker){
+      if (e.key === 'Escape'){
+        e.preventDefault();
+        closePicker();
+        return;
+      }
+      if (e.key === 'Tab'){
+        const dialog = $('#fileDialog');
+        const focusables = $$('button:not(:disabled), select:not(:disabled), input:not(:disabled), [tabindex]', dialog)
+          .filter(function(el){ return el.offsetParent !== null && el.tabIndex >= 0; });
+        if (!focusables.length) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first){
+          e.preventDefault(); last.focus();
+        } else if (!e.shiftKey && document.activeElement === last){
+          e.preventDefault(); first.focus();
+        } else if (!dialog.contains(document.activeElement)){
+          e.preventDefault(); first.focus();
+        }
+      }
+      return;
+    }
+    if (e.key === 'Escape' && state.popoverOpen){
+      e.preventDefault();
+      closePopover(true);
+    }
+  });
+
+  // 预取开关
+  $('#prefAccel').addEventListener('click', function(){
+    state.accel = !state.accel;
+    renderPrefs();
+    setToastIcon('ok');
+    showToast(state.accel ? '已开启预取加速（会多一次系统授权）' : '已关闭预取加速');
+  });
+
+  // 初始渲染
+  // 给快捷添加按钮记录原标签，避免重复渲染后丢失
+  $$('.quick-add .chip-btn').forEach(function(b){
+    b.setAttribute('data-label', b.textContent.trim());
+  });
+  $('#libSort').value = state.sort;
+  renderAll();
+})();
+</script>
+</body>
+</html>

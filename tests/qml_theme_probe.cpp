@@ -28,6 +28,7 @@
 #include <QQmlContext>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QSettings>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QtQml/qqml.h>
@@ -59,6 +60,7 @@ const Scene kScenes[] = {
     {"07_snapshots", nullptr, "snapshotManagerHost"},
     {"08_wizard", nullptr, "createWizardHost"},
     {"09_preferences", nullptr, "preferencesDialogHost"},
+    {"10_about", nullptr, "aboutDialogHost"},
 };
 
 double averageBrightness(const QImage &image)
@@ -144,7 +146,32 @@ void TestQmlThemeProbe::test_themeMatrixGrab()
     SnapshotController snapshotController(&libvirt, &shell);
     StorageController storageController(&libvirt, &config);
     IsoController isoController(&libvirt, &config);
-    isoController.setScanDirsOverride({isoDir.path()});
+    // CD/DVD 页截图用：在扫描目录放一个稀疏 3 GiB ISO，让「当前光驱」卡展示真实大小。
+    const QString probeIsoPath = isoDir.filePath(QStringLiteral("deepin-desktop-23.1-amd64.iso"));
+    {
+        QFile probeIso(probeIsoPath);
+        QVERIFY(probeIso.open(QIODevice::WriteOnly));
+        QVERIFY(probeIso.resize(3LL * 1024 * 1024 * 1024));
+        probeIso.close();
+    }
+    // 第二张未挂载镜像：验证 ISO 镜像库可选行与「准备挂载」确认条截图。
+    const QString probeIso2Path = isoDir.filePath(QStringLiteral("ubuntu-26.04-desktop-amd64.iso"));
+    {
+        QFile probeIso2(probeIso2Path);
+        QVERIFY(probeIso2.open(QIODevice::WriteOnly));
+        QVERIFY(probeIso2.resize(2600LL * 1024 * 1024));
+        probeIso2.close();
+    }
+    // 首选项 ISO 库与下载页与镜像库共用生效扫描目录：优先写入配置（真实一致），后端不可用再退回 override。
+    if (config.available()) {
+        config.setIsoScanDirs({isoDir.path()});
+        QSettings probeSettings;
+        probeSettings.setValue(QStringLiteral("iso/scanDirsInitialized"), true);
+        probeSettings.sync();
+    } else {
+        isoController.setScanDirsOverride({isoDir.path()});
+    }
+    isoController.refresh();
     EnvController envController(&libvirt, nullptr, nullptr, nullptr, &shell);
     WizardController wizardController(&libvirt, nullptr, &shell);
     ConsoleController consoleController(&libvirt, &config, &shell);
@@ -199,6 +226,13 @@ void TestQmlThemeProbe::test_themeMatrixGrab()
         probeDisk.path = QStringLiteral("/var/lib/libvirt/images/probe-vm.qcow2");
         probeDisk.capacityGiB = 60;
         detail.disks << probeDisk;
+        libvirtdata::DiskInfo probeCdrom;
+        probeCdrom.target = QStringLiteral("sda");
+        probeCdrom.bus = QStringLiteral("sata");
+        probeCdrom.device = QStringLiteral("cdrom");
+        probeCdrom.format = QStringLiteral("raw");
+        probeCdrom.path = probeIsoPath;
+        detail.disks << probeCdrom;
         libvirtdata::NicInfo probeNic;
         probeNic.mac = QStringLiteral("52:54:00:aa:bb:cc");
         probeNic.model = QStringLiteral("virtio");
@@ -215,23 +249,26 @@ void TestQmlThemeProbe::test_themeMatrixGrab()
     consoleController.openConsole(vm.name,
                                   QStringLiteral("<graphics type='spice' port='5900' listen='127.0.0.1'/>"));
 
-    QQmlApplicationEngine engine;
-    engine.rootContext()->setContextProperty(QStringLiteral("Shell"), &shell);
-    I18nController i18n(&engine, QStringLiteral(KVM_QM_DIR "/kvm-assistant_en.qm"), nullptr);
-    engine.rootContext()->setContextProperty(QStringLiteral("I18n"), &i18n);
-    engine.rootContext()->setContextProperty(QStringLiteral("Settings"), &settings);
-    engine.rootContext()->setContextProperty(QStringLiteral("Vm"), &vmController);
-    engine.rootContext()->setContextProperty(QStringLiteral("ConfigCtl"), &configController);
-    engine.rootContext()->setContextProperty(QStringLiteral("SnapshotCtl"), &snapshotController);
-    engine.rootContext()->setContextProperty(QStringLiteral("StorageCtl"), &storageController);
-    engine.rootContext()->setContextProperty(QStringLiteral("IsoCtl"), &isoController);
-    engine.rootContext()->setContextProperty(QStringLiteral("EnvCtl"), &envController);
-    engine.rootContext()->setContextProperty(QStringLiteral("WizardCtl"), &wizardController);
-    engine.rootContext()->setContextProperty(QStringLiteral("ConsoleCtl"), &consoleController);
+    // 阶段 3：一次性离屏截图工具；Qt 6.8 + Chameleon 样式下，引擎析构阶段
+    // DTK ScrollBar.qml 的延迟求值队列会访问已释放对象而段错误（所有断言已在此前完成）。
+    // 将引擎留待进程退出由 OS 回收，避免触发该析构竞态。
+    auto *engine = new QQmlApplicationEngine;
+    engine->rootContext()->setContextProperty(QStringLiteral("Shell"), &shell);
+    I18nController i18n(engine, QStringLiteral(KVM_QM_DIR "/kvm-assistant_en.qm"), nullptr);
+    engine->rootContext()->setContextProperty(QStringLiteral("I18n"), &i18n);
+    engine->rootContext()->setContextProperty(QStringLiteral("Settings"), &settings);
+    engine->rootContext()->setContextProperty(QStringLiteral("Vm"), &vmController);
+    engine->rootContext()->setContextProperty(QStringLiteral("ConfigCtl"), &configController);
+    engine->rootContext()->setContextProperty(QStringLiteral("SnapshotCtl"), &snapshotController);
+    engine->rootContext()->setContextProperty(QStringLiteral("StorageCtl"), &storageController);
+    engine->rootContext()->setContextProperty(QStringLiteral("IsoCtl"), &isoController);
+    engine->rootContext()->setContextProperty(QStringLiteral("EnvCtl"), &envController);
+    engine->rootContext()->setContextProperty(QStringLiteral("WizardCtl"), &wizardController);
+    engine->rootContext()->setContextProperty(QStringLiteral("ConsoleCtl"), &consoleController);
 
-    engine.load(QUrl(QStringLiteral("qrc:/qml/AppShell.qml")));
-    QVERIFY2(!engine.rootObjects().isEmpty(), "AppShell.qml failed to load");
-    auto *root = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+    engine->load(QUrl(QStringLiteral("qrc:/qml/AppShell.qml")));
+    QVERIFY2(!engine->rootObjects().isEmpty(), "AppShell.qml failed to load");
+    auto *root = qobject_cast<QQuickWindow *>(engine->rootObjects().first());
     QVERIFY(root != nullptr);
     root->resize(1180, 760);
     root->show();
@@ -264,8 +301,14 @@ void TestQmlThemeProbe::test_themeMatrixGrab()
                 signal = "snapshotRequested";
             else if (qstrcmp(scene.dialogHost, "createWizardHost") == 0)
                 signal = "wizardRequested";
+            else if (qstrcmp(scene.dialogHost, "aboutDialogHost") == 0)
+                signal = "aboutRequested";
             QVERIFY(QMetaObject::invokeMethod(&shell, signal));
             QTest::qWait(120);
+            if (qstrcmp(scene.dialogHost, "configDialogHost") == 0) {
+                libvirt.domainDetailReady(QStringLiteral("probe-vm"), detail);
+                QTRY_VERIFY(configController.loaded());
+            }
             dialog = root->findChild<QObject *>(QString::fromLatin1(scene.dialogHost));
             QVERIFY2(dialog != nullptr, scene.dialogHost);
             dialog->setProperty("visible", true);
@@ -281,6 +324,8 @@ void TestQmlThemeProbe::test_themeMatrixGrab()
                 want = QSize(900, 680);
             else if (qstrcmp(scene.dialogHost, "preferencesDialogHost") == 0)
                 want = QSize(860, 480);
+            else if (qstrcmp(scene.dialogHost, "aboutDialogHost") == 0)
+                want = QSize(520, 440);
             if (want.isValid()) {
                 for (QWindow *w : QGuiApplication::topLevelWindows()) {
                     auto *qw = qobject_cast<QQuickWindow *>(w);
@@ -331,11 +376,103 @@ void TestQmlThemeProbe::test_themeMatrixGrab()
                     QVERIFY(nav != nullptr);
                     QCOMPARE(nav->property("text").toString(),
                              en ? QStringLiteral("Memory") : QStringLiteral("内存"));
+                    // 显示页截图验证：显卡下拉 + 选中说明 + 折叠对比帮助。
+                    QObject *displayNav = findByObjectName(root, QStringLiteral("configNav_display"));
+                    QVERIFY(displayNav != nullptr);
+                    QVERIFY(QMetaObject::invokeMethod(displayNav, "clicked"));
+                    QTest::qWait(120);
+                    QObject *cmp = findByObjectName(root, QStringLiteral("displayVideoCompare"));
+                    QVERIFY(cmp != nullptr);
+                    QCOMPARE(cmp->property("options").toList().size(), 4);
+                    // 网络适配器页（以网卡为中心）另存一张截图，供布局回归目检；随后切回显示页。
+                    QObject *networkNav = findByObjectName(root, QStringLiteral("configNav_network"));
+                    QVERIFY(networkNav != nullptr);
+                    QVERIFY(QMetaObject::invokeMethod(networkNav, "clicked"));
+                    QTest::qWait(180);
+                    {
+                        const QImage netImage = target->grabWindow();
+                        QVERIFY(!netImage.isNull());
+                        const QString netPath = QDir(m_dir).filePath(
+                            QStringLiteral("06_config_network_%1_%2.png").arg(
+                                dark ? QStringLiteral("dark") : QStringLiteral("light"),
+                                en ? QStringLiteral("en") : QStringLiteral("zh")));
+                        QVERIFY2(netImage.save(netPath), qPrintable(netPath));
+                    }
+                    // CD/DVD 重设计页：当前光驱卡 + 双来源 + 待挂载占位；另存 ISO 镜像库弹层截图。
+                    QObject *cdromNav = findByObjectName(root, QStringLiteral("configNav_cdrom"));
+                    QVERIFY(cdromNav != nullptr);
+                    QVERIFY(QMetaObject::invokeMethod(cdromNav, "clicked"));
+                    QTest::qWait(220);
+                    {
+                        QObject *cdromCard = findByObjectName(root, QStringLiteral("cdromCard"));
+                        QVERIFY(cdromCard != nullptr);
+                        QObject *mountedName = findByObjectName(root, QStringLiteral("cdromMountedName"));
+                        QVERIFY(mountedName != nullptr);
+                        QVERIFY2(mountedName->property("text").toString().endsWith(
+                                     QStringLiteral("deepin-desktop-23.1-amd64.iso")),
+                                 qPrintable(mountedName->property("text").toString()));
+                        const QImage cdImage = target->grabWindow();
+                        QVERIFY(!cdImage.isNull());
+                        const QString cdPath = QDir(m_dir).filePath(
+                            QStringLiteral("06_config_cdrom_%1_%2.png").arg(
+                                dark ? QStringLiteral("dark") : QStringLiteral("light"),
+                                en ? QStringLiteral("en") : QStringLiteral("zh")));
+                        QVERIFY2(cdImage.save(cdPath), qPrintable(cdPath));
+
+                        QObject *pickBtn = findByObjectName(root, QStringLiteral("pickFromLibraryButton"));
+                        QVERIFY(pickBtn != nullptr);
+                        QVERIFY(QMetaObject::invokeMethod(pickBtn, "clicked"));
+                        QTest::qWait(200);
+                        QObject *libDlg = findByObjectName(root, QStringLiteral("cdromLibraryDialog"));
+                        QVERIFY(libDlg != nullptr && libDlg->property("visible").toBool());
+                        const QImage libImage = target->grabWindow();
+                        QVERIFY(!libImage.isNull());
+                        const QString libPath = QDir(m_dir).filePath(
+                            QStringLiteral("06_config_cdrom_library_%1_%2.png").arg(
+                                dark ? QStringLiteral("dark") : QStringLiteral("light"),
+                                en ? QStringLiteral("en") : QStringLiteral("zh")));
+                        QVERIFY2(libImage.save(libPath), qPrintable(libPath));
+                        // 确认选择未挂载的 ubuntu-26.04：回到「准备挂载」确认条再截图，随后取消。
+                        QObject *libConfirm = findByObjectName(root, QStringLiteral("cdromLibraryConfirm"));
+                        QVERIFY(libConfirm != nullptr && libConfirm->property("enabled").toBool());
+                        QVERIFY(QMetaObject::invokeMethod(libConfirm, "clicked"));
+                        QTest::qWait(180);
+                        QVERIFY(!libDlg->property("visible").toBool());
+                        QObject *pendingPanel = findByObjectName(root, QStringLiteral("pendingMountPanel"));
+                        QVERIFY(pendingPanel != nullptr && pendingPanel->property("visible").toBool());
+                        QObject *pendingName = findByObjectName(root, QStringLiteral("pendingIsoName"));
+                        QVERIFY(pendingName != nullptr);
+                        QCOMPARE(pendingName->property("text").toString(),
+                                 QStringLiteral("ubuntu-26.04-desktop-amd64.iso"));
+                        QObject *pendingSource = findByObjectName(root, QStringLiteral("pendingSourceText"));
+                        QVERIFY(pendingSource != nullptr);
+                        QVERIFY(pendingSource->property("text").toString().contains(
+                                    en ? QStringLiteral("ISO Library") : QStringLiteral("ISO 镜像库")));
+                        const QImage pendingImage = target->grabWindow();
+                        QVERIFY(!pendingImage.isNull());
+                        const QString pendingPath = QDir(m_dir).filePath(
+                            QStringLiteral("06_config_cdrom_pending_%1_%2.png").arg(
+                                dark ? QStringLiteral("dark") : QStringLiteral("light"),
+                                en ? QStringLiteral("en") : QStringLiteral("zh")));
+                        QVERIFY2(pendingImage.save(pendingPath), qPrintable(pendingPath));
+                        QObject *pendingCancel = findByObjectName(root, QStringLiteral("cancelPendingButton"));
+                        QVERIFY(pendingCancel != nullptr);
+                        QVERIFY(QMetaObject::invokeMethod(pendingCancel, "clicked"));
+                        QTest::qWait(140);
+                        QVERIFY(!pendingPanel->property("visible").toBool());
+                    }
+                    QVERIFY(QMetaObject::invokeMethod(displayNav, "clicked"));
+                    QTest::qWait(180);
                 } else if (qstrcmp(scene.name, "08_wizard") == 0) {
                     QObject *step2 = findByObjectName(root, QStringLiteral("wizardStep_2"));
                     QVERIFY(step2 != nullptr);
                     QCOMPARE(step2->property("text").toString(),
                              en ? QStringLiteral("3. Guest OS") : QStringLiteral("3. 客户机系统"));
+                } else if (qstrcmp(scene.name, "10_about") == 0) {
+                    QObject *title = findByObjectName(root, QStringLiteral("aboutTitle"));
+                    QVERIFY(title != nullptr);
+                    QCOMPARE(title->property("text").toString(),
+                             en ? QStringLiteral("KVM Assistant") : QStringLiteral("KVM 助手"));
                 } else if (qstrcmp(scene.name, "03_env") == 0) {
                     QObject *summary = findByObjectName(root, QStringLiteral("envSummaryText"));
                     QVERIFY(summary != nullptr);
@@ -361,6 +498,68 @@ void TestQmlThemeProbe::test_themeMatrixGrab()
                 QVERIFY2(image.save(path), qPrintable(path));
                 ++saved;
 
+                // 2.0.15 重设计补充截图：ISO 镜像库「扫描目录」弹层 / 首选项 ISO 库与下载页。
+                if (qstrcmp(scene.name, "04_iso") == 0) {
+                    QObject *dirsBtn = findByObjectName(root, QStringLiteral("isoScanDirsButton"));
+                    QVERIFY(dirsBtn != nullptr);
+                    QVERIFY(QMetaObject::invokeMethod(dirsBtn, "clicked"));
+                    QTest::qWait(200);
+                    QObject *pop = findByObjectName(root, QStringLiteral("isoScanDirPopover"));
+                    QVERIFY(pop != nullptr && pop->property("visible").toBool());
+                    QObject *popRow = findByObjectName(root, QStringLiteral("isoPopDirRow_0"));
+                    QVERIFY(popRow != nullptr);
+                    QCOMPARE(popRow->property("path").toString(), isoDir.path());
+                    const QImage popImage = target->grabWindow();
+                    QVERIFY(!popImage.isNull());
+                    const QString popPath = QDir(m_dir).filePath(
+                        QStringLiteral("04_iso_scanpopover_%1_%2.png").arg(
+                            dark ? QStringLiteral("dark") : QStringLiteral("light"),
+                            en ? QStringLiteral("en") : QStringLiteral("zh")));
+                    QVERIFY2(popImage.save(popPath), qPrintable(popPath));
+                    QObject *popClose = findByObjectName(root, QStringLiteral("isoPopClose"));
+                    QVERIFY(popClose != nullptr);
+                    QVERIFY(QMetaObject::invokeMethod(popClose, "clicked"));
+                    QTest::qWait(150);
+                    QVERIFY(!pop->property("visible").toBool());
+                } else if (qstrcmp(scene.name, "09_preferences") == 0) {
+                    QObject *isoCat = findByObjectName(root, QStringLiteral("prefCat_iso"));
+                    QVERIFY(isoCat != nullptr);
+                    QVERIFY(QMetaObject::invokeMethod(isoCat, "clicked"));
+                    // 拉高对话框以在同一张截图内完整呈现三组卡片。
+                    for (QWindow *w : QGuiApplication::topLevelWindows()) {
+                        auto *qw = qobject_cast<QQuickWindow *>(w);
+                        if (qw != nullptr && qw != root && qw->isVisible())
+                            qw->resize(880, 840);
+                    }
+                    QTest::qWait(300);
+                    QObject *scanGroup = findByObjectName(root, QStringLiteral("prefScanGroup"));
+                    QVERIFY(scanGroup != nullptr);
+                    QObject *summary = findByObjectName(root, QStringLiteral("prefScanSummary"));
+                    QVERIFY(summary != nullptr);
+                    if (en) {
+                        const QString summaryText = summary->property("text").toString();
+                        QVERIFY2(summaryText.contains(QStringLiteral("ISO"))
+                                     && !summaryText.contains(QStringLiteral("个")),
+                                 qPrintable(summaryText));
+                    }
+                    const QImage isoImage = target->grabWindow();
+                    QVERIFY(!isoImage.isNull());
+                    const QString isoPath = QDir(m_dir).filePath(
+                        QStringLiteral("09_preferences_iso_%1_%2.png").arg(
+                            dark ? QStringLiteral("dark") : QStringLiteral("light"),
+                            en ? QStringLiteral("en") : QStringLiteral("zh")));
+                    QVERIFY2(isoImage.save(isoPath), qPrintable(isoPath));
+                    QObject *generalCat = findByObjectName(root, QStringLiteral("prefCat_general"));
+                    QVERIFY(generalCat != nullptr);
+                    QVERIFY(QMetaObject::invokeMethod(generalCat, "clicked"));
+                    for (QWindow *w : QGuiApplication::topLevelWindows()) {
+                        auto *qw = qobject_cast<QQuickWindow *>(w);
+                        if (qw != nullptr && qw != root && qw->isVisible())
+                            qw->resize(860, 480);
+                    }
+                    QTest::qWait(180);
+                }
+
                 const double brightness = averageBrightness(image);
                 if (qstrcmp(scene.name, "01_home") == 0 && qstrcmp(lang, "zh_CN") == 0) {
                     if (dark) darkBrightness = brightness;
@@ -383,7 +582,7 @@ void TestQmlThemeProbe::test_themeMatrixGrab()
 
     // 显式拆掉 QML 项与 Window 的父子关系，避免 Window 析构时 QML 场景仍在的悬空访问。
     root->hide();
-    const auto roots = engine.rootObjects();
+    const auto roots = engine->rootObjects();
     for (QObject *object : roots) {
         if (auto *item = qobject_cast<QQuickItem *>(object))
             item->setParentItem(nullptr);

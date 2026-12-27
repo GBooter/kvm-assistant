@@ -51,7 +51,9 @@ inline QString dependencyNote(const QString &sourceName)
 {
     return QStringLiteral(
                "链接克隆只创建 qcow2 叠加盘，新虚拟机依赖源虚拟机「%1」的磁盘；"
-               "请勿删除源虚拟机或其磁盘，否则克隆将无法启动。")
+               "请勿删除源虚拟机或其磁盘，否则克隆将无法启动。"
+               "由于 libvirt/QEMU 会锁定可写基础盘，源虚拟机与链接克隆不能同时开机；"
+               "需要同时运行请使用完整克隆。")
         .arg(sourceName);
 }
 

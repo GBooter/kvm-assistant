@@ -2,7 +2,7 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import org.deepin.dtk 1.0 as D
+import "../dtk" as D
 import "../components"
 
 ScrollView {
@@ -25,7 +25,7 @@ ScrollView {
 
         PageHeader {
             title: qsTr("引导选项")
-            subtitle: qsTr("引导顺序为冷修改，保存后需重启虚拟机生效。")
+            subtitle: qsTr("调整启动设备顺序；冷修改保存后需重启虚拟机生效。")
         }
 
         SectionTitle { text: qsTr("引导顺序") }
@@ -38,7 +38,7 @@ ScrollView {
                 delegate: Rectangle {
                     width: parent.width
                     height: 34
-                    radius: Tokens.radius(6)
+                    radius: Tokens.radiusSm
                     color: Tokens.surface2
                     RowLayout {
                         anchors.fill: parent
@@ -49,7 +49,7 @@ ScrollView {
                             objectName: "bootDevice_" + index
                             text: root.deviceLabel(modelData)
                             color: Tokens.textPrimary
-                            font.pixelSize: 13
+                            font.pixelSize: Tokens.fontLabel
                             Layout.fillWidth: true
                         }
                         D.Button {
@@ -79,27 +79,32 @@ ScrollView {
                     objectName: "bootFirmwareText"
                     text: ConfigCtl ? ConfigCtl.detail.firmware : "-"
                     color: Tokens.textPrimary
-                    font.pixelSize: 13
+                    font.pixelSize: Tokens.fontLabel
                 }
             }
             FieldRow {
-                label: qsTr("引导顺序")
-                RowLayout {
-                    spacing: Tokens.spacing(1)
-                    Repeater {
-                        model: ConfigCtl ? ConfigCtl.pendingBootOrder : []
-                        Text {
-                            text: (index > 0 ? " → " : "") + root.deviceLabel(modelData)
-                            color: Tokens.textSecondary
-                            font.pixelSize: 12
-                        }
+                label: qsTr("启动顺序")
+                Text {
+                    objectName: "bootOrderSummary"
+                    color: Tokens.textSecondary
+                    font.pixelSize: Tokens.fontSmall
+                    wrapMode: Text.Wrap
+                    Layout.fillWidth: true
+                    text: {
+                        if (!ConfigCtl)
+                            return "-"
+                        var out = []
+                        var order = ConfigCtl.pendingBootOrder
+                        for (var i = 0; i < order.length; ++i)
+                            out.push(root.deviceLabel(order[i]))
+                        return out.join(" → ")
                     }
                 }
             }
         }
 
         CollapsibleHelp {
-            text: qsTr("引导顺序为冷修改，保存后需重启虚拟机生效；开机自启开关请到 选项 › 电源管理 设置。")
+            text: qsTr("默认硬盘优先，系统安装完成后会自动从硬盘启动；如需重新从 ISO 安装，请把 CD/DVD 上移到硬盘之前。开机自启开关在 选项 › 电源管理 设置。")
             Layout.fillWidth: true
         }
     }

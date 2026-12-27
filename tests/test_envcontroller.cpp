@@ -219,7 +219,7 @@ void TestEnvController::test_libvirtDerivedCards()
     QVERIFY(cardByKey(cards, QStringLiteral("defaultNet")).value(QStringLiteral("detail")).toString()
                 .contains(QStringLiteral("等待")));
 
-    // 快照：default 网络活动+自启 → 绿；default 池活动但未自启 → 黄（DefinePool 指引）。
+    // 快照：default 网络活动+自启 → 绿；default 池活动（即使未设自启）→ 绿（自启不阻塞就绪）。
     libvirtdata::Snapshot snapshot;
     libvirtdata::NetworkInfo network;
     network.name = QStringLiteral("default");
@@ -235,7 +235,19 @@ void TestEnvController::test_libvirtDerivedCards()
     cards = env.cards();
     QCOMPARE(cardByKey(cards, QStringLiteral("defaultNet")).value(QStringLiteral("stateKey")).toString(),
              QStringLiteral("green"));
-    const QVariantMap poolCard = cardByKey(cards, QStringLiteral("defaultPool"));
+    QVariantMap poolCard = cardByKey(cards, QStringLiteral("defaultPool"));
+    QCOMPARE(poolCard.value(QStringLiteral("stateKey")).toString(), QStringLiteral("green"));
+    QVERIFY(poolCard.value(QStringLiteral("actionLabel")).toString().isEmpty());
+    QCOMPARE(env.yellowCount(), 0);
+    QCOMPARE(env.greenCount(), 9);
+
+    // 池停用 → 黄（DefinePool 指引）。
+    pool.active = false;
+    snapshot.pools.clear();
+    snapshot.pools << pool;
+    libvirt.snapshotReady(snapshot);
+    cards = env.cards();
+    poolCard = cardByKey(cards, QStringLiteral("defaultPool"));
     QCOMPARE(poolCard.value(QStringLiteral("stateKey")).toString(), QStringLiteral("yellow"));
     QCOMPARE(poolCard.value(QStringLiteral("actionLabel")).toString(), QStringLiteral("自动补齐"));
     QVERIFY(poolCard.value(QStringLiteral("guidance")).toString().contains(QStringLiteral("自动定义")));

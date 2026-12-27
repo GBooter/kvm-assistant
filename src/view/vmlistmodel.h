@@ -63,6 +63,8 @@ public:
 
     const libvirtdata::DomainInfo *domainAt(int row) const;
     QStringList domainNames() const;      // 全部域名（跨文件夹），供新建查重。
+    // 全部虚拟机（不受当前文件夹过滤影响），按自定义顺序/名称稳定排序；供库树分组渲染。
+    QVector<libvirtdata::DomainInfo> orderedDomains() const;
     int rowOf(const QString &domain) const;
     QVariantMap infoFor(const QString &domain) const;
 

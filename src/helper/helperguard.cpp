@@ -39,6 +39,7 @@ QString operationName(Operation op)
     case Operation::AptUpgrade:   return QStringLiteral("apt-upgrade");
     case Operation::SetAptMirror: return QStringLiteral("set-apt-mirror");
     case Operation::AptPrefetch:  return QStringLiteral("apt-prefetch");
+    case Operation::GrantIsoAccess: return QStringLiteral("grant-iso-access");
     }
     return QString();
 }
@@ -50,7 +51,8 @@ bool parseOperation(const QString &name, Operation &out)
                              Operation::BridgeCtl, Operation::ListLibvirtClients,
                              Operation::PurgeConfig, Operation::AptInstall,
                              Operation::AptRemove, Operation::AptUpgrade,
-                             Operation::SetAptMirror, Operation::AptPrefetch};
+                             Operation::SetAptMirror, Operation::AptPrefetch,
+                             Operation::GrantIsoAccess};
     for (Operation op : all) {
         if (operationName(op) == name) {
             out = op;
@@ -74,6 +76,7 @@ bool isAllowedOperation(Operation op)
     case Operation::AptUpgrade:
     case Operation::SetAptMirror:
     case Operation::AptPrefetch:
+    case Operation::GrantIsoAccess:
         return true;
     // v4.2 桥接灰置：一期不实现，任何 bridge-ctl 调用一律拒绝。
     case Operation::BridgeCtl:
@@ -269,10 +272,26 @@ bool isKvmPackage(const QString &name)
     return kvmPackageSet().contains(name);
 }
 
+QStringList viewerPackageSet()
+{
+    // 外部显示后端自动安装专用；不进入 KVM 核心安装集，避免一键安装范围变化。
+    return {QStringLiteral("virt-viewer")};
+}
+
+bool isViewerPackage(const QString &name)
+{
+    return viewerPackageSet().contains(name);
+}
+
+bool isAllowedAptPackage(const QString &name)
+{
+    return isKvmPackage(name) || isViewerPackage(name);
+}
+
 bool validAptPackages(const QStringList &packages)
 {
     for (const QString &pkg : packages) {
-        if (!isKvmPackage(pkg))
+        if (!isAllowedAptPackage(pkg))
             return false;
     }
     return true;
@@ -288,7 +307,7 @@ QStringList aptArgv(bool install, const QStringList &packages)
                      QStringLiteral("--")};
     const QStringList targets = packages.isEmpty() ? kvmPackageSet() : packages;
     for (const QString &pkg : targets) {
-        if (isKvmPackage(pkg))   // 双重防御：非白名单包名一律不进入 argv
+        if (isAllowedAptPackage(pkg))   // 双重防御：非白名单包名一律不进入 argv
             argv << pkg;
     }
     return argv;
@@ -309,6 +328,24 @@ QStringList aptUpgradeArgv(const QStringList &packages)
             argv << pkg;
     }
     return argv;
+}
+
+
+bool validIsoPathForGrant(const QString &path)
+{
+    if (path.isEmpty() || path.size() > 4096 || !path.startsWith(QLatin1Char('/')))
+        return false;
+    if (path.contains(QLatin1Char('\n')) || path.contains(QLatin1Char('\r'))
+        || path.contains(QLatin1Char('\0')))
+        return false;
+    const QFileInfo input(path);
+    if (!input.exists() || !input.isFile())
+        return false;
+    const QString canonical = input.canonicalFilePath();
+    if (canonical.isEmpty())
+        return false;
+    const QFileInfo c(canonical);
+    return c.isFile() && c.suffix().compare(QStringLiteral("iso"), Qt::CaseInsensitive) == 0;
 }
 
 } // namespace helperguard

@@ -102,9 +102,9 @@ QString validateFolder(const QString &path, bool readOnly)
     if (!info.isDir())
         return QStringLiteral("共享路径不是目录");
     if (!(info.permissions() & QFileDevice::ReadOther))
-        return QStringLiteral("目录权限不足，客机无法读取");
+        return QStringLiteral("目录权限不足，客户机无法读取");
     if (!readOnly && !(info.permissions() & QFileDevice::WriteOther))
-        return QStringLiteral("目录不可写，客机无法写入");
+        return QStringLiteral("目录不可写，客户机无法写入");
     return QString();
 }
 

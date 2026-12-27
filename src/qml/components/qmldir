@@ -1,5 +1,6 @@
 module KVM.Components
 singleton Tokens 1.0 Tokens.qml
+ThemePalette 1.0 ThemePalette.qml
 Card 1.0 Card.qml
 PageHeader 1.0 PageHeader.qml
 SectionTitle 1.0 SectionTitle.qml
@@ -12,8 +13,22 @@ SearchBox 1.0 SearchBox.qml
 CheckCard 1.0 CheckCard.qml
 InstallPanel 1.0 InstallPanel.qml
 QuickAction 1.0 QuickAction.qml
+Icon 1.0 Icon.qml
 OperationToast 1.0 OperationToast.qml
 FormGrid 1.0 FormGrid.qml
 FieldRow 1.0 FieldRow.qml
+VideoModelCompare 1.0 VideoModelCompare.qml
 PowerButton 1.0 PowerButton.qml
 PowerMenu 1.0 PowerMenu.qml
+SendKeyMenu 1.0 SendKeyMenu.qml
+FitMenu 1.0 FitMenu.qml
+SegTab 1.0 SegTab.qml
+NavItem 1.0 NavItem.qml
+IsoMediaPanel 1.0 IsoMediaPanel.qml
+NumberField 1.0 NumberField.qml
+SizeField 1.0 SizeField.qml
+NetworkLegendCard 1.0 NetworkLegendCard.qml
+DashedBorder 1.0 DashedBorder.qml
+CdromSourceCard 1.0 CdromSourceCard.qml
+IsoLibraryDialog 1.0 IsoLibraryDialog.qml
+ScanDirRow 1.0 ScanDirRow.qml

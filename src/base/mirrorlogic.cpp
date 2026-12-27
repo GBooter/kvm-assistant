@@ -49,6 +49,7 @@ QString rewriteSourcesList(const QString &text, const QString &newBase)
     const QString replacement = newBase + QLatin1Char('/');
 
     QStringList lines = text.split(QLatin1Char('\n'));
+    bool changed = false;
     for (QString &line : lines) {
         const QString trimmed = line.trimmed();
         // 注释行与空行原样保留。
@@ -69,8 +70,9 @@ QString rewriteSourcesList(const QString &text, const QString &newBase)
         rewritten[1] = replacement;
         const int indent = qMax(0, static_cast<int>(line.indexOf(trimmed)));
         line = line.left(indent) + rewritten.join(QLatin1Char(' '));
+        changed = true;
     }
-    return lines.join(QLatin1Char('\n'));
+    return changed ? lines.join(QLatin1Char('\n')) : QString();
 }
 
 } // namespace mirrorlogic

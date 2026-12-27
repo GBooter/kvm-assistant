@@ -25,6 +25,7 @@ private slots:
     void test_isoDetectAndCreate();
     void test_spaceAndFolderValidation();
     void test_legacyOsLimits();
+    void test_firmwareSelection();
     void test_resetAndCancel();
 
 private:
@@ -53,6 +54,17 @@ libvirtdata::Snapshot TestWizardController::makeSnapshot(qint64 defaultAvailable
     pool.autostart = true;
     pool.availableGiB = defaultAvailableGiB;
     snapshot.pools << pool;
+
+    libvirtdata::NetworkInfo defaultNet;
+    defaultNet.name = QStringLiteral("default");
+    defaultNet.active = true;
+    defaultNet.autostart = true;
+    snapshot.networks << defaultNet;
+    libvirtdata::NetworkInfo labNet;
+    labNet.name = QStringLiteral("lab-net");
+    labNet.active = true;
+    labNet.autostart = false;
+    snapshot.networks << labNet;
     return snapshot;
 }
 
@@ -73,13 +85,33 @@ void TestWizardController::test_defaultsAndValidation()
     QCOMPARE(wiz.poolFreeGiB(), qint64(300));
     QVERIFY(wiz.poolHint().contains(QStringLiteral("300")));
     QCOMPARE(wiz.vcpu(), 2);
-    QCOMPARE(wiz.memoryMiB(), 2048);
-    QCOMPARE(wiz.diskGiB(), 30);
+    QCOMPARE(wiz.memoryMiB(), 4096);
+    QCOMPARE(wiz.diskGiB(), 64);
     QVERIFY(wiz.hostText().contains(QStringLiteral("8 核")));
     QVERIFY(wiz.hostText().contains(QStringLiteral("16384 MiB")));
     QCOMPARE(wiz.osOptions().size(), 10);
     QVERIFY(wiz.summaryText().contains(QStringLiteral("未填写")));
     QVERIFY(wiz.summaryText().contains(QStringLiteral("存储位置：default")));
+    QCOMPARE(wiz.memoryUnit(), QStringLiteral("MiB"));
+    QCOMPARE(wiz.networks().size(), 2);
+    QCOMPARE(wiz.network(), QStringLiteral("default"));
+    QVERIFY(wiz.summaryText().contains(QStringLiteral("default（NAT）")));
+    wiz.setNetwork(QStringLiteral("lab-net"));
+    QCOMPARE(wiz.network(), QStringLiteral("lab-net"));
+    QVERIFY(wiz.summaryText().contains(QStringLiteral("lab-net")));
+    wiz.setNetwork(QStringLiteral("no-such-net"));
+    QCOMPARE(wiz.network(), QStringLiteral("lab-net"));
+    wiz.setNetwork(QStringLiteral("default"));
+    wiz.setMemoryUnit(QStringLiteral("GB"));
+    QCOMPARE(wiz.memoryUnit(), QStringLiteral("GB"));
+    wiz.setMemoryUnit(QStringLiteral("GiB"));
+    QCOMPARE(wiz.memoryUnit(), QStringLiteral("GB"));
+    wiz.setMemoryUnit(QStringLiteral("bogus"));
+    QCOMPARE(wiz.memoryUnit(), QStringLiteral("MiB"));
+    wiz.setName(QStringLiteral("中文虚拟机"));
+    QVERIFY(wiz.nameError().contains(QStringLiteral("中文")));
+    wiz.setName(QString());
+    QVERIFY(wiz.nameError().isEmpty());
 
     QSignalSpy rejected(&wiz, &WizardController::actionRejected);
     wiz.next();   // step0 配置类型 → 通过
@@ -115,9 +147,14 @@ void TestWizardController::test_defaultsAndValidation()
     QCOMPARE(wiz.step(), 3);
     QVERIFY(wiz.errorText().contains(QStringLiteral("名称")));
     wiz.setName(QStringLiteral("existing-vm"));
+    QVERIFY(wiz.nameError().contains(QStringLiteral("已存在")));
     wiz.next();
     QCOMPARE(wiz.step(), 3);
     QVERIFY(wiz.errorText().contains(QStringLiteral("已存在")));
+    wiz.setName(QStringLiteral("中文名称"));
+    wiz.next();
+    QCOMPARE(wiz.step(), 3);
+    QVERIFY(wiz.errorText().contains(QStringLiteral("不支持中文")));
     wiz.setName(QStringLiteral("demo-vm"));
     wiz.next();
     QCOMPARE(wiz.step(), 4);
@@ -160,6 +197,7 @@ void TestWizardController::test_isoDetectAndCreate()
         QVERIFY(file.open(QIODevice::WriteOnly));
         file.write(QByteArray(2048, 'w'));
     }
+    QFile::setPermissions(winIso, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
 
     LibvirtService libvirt;
     ShellState shell;
@@ -175,15 +213,34 @@ void TestWizardController::test_isoDetectAndCreate()
 
     wiz.next();   // step 0 -> 1
     wiz.setIsoPath(winIso);
-    QCOMPARE(wiz.isoNeedsImport(), wizardlogic::needsImportForQemu(winIso));
+    // 0700 临时目录下 QEMU 不可读：不再自动导入，先阻止前进并要求最小只读授权。
+    QVERIFY(wiz.isoNeedsImport());
+    QVERIFY(wiz.isoNeedsPermission());
+    QVERIFY(wiz.isoHint().contains(QStringLiteral("无法读取")));
     QVERIFY(!wiz.detectedOsLabel().isEmpty());
     QCOMPARE(wiz.os(), QStringLiteral("windows11"));
     QCOMPARE(wiz.firmwareLabel(), QStringLiteral("UEFI"));
     QVERIFY(wiz.isoPath() == winIso);
-    if (wiz.isoNeedsImport())
-        QVERIFY(wiz.isoHint().contains(QStringLiteral("导入")));
-    else
-        QVERIFY(wiz.isoHint().contains(QStringLiteral("直接使用")));
+    wiz.next();
+    QCOMPARE(wiz.step(), 1);
+    QVERIFY(wiz.errorText().contains(QStringLiteral("QEMU")));
+
+    if (isoaccess::aclToolAvailable() && !isoaccess::inspect(winIso).requiresAdmin) {
+        wiz.grantIsoAccess();
+    } else {
+        QFile::setPermissions(isoDir.path(),
+                              QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                                  | QFileDevice::ExeOwner | QFileDevice::ReadGroup
+                                  | QFileDevice::ExeGroup | QFileDevice::ReadOther
+                                  | QFileDevice::ExeOther);
+        QFile::setPermissions(winIso,
+                              QFileDevice::ReadOwner | QFileDevice::WriteOwner
+                                  | QFileDevice::ReadGroup | QFileDevice::ReadOther);
+        wiz.setIsoPath(QString());
+        wiz.setIsoPath(winIso);
+    }
+    QVERIFY(!wiz.isoNeedsImport());
+    QVERIFY(wiz.isoHint().contains(QStringLiteral("直接使用")));
 
     wiz.next();   // step 1 -> 2
     QCOMPARE(wiz.step(), 2);
@@ -213,7 +270,7 @@ void TestWizardController::test_isoDetectAndCreate()
     QCOMPARE(args.at(1).toString(), QStringLiteral("default"));
     QCOMPARE(args.at(2).toString(), QStringLiteral("new-win11.qcow2"));
     QCOMPARE(args.at(3).toString(), QFileInfo(winIso).absoluteFilePath());
-    QCOMPARE(args.at(4).toBool(), wizardlogic::needsImportForQemu(winIso));
+    QCOMPARE(args.at(4).toBool(), false);   // ACL 已授权：直接使用，不导入存储池
     QVERIFY(args.at(5).toBool());
     QCOMPARE(args.at(6).toString(), QStringLiteral("typical"));
     QCOMPARE(args.at(7).toString(), QStringLiteral("work"));
@@ -231,7 +288,8 @@ void TestWizardController::test_isoDetectAndCreate()
     QVERIFY(!wiz.creating());
     QVERIFY(!wiz.progressVisible());
     QVERIFY(wiz.errorText().contains(QStringLiteral("权限不足")));
-    QCOMPARE(rejected.count(), 1);
+    // 一次来自未授权 ISO 阻止前进，一次来自创建失败。
+    QCOMPARE(rejected.count(), 2);
     QVERIFY(created.isEmpty());
     QCOMPARE(shell.tabs().size(), 1);
 
@@ -272,7 +330,7 @@ void TestWizardController::test_spaceAndFolderValidation()
     wiz.next();   // -> 2
     wiz.next();   // -> 3
     QCOMPARE(wiz.step(), 3);
-    wiz.setName(QStringLiteral("big-vm"));   // Linux 默认 30 GiB > 10 GiB
+    wiz.setName(QStringLiteral("big-vm"));   // Linux 默认 64 GiB > 10 GiB
     wiz.next();
     QCOMPARE(wiz.step(), 3);
     QVERIFY(wiz.errorText().contains(QStringLiteral("空间不足")));
@@ -339,6 +397,48 @@ void TestWizardController::test_legacyOsLimits()
     wiz.reset();
     QCOMPARE(wiz.configType(), QStringLiteral("typical"));
     QCOMPARE(wiz.startAfterCreate(), true);
+}
+
+void TestWizardController::test_firmwareSelection()
+{
+    LibvirtService libvirt;
+    ShellState shell;
+    WizardController wiz(&libvirt, nullptr, &shell);
+    wiz.setHostOverride(8, 16384);
+    libvirt.snapshotReady(makeSnapshot(300));
+    wiz.reset();
+
+    const bool ovmf = QFileInfo::exists(QStringLiteral("/usr/share/OVMF/OVMF_CODE_4M.fd"))
+                   && QFileInfo::exists(QStringLiteral("/usr/share/OVMF/OVMF_VARS_4M.fd"));
+
+    // Linux/deepin：默认 BIOS，可切换 UEFI（缺 OVMF 时保持 BIOS）。
+    QCOMPARE(wiz.firmware(), QStringLiteral("BIOS"));
+    QCOMPARE(wiz.firmwareOptions().size(), 2);
+    const QVariantMap uefiOption = wiz.firmwareOptions().at(1).toMap();
+    QCOMPARE(uefiOption.value(QStringLiteral("value")).toString(), QStringLiteral("UEFI"));
+    QCOMPARE(uefiOption.value(QStringLiteral("enabled")).toBool(), ovmf);
+    wiz.setFirmware(QStringLiteral("UEFI"));
+    QCOMPARE(wiz.firmware(), ovmf ? QStringLiteral("UEFI") : QStringLiteral("BIOS"));
+    QVERIFY(wiz.firmwareHint().contains(QStringLiteral("OVMF")));
+
+    // Windows 10 固定 UEFI；Windows 7 固定 BIOS；切换请求必须被忽略。
+    wiz.setOs(QStringLiteral("windows10"));
+    QCOMPARE(wiz.firmware(), QStringLiteral("UEFI"));
+    wiz.setFirmware(QStringLiteral("BIOS"));
+    QCOMPARE(wiz.firmware(), QStringLiteral("UEFI"));
+    QCOMPARE(wiz.firmwareOptions().size(), 1);
+
+    wiz.setOs(QStringLiteral("windows7"));
+    QCOMPARE(wiz.firmware(), QStringLiteral("BIOS"));
+    wiz.setFirmware(QStringLiteral("UEFI"));
+    QCOMPARE(wiz.firmware(), QStringLiteral("BIOS"));
+    QCOMPARE(wiz.firmwareOptions().size(), 1);
+
+    // 切回 Linux 时固件恢复默认 BIOS，摘要随之更新。
+    wiz.setOs(QStringLiteral("linux-other"));
+    QCOMPARE(wiz.firmware(), QStringLiteral("BIOS"));
+    wiz.setName(QStringLiteral("fw-test"));
+    QVERIFY(wiz.summaryText().contains(QStringLiteral("固件：BIOS")));
 }
 
 void TestWizardController::test_resetAndCancel()

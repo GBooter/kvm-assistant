@@ -2,7 +2,7 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import org.deepin.dtk 1.0 as D
+import "../dtk" as D
 import "../components"
 
 ScrollView {
@@ -10,6 +10,18 @@ ScrollView {
     objectName: "shareSectionScroll"
     contentWidth: availableWidth
     clip: true
+
+    // deepin 目录选择进行中标记："spice" / "smb"，空串表示无进行中的浏览。
+    property string sharePickTarget: ""
+
+    function browseShareFolder(target) {
+        if (typeof ConfigCtl === "undefined" || !ConfigCtl)
+            return
+        var cur = (target === "smb") ? smbShareField.text.trim() : spiceShareField.text.trim()
+        var start = (cur !== "" && cur.charAt(0) === "/") ? cur : ""
+        sharePickTarget = target
+        ConfigCtl.browseDirectory(qsTr("选择共享目录"), start)
+    }
 
     ColumnLayout {
         width: root.availableWidth
@@ -24,11 +36,20 @@ ScrollView {
         FormGrid {
             FieldRow {
                 label: qsTr("共享目录")
-                TextField {
-                    objectName: "spiceShareField"
-                    Layout.fillWidth: true
-                    placeholderText: qsTr("未配置")
-                    text: ConfigCtl ? ConfigCtl.spiceFolder : ""
+                RowLayout {
+                    spacing: Tokens.spacing(2)
+                    TextField {
+                        objectName: "spiceShareField"
+                        Accessible.name: qsTr("共享目录")
+                        Layout.fillWidth: true
+                        placeholderText: qsTr("未配置")
+                        text: ConfigCtl ? ConfigCtl.spiceFolder : ""
+                    }
+                    D.Button {
+                        objectName: "browseSpiceShareButton"
+                        text: qsTr("浏览…")
+                        onClicked: root.browseShareFolder("spice")
+                    }
                 }
             }
             FieldRow {
@@ -52,7 +73,7 @@ ScrollView {
             }
         }
         CollapsibleHelp {
-            text: qsTr("SPICE 共享目录通过 virt-viewer 文件通道提供给客机；Linux 需 spice-webdavd，Windows 需 spice-webdavd（独立安装包）。")
+            text: qsTr("SPICE 共享目录通过 virt-viewer 文件通道提供给客户机；Linux 需 spice-webdavd，Windows 需 spice-webdavd（独立安装包）。")
             Layout.fillWidth: true
         }
 
@@ -60,19 +81,28 @@ ScrollView {
         FormGrid {
             FieldRow {
                 label: qsTr("SMB 共享目录")
-                TextField {
-                    objectName: "smbShareField"
-                    Layout.fillWidth: true
-                    placeholderText: qsTr("未配置")
-                    text: ConfigCtl ? ConfigCtl.smbFolder : ""
+                RowLayout {
+                    spacing: Tokens.spacing(2)
+                    TextField {
+                        objectName: "smbShareField"
+                        Accessible.name: qsTr("SMB 共享目录")
+                        Layout.fillWidth: true
+                        placeholderText: qsTr("未配置")
+                        text: ConfigCtl ? ConfigCtl.smbFolder : ""
+                    }
+                    D.Button {
+                        objectName: "browseSmbShareButton"
+                        text: qsTr("浏览…")
+                        onClicked: root.browseShareFolder("smb")
+                    }
                 }
             }
             FieldRow {
-                label: qsTr("客机访问地址")
+                label: qsTr("客户机访问地址")
                 Text {
                     objectName: "smbUrlText"
                     color: Tokens.textPrimary
-                    font.pixelSize: 13
+                    font.pixelSize: Tokens.fontLabel
                     text: (ConfigCtl && ConfigCtl.smbUrl) ? ConfigCtl.smbUrl : qsTr("未创建 SMB 共享")
                     wrapMode: Text.Wrap
                     Layout.fillWidth: true
@@ -104,8 +134,35 @@ ScrollView {
             objectName: "shareStatus"
             Layout.fillWidth: true
             color: Tokens.textSecondary
-            font.pixelSize: 12
+            font.pixelSize: Tokens.fontSmall
             wrapMode: Text.Wrap
+        }
+    }
+
+    // deepin 系统目录选择回调（ConfigCtl.browseDirectory → dde-file-dialog 目录模式）。
+    // sharePickTarget 守卫：仅本页发起的浏览才接收结果，避免与其他页面串扰。
+    Connections {
+        target: (typeof ConfigCtl !== "undefined" && ConfigCtl) ? ConfigCtl : null
+        function onDirectoryDialogSelected(path) {
+            if (root.sharePickTarget === "")
+                return
+            var target = root.sharePickTarget
+            root.sharePickTarget = ""
+            var chosen = String(path || "")
+            if (chosen === "")
+                return
+            if (target === "smb")
+                smbShareField.text = chosen
+            else
+                spiceShareField.text = chosen
+            shareStatus.text = qsTr("已选择目录：%1（点击“保存”生效）").arg(chosen)
+        }
+        function onDirectoryDialogRejected() {
+            root.sharePickTarget = ""
+        }
+        function onDirectoryDialogFailed(message) {
+            root.sharePickTarget = ""
+            shareStatus.text = message ? String(message) : qsTr("无法打开 deepin 文件选择器。")
         }
     }
 }

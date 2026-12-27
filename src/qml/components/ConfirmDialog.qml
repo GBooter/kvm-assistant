@@ -3,7 +3,7 @@
 // 强制项：文案含数据丢失说明；确认按钮危险色；取消不执行、确认才回调（§7.3-2）。
 import QtQuick 2.15
 import QtQuick.Layouts 1.15
-import org.deepin.dtk 1.0 as D
+import "../dtk" as D
 import "."
 
 D.DialogWindow {
@@ -32,7 +32,7 @@ D.DialogWindow {
             Layout.fillWidth: true; Layout.fillHeight: true
             text: root.message
             color: Tokens.textPrimary
-            font.pixelSize: 14
+            font.pixelSize: Tokens.fontBody
             wrapMode: Text.Wrap
         }
         RowLayout {
@@ -46,7 +46,10 @@ D.DialogWindow {
             D.Button {
                 objectName: "confirmOk"
                 text: root.confirmText
-                highlighted: true
+                // 阶段 3：danger 属性此前已声明但未接线 —— 危险确认走危险按钮样式
+                // （dangerBg/红描边/红字），普通确认保持主按钮高亮。
+                highlighted: !root.danger
+                danger: root.danger
                 onClicked: { root.accepted(); root.close(); }
             }
         }

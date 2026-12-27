@@ -17,7 +17,7 @@ namespace helperguard {
 
 enum class Operation { AddGroups, RemoveGroups, ServiceCtl, ReadVmLog, BridgeCtl,
                        ListLibvirtClients, PurgeConfig, AptInstall, AptRemove, AptUpgrade,
-                       SetAptMirror, AptPrefetch };
+                       SetAptMirror, AptPrefetch, GrantIsoAccess };
 enum class ServiceAction { Start, Stop, Enable, Disable };
 
 QString operationName(Operation op);
@@ -31,6 +31,7 @@ bool validGroupName(const QString &name);       // 仅 libvirt / kvm
 bool validDomainName(const QString &name);      // 拒绝路径分隔符、.、..、空串、超长
 QString safeLogPath(const QString &domain);     // 校验通过后拼白名单路径；失败返回空串
 bool validPidArg(const QString &text, qint64 &out);   // 只接受 1..4194304 的十进制 PID
+bool validIsoPathForGrant(const QString &path); // 仅绝对、存在、普通 .iso 文件（规范化后校验）
 
 // 只读枚举（F2）：统计 <procRoot>/<pid>/fd/* 中指向 libvirt 系统 socket 的打开项，
 // 排除 excludePid（调用者自身）。普通用户仅能看到自己的进程；helper 以 root 运行可看全部。
@@ -51,9 +52,13 @@ QStringList readVmLogArgv(const QString &domain);
 QStringList purgeConfigArgv();
 
 // ---- apt 兜底（PackageKit 不可用时）----
-// 安全约束：只允许操作固定的 KVM 组件安装集，helper 不能变成任意包安装器。
+// 安全约束：只允许操作固定的 KVM 组件安装集，以及外部显示所需的 virt-viewer；
+// helper 不能变成任意包安装器。
 QStringList kvmPackageSet();
 bool isKvmPackage(const QString &name);
+QStringList viewerPackageSet();
+bool isViewerPackage(const QString &name);
+bool isAllowedAptPackage(const QString &name);
 // 校验调用方传入的包名列表：为空表示整个安装集；任一不在白名单则整体拒绝。
 bool validAptPackages(const QStringList &packages);
 // install=true → apt-get install；false → apt-get remove（保留配置文件，与 PackageKit 行为一致）。

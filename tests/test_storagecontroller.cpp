@@ -5,8 +5,11 @@
 #include "base/libvirttypes.h"
 #include "view/storagecontroller.h"
 
+#include <QDir>
+#include <QFileInfo>
 #include <QSettings>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QTest>
 
 #include <QVariantList>
@@ -22,6 +25,8 @@ private slots:
     void test_createAndDeletePool();
     void test_defaultAndFavorites();
     void test_poolsUpdateSelection();
+    void test_directoryHelpers();
+    void test_ensurePoolReady();
 };
 
 static libvirtdata::PoolVolumeInfo makeVolume(const QString &name, const QString &format,
@@ -274,6 +279,83 @@ void TestStorageController::test_poolsUpdateSelection()
     QCOMPARE(ctl.selectedName(), QString());
     QVERIFY(ctl.selected().isEmpty());
     QCOMPARE(ctl.defaultPool(), QString());
+}
+
+void TestStorageController::test_directoryHelpers()
+{
+    LibvirtService service;
+    StorageController ctl(&service);
+    service.poolsReady(samplePools());
+
+    QCOMPARE(ctl.poolNameError(QString()), QStringLiteral("存储池名称不能为空"));
+    QVERIFY(ctl.poolNameError(QStringLiteral("default")).contains(QStringLiteral("已存在")));
+    QCOMPARE(ctl.poolPathError(QString()), QStringLiteral("存储目录不能为空"));
+    QVERIFY(ctl.poolPathError(QStringLiteral("relative/path")).contains(QStringLiteral("绝对路径")));
+    QVERIFY(ctl.poolPathError(QStringLiteral("/var/lib/libvirt/images/"))
+                .contains(QStringLiteral("已有存储池使用该目录")));
+    QCOMPARE(ctl.poolPathError(QStringLiteral("/srv/new-pool")), QString());
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QVariantMap info = ctl.directoryInfo(dir.path());
+    QVERIFY(info.value(QStringLiteral("exists")).toBool());
+    QVERIFY(info.value(QStringLiteral("isDir")).toBool());
+    QVERIFY(info.value(QStringLiteral("writable")).toBool());
+    QVERIFY(info.value(QStringLiteral("readable")).toBool());
+    QVERIFY(!info.value(QStringLiteral("freeText")).toString().isEmpty());
+    QCOMPARE(info.value(QStringLiteral("path")).toString(), QDir::cleanPath(dir.path()));
+
+    const QVariantMap missingInfo = ctl.directoryInfo(dir.filePath(QStringLiteral("child-pool")));
+    QVERIFY(!missingInfo.value(QStringLiteral("exists")).toBool());
+    QVERIFY(missingInfo.value(QStringLiteral("writable")).toBool());
+    QVERIFY(missingInfo.value(QStringLiteral("absolute")).toBool());
+    QVERIFY(ctl.homeDirectory().startsWith(QLatin1Char('/')));
+}
+
+void TestStorageController::test_ensurePoolReady()
+{
+    LibvirtService service;
+    StorageController ctl(&service);
+    QVector<libvirtdata::PoolDetail> pools = samplePools();
+    pools[1].active = false;
+    pools[1].autostart = false;
+    service.poolsReady(pools);
+    ctl.select(QStringLiteral("isos"));
+    QSignalSpy dispatchSpy(&ctl, &StorageController::actionDispatched);
+    QSignalSpy rejectedSpy(&ctl, &StorageController::actionRejected);
+
+    QVERIFY(ctl.ensurePoolReady(QStringLiteral("ghost")).contains(QStringLiteral("不存在")));
+    QCOMPARE(dispatchSpy.count(), 0);
+    QCOMPARE(rejectedSpy.count(), 1);
+
+    // 停用且未自启 → 一步启动并设为自启。
+    QCOMPARE(ctl.ensurePoolReady(QStringLiteral("isos")), QString());
+    QCOMPARE(dispatchSpy.count(), 1);
+    QCOMPARE(dispatchSpy.at(0).at(0).toString(), QStringLiteral("ensurePoolReady"));
+    QCOMPARE(dispatchSpy.at(0).at(1).value<QVariantList>().at(0).toString(),
+             QStringLiteral("isos"));
+    QVERIFY(ctl.statusMessage().contains(QStringLiteral("正在启动存储池并设为开机自启")));
+    service.operationFinished(true, QStringLiteral("存储池已启动并设为开机自启：isos"));
+    QCOMPARE(ctl.statusMessage(), QStringLiteral("存储池已启动并设为开机自启：isos"));
+
+    // 活动但未自启 → 仅设置开机自启。
+    pools[0].active = true;
+    pools[0].autostart = false;
+    service.poolsReady(pools);
+    ctl.select(QStringLiteral("default"));
+    dispatchSpy.clear();
+    QCOMPARE(ctl.ensurePoolReady(QStringLiteral("default")), QString());
+    QCOMPARE(dispatchSpy.count(), 1);
+    QVERIFY(ctl.statusMessage().contains(QStringLiteral("设为开机自启")));
+    service.operationFinished(true, QStringLiteral("存储池已启动并设为开机自启：default"));
+
+    // 已活动且已自启 → 不下发写操作。
+    pools[0].autostart = true;
+    service.poolsReady(pools);
+    dispatchSpy.clear();
+    QCOMPARE(ctl.ensurePoolReady(QStringLiteral("default")), QString());
+    QCOMPARE(dispatchSpy.count(), 0);
+    QVERIFY(ctl.statusMessage().contains(QStringLiteral("已处于活动状态")));
 }
 
 QTEST_GUILESS_MAIN(TestStorageController)

@@ -1,3 +1,494 @@
+kvm-assistant (2.0.20-1) unstable; urgency=medium
+
+  * 更换全新应用图标：采用新的插画图标并生成圆角透明边角，覆盖 hicolor
+    48/64/128/256/512 多尺寸 PNG 与 DCI（16~512、亮暗双态、1x/2x/3x）；
+    旧版 hicolor scalable SVG 移除，安装规则同步更新。
+  * 关于窗口重设计：增加 96px 应用图标主视觉底座，应用名与版本徽标并排；
+    作者、许可证、主页整理为描边信息卡片，主页改为可点击链接（悬停显示
+    下划线与外链图标，点击调用系统浏览器打开）。
+  * 窗口与任务栏图标接入新图标：设置 desktop 文件名与窗口图标，未安装
+    图标主题时回退到 qrc 内置图标；降级标题栏的 K 字徽标替换为应用图标。
+  * 图标注册表新增 user / license / link / external 线性图标；英文翻译同步
+    更新关于窗口字段文案。
+  * 版本同步：CMakeLists.txt VERSION 2.0.20、resources/man/kvm-assistant.1
+    .TH 2.0.20、store/发布说明_2.0.20.md。
+
+ -- KVM Assistant Maintainers <maintainers@example.invalid>  Sun, 27 Dec 2026 19:05:00 +0800
+
+kvm-assistant (2.0.19-1) unstable; urgency=high
+
+  * 修复库树拖拽虚拟机到文件夹无法归类（2.0.18 真机反馈）。三重根因均在 QML
+    拖拽链路，自 QML 重写以来真实拖拽从未被测试覆盖：
+    1) MouseArea.drag 是 CONSTANT 属性、无 Changed 信号（QTBUG-52540 同款），
+       Drag.active 直接绑定它永不更新，拖拽会话无法启动；改为在
+       onPositionChanged/onReleased/onCanceled 中手动同步桥接属性
+       rowItem.dragging（有 NOTIFY），其变化驱动 Drag.active 绑定走
+       setActive -> start() -> DropArea 投递链路。
+    2) Drag.active/mimeData 原挂在不随拖动移动的 MouseArea 上——内部拖拽的
+       DropArea 命中跟随携带 Drag.active 的 item 场景位置，需挂在被
+       drag.target 移动的 rowItem 上；并显式设置 Drag.source 以传递来源。
+    3) 内部拖拽（dragType 默认 Internal）不在释放时自动投递 drop（cancel()
+       仅发 leave 事件），且 QQuickDragMimeData 不携带 Drag.mimeData（那仅
+       用于 Drag.Automatic 外部拖拽，drop.text 恒空）；改为 onReleased 中
+       显式调用 Drag.drop()，DropArea.onDropped 经 drop.source（rowItem 的
+       vmDomain 属性）获取拖拽的虚拟机域名。
+  * 新增测试：test_libraryTreeDragDropToFolder（真实鼠标 press/move/release
+    序列驱动 QML 内部拖拽，断言归类落库与树行出现；因 QTest::mouseMove 合成
+    事件不带按键状态，改用 QCoreApplication::sendEvent 投递带 LeftButton 的
+    QMouseEvent）；test_qmlInternalDragProbe（最小拖拽探针，验证 DropArea
+    投递链路基建）。qml-matrix 链接 Qt6::GuiPrivate 的需求已回退，无私有头依赖。
+  * 版本同步：CMakeLists.txt VERSION 2.0.19、resources/man/kvm-assistant.1
+    .TH 2.0.19、store/发布说明_2.0.19.md。
+
+ -- KVM Assistant Maintainers <maintainers@example.invalid>  Sun, 27 Dec 2026 17:40:00 +0800
+
+kvm-assistant (2.0.18-1) unstable; urgency=medium
+
+  * 库树彻底移除“未分类”分组：未归属任何文件夹的虚拟机统一在“全部虚拟机”
+    中展示。此前“未分类”与“全部虚拟机”并列且内容重复（未建文件夹时完全
+    相同），容易让用户产生疑问。归属数据（assignments）与拖拽归类不受影响；
+    拖到“全部虚拟机”节点上即清除归属（原有逻辑）；删除文件夹时其中虚拟机
+    移出所有文件夹、仍可在“全部虚拟机”中查看，确认弹窗文案同步更新。
+  * 新建向导“位置”下拉默认项与确认页“所属文件夹”文案由“未分类”改为
+    “不归入文件夹”，避免残留的“未分类”概念造成困惑；英文翻译同步更新。
+  * 版本同步：CMakeLists.txt VERSION 2.0.18、resources/man/kvm-assistant.1
+    .TH 2.0.18、store/发布说明_2.0.18.md。
+
+ -- KVM Assistant Maintainers <maintainers@example.invalid>  Sun, 27 Dec 2026 16:30:00 +0800
+
+kvm-assistant (2.0.17-1) unstable; urgency=medium
+
+  * 修复所有目录/文件选择对话框缺少底部「取消 / 打开」操作栏：deepin 25 / DFM 6.6.7 的
+    dde-file-dialog 在 show 之后再调用任何模式接口（含 setLabelText、重申 fileMode/
+    acceptMode、切换 directoryUrl）都会使 FileDialogStatusBar 不挂载，窗口退化为
+    文件管理器浏览形态（用户感知为"打开的是文件管理器"）。对照平台主题
+    QDeepinFileDialogHelper 的 D-Bus 逐条抓包重写 SystemFileDialog 调用序列：
+    紧跟 createDialog、show 之前一次性下发 filter → setOptions → setWindowTitle →
+    viewMode → setFileMode → acceptMode → [nameFilters] → directoryUrl，然后
+    show + winId；移除 2.0.15 引入的 directoryChanged 等待/看门狗/重申机制与
+    setLabelText(3,"选择")（实测均会破坏操作栏）。
+  * 真机端到端验证：ISO 镜像库 › 扫描目录 › 添加目录… 弹出带「取消 / 打开」操作栏的
+    deepin 目录选择器，选中 ~/Downloads 后正确入库并重新扫描（Toast + 扫描条带更新）。
+  * 注意：dde-file-dialog 服务端按调用进程区别对待——shell/dbus-send 等非 GUI 调用方
+    永远得不到操作栏；应用为 GUI Qt 进程，实测序列有效。翻译与 QML 层无改动。
+  * 版本同步：CMakeLists.txt VERSION 2.0.17、resources/man/kvm-assistant.1 .TH 2.0.17、
+    store/发布说明_2.0.17.md。
+
+ -- KVM Assistant Maintainers <maintainers@example.invalid>  Sun, 27 Dec 2026 15:30:00 +0800
+
+kvm-assistant (2.0.16-1) unstable; urgency=medium
+
+  * 浏览选择统一走 deepin 系统文件选择器（dde-file-dialog）：移除 Qt Quick 自带
+    FileDialog/FolderDialog 的最后两处残留——IsoMediaPanel（新建向导安装介质与
+    介质选择弹窗共用）改调 ConfigController.browseLocalFile（文件模式 + ISO 过滤），
+    StorageView 新建存储池改调 browseDirectory（目录模式）。
+  * ConfigController 新增通用 browseLocalFile(title, startDir, nameFilters,
+    selectedPath) 与 localFileDialogSelected/Rejected/Failed 信号及独立对话框实例，
+    不依赖当前虚拟机；配套 setLocalFileDialogServiceForTest 测试注入。
+  * 手输路径入口补「浏览…」按钮（全部走 deepin dde-file-dialog，pending 守卫防串扰）：
+    文件互通 SPICE/SMB 共享目录、常规页备份导出目标目录、导入虚拟机备份目录、
+    库右键备份导出目标目录、CD/DVD 页手动路径高级区（选中回填输入框，保留
+    「使用此路径」确认）；浏览起点优先取输入框内已有绝对路径。
+  * 英文翻译补全 90 条（lupdate 全量收集；含本轮新增文案与既往遗留的 NetworkSection、
+    env.detector、ToolsOption 等）；translations/kvm-assistant_en.ts 更新，0 未翻译。
+  * QML 矩阵测试 39/39、ConfigController 测试 8/8 通过；版本同步：CMakeLists.txt
+    VERSION 2.0.16、resources/man/kvm-assistant.1 .TH 2.0.16、store/发布说明_2.0.16.md。
+
+ -- KVM Assistant Maintainers <maintainers@example.invalid>  Sun, 27 Dec 2026 14:30:00 +0800
+
+kvm-assistant (2.0.15-1) unstable; urgency=medium
+
+  * 修复 deepin 文件对话框缺少底部操作栏：SystemFileDialog 改为先设置起始目录并等待
+    directoryChanged（或兜底看门狗）确认文件视图就绪，再下发 setFileMode/setAcceptMode
+    与过滤器并 show，窗口显示后再重申模式；底部「格式 / 取消 / 打开」稳定呈现。
+  * SystemFileDialog 新增目录选择模式（FileMode::Directory，校验结果为文件夹）；ConfigController
+    新增 browseDirectory 与 directoryDialogSelected/Rejected/Failed，供 ISO 库与首选项统一
+    调起 deepin 文件管理器选择目录，不再手输路径。
+  * 镜像库扫描目录单一来源：settingslogic 新增 normalizeScanDirs/effectiveScanDirs；扫描列表
+    不再隐式追加默认目录（首次运行默认目录作为可见行展示，删空即不扫描）；IsoController 新增
+    scanDirStatus（逐目录存在性/N 个 ISO）并监听配置变化立即重新扫描；SettingsController 新增
+    applyIsoScanDirs/isoQuickDirs；ShellState 新增 requestPreferences(section)。
+  * ISO 镜像库按重设计落地：页头新增「扫描目录」按钮与弹层（查看/添加/更换/移除/移除失效目录/
+    打开首选项 · ISO 库与下载）；新增扫描范围条带、整页空态（未设置扫描目录 / 目录内无镜像 /
+    加载中）与筛选无结果空态，均提供可执行下一步；列表行改为分类+目录、大小、收藏星标。
+  * 首选项「ISO 与下载」重构为「ISO 库与下载」：扫描目录列表（逐行状态徽标、更换…、移除）+
+    添加扫描目录/快捷添加、起始位置单列并注明不入库、下载目录与预取加速；移除 TextArea 与
+    「保存目录设置」按钮，路径修改即时保存并刷新镜像库，配 Toast 反馈。
+  * 新增 ScanDirRow 组件；补全英文翻译（新增 ScanDirRow 上下文）；QML/控制器/设置逻辑测试更新，
+    主题探针新增 ISO 扫描目录弹层与首选项 ISO 页截图；版本同步：CMakeLists.txt VERSION 2.0.15、
+    resources/man/kvm-assistant.1 .TH 2.0.15、store/发布说明_2.0.15.md。
+
+ -- KVM Assistant Maintainers <maintainers@example.invalid>  Sun, 27 Dec 2026 13:25:00 +0800
+
+kvm-assistant (2.0.14-1) unstable; urgency=medium
+
+  * 虚拟机设置 › CD/DVD 按「以光驱为中心」重设计落地（新增 CdromSection.qml：
+    当前光驱卡集中展示已挂载镜像名、大小与路径，支持复制完整路径与即时弹出；
+    未挂载时显示虚线空态卡与引导，不再出现 0 GiB / raw 设备表噪声）。
+  * 双来源入口：应用内「ISO 镜像库」弹层（搜索、当前已挂载禁选、单选确认）与
+    「浏览本地文件…」——后者改为调用 deepin 系统文件管理器（dde-file-dialog），
+    设置页不再自绘本地文件选择器。
+  * 新增 SystemFileDialog（Qt6::DBus）：经 com.deepin.filemanager.filedialog 的
+    createDialog / setWindowTitle / nameFilters / directoryUrl / show / selectedUrls
+    调起系统对话框，含心跳、取消、失败回退与 .iso 文件校验，不引入 Qt Widgets。
+  * 选中镜像只进入「准备挂载」确认条（支持取消与 QEMU 只读授权），主按钮
+    「挂载到光驱」仅此时出现；挂载/弹出即时生效，脏事务与「保存」不参与。
+    底栏按页切换：CD/DVD 页仅保留帮助、即时生效说明与单个「关闭」。
+  * 手动输入 ISO 路径收进「高级」折叠，空值 / 非 .iso / 不存在就地校验；左侧导航
+    CD/DVD 摘要随状态更新为 已挂载 / 光驱为空 / 待挂载；DiskSection 仅保留硬盘分节。
+  * 版本同步：CMakeLists.txt VERSION 2.0.14、resources/man/kvm-assistant.1
+    .TH 2.0.14、store/发布说明_2.0.14.md；运行时依赖新增 dde-file-manager。
+
+ -- KVM Assistant Maintainers <maintainers@example.invalid>  Sun, 27 Dec 2026 12:05:00 +0800
+
+kvm-assistant (2.0.13-1) unstable; urgency=medium
+
+  * 修复网络适配器页布局塌陷（2.0.12-1 引入）：网卡卡片与上网方式说明卡的父
+    Rectangle 未根据内层布局设置 implicitHeight，卡片高度为 0 导致整页区块重叠。
+    现网卡卡片与 NetworkLegendCard 均以内容隐式高度撑开，说明卡底部「适合」标签条
+    改为 Layout.fillWidth 全宽居中。
+  * 回归防护：qml-matrix 新增网络页布局断言（卡片高度、列表高度、规则提示与说明区
+    纵向不重叠）；qml-theme-probe 新增网络适配器页亮/暗×中/英 4 张离屏截图
+    （evidence/2.0.0/theme/06_config_network_*.png）。
+  * 版本同步：CMakeLists.txt VERSION 2.0.13、resources/man/kvm-assistant.1
+    .TH 2.0.13、store/发布说明_2.0.13.md；作废 2.0.12-1 安装包。
+
+ -- KVM Assistant Maintainers <maintainers@example.invalid>  Sun, 27 Dec 2026 00:40:00 +0800
+
+kvm-assistant (2.0.12-1) unstable; urgency=medium
+
+  * 修复「设为 NAT 后虚拟机仍无法上网」：旧 connectNat/connectHostOnly 只会追加
+    新网卡而不修改现有网卡，切换连接方式后 guest 同时挂 default 与 hostonly0
+    两块网卡，两条 DHCP 默认路由冲突导致外网不通。新增 libvirtwrite::setNicNetwork
+    就地改写现有网卡 <source network>（关机态写 inactive XML 持久化；运行态尝试
+    同 MAC 热摘/热挂，失败自动降级为下次开机生效）；穿透 LibvirtWorker
+    WriteRequest::SetNicNetwork → LibvirtService → ConfigController::setNicNetwork。
+  * 设置 › 硬件 › 网络适配器重写为「以网卡为中心」：进入即见全部网卡，每张网卡
+    卡片可就地切换连接方式、查看 MAC、展开更多设置（型号/网络名）与删除；页头
+    唯一主按钮「添加网卡」，空态引导，移除与配置页无关的开关机状态展示，底部
+    将 NAT / 仅主机 / 桥接降为纯说明三卡（新增 NetworkLegendCard 组件，规避
+    Qt 6.8 运行时不支持 QML inline component 语法）。
+  * 仅主机（hostonly0）与 NAT 共用修复后的切换路径，同一根因一并消除；仅主机
+    网络本身为隔离定义（无 forward、独立 192.168.150.0/24 网段与 DHCP 范围）。
+  * 测试：test_compute_network 新增 setNicNetwork 关机态/运行态、幂等、未知 MAC、
+    切换后保持单网卡与型号不变等断言（共 61 checks）；qml-matrix 更新为网卡为
+    中心断言；全量 ctest 57/57 通过。
+  * 版本同步：CMakeLists.txt VERSION 2.0.12、resources/man/kvm-assistant.1
+    .TH 更新、store/发布说明_2.0.12.md（新建）。
+
+ -- KVM Assistant Maintainers <maintainers@example.invalid>  Sun, 27 Dec 2026 00:30:00 +0800
+
+kvm-assistant (2.0.11-1) unstable; urgency=medium
+
+  * 补齐 man page 已声明但 QML 入口缺失的 -v/--version 选项：命令行解析器
+    恢复 addVersionOption()，输出由 CMakeLists.txt 单一来源编译期 APP_VERSION
+    派生的版本号后立即退出；-h/--help 同步列出该选项。
+  * 无 DISPLAY 的终端/CI 环境下 -v/--version 与 -h/--help 在构造
+    QGuiApplication 前切到 offscreen 平台插件，避免 X11 连接失败导致段错误；
+    不启动 libvirt、不触碰单实例锁。
+  * startup-sequence 断言补版本选项与解析时序检查。
+
+ -- KVM Assistant Maintainers <maintainers@example.invalid>  Sat, 26 Dec 2026 23:20:00 +0800
+
+kvm-assistant (2.0.10-1) unstable; urgency=medium
+
+  * 全面对齐 deepin/DTK UI 设计规范（六批整改 + 四阶段复审）：统一窗口级 Tokens
+    调色板并修复暗色主题下独立对话框原生控件白底问题；标题栏与对话框装饰统一
+    （36px 标题条、最大化/还原图标切换、44px 关闭热区、悬停 ToolTip 与无障碍名称、
+    可缩放对话框边缘热区）；全站图标收敛到 Icon.qml 并新增六档尺寸令牌；按压态、
+    禁用态、遮罩与语义色令牌化。
+  * 色彩对比度满足 WCAG 2.1 AA（≥4.5:1）：修正亮/暗语义色、文本色、主按钮白字与
+    选中态；危险确认按钮 danger 样式接线（ConfirmDialog/ModalConfirm）；新增对比度
+    与禁硬编码色值门禁并接入 ctest。
+  * 交互与无障碍：自绘可点击控件统一 Tab/Enter/Space 键盘可达与可见焦点环，
+    54 处原生输入控件补无障碍名称；ModalConfirm 支持 Esc 关闭与 Tab 焦点圈闭，
+    四个弹层菜单支持方向键/Home/End/Enter 导航；工具栏图标按钮补 ToolTip 与无障碍语义；
+    OperationToast 补齐语义图标与可聚焦关闭按钮。
+  * 排版响应式：适配 900×560 最小窗口与大字号缩放，工具栏/状态栏/卡片/表格/主从栏
+    与对话框按可用宽度自适应；修复存储池加载中与「暂无卷」同现、空态图标缺失、
+    快照底部说明截断、向导首步空白、首选项与关于对话框「关闭」误设主按钮等页面级问题。
+  * 规避 Qt 6.8 + DTK Chameleon 离屏退出阶段 ScrollBar 延迟求值竞态；qmllint 0 Error、
+    ctest 57/57 全绿、36 张亮/暗 × 中/英截图矩阵验证。
+
+ -- KVM Assistant Maintainers <maintainers@example.invalid>  Sat, 26 Dec 2026 22:48:09 +0800
+
+kvm-assistant (2.0.9-1) unstable; urgency=medium
+
+  * 修复打开虚拟机控制台后点击主页、关机、双击虚拟机名称时进程闪退的问题：
+    SPICE 会话断开会同步解绑会话与全部通道的 GLib 信号回调并置关闭守卫，
+    所有 GLib 回调入口拦截已关闭/重入状态，析构期间屏蔽向外信号；控制台
+    控制器先摘除会话索引再断开并延迟销毁，清理未返回的详情请求，析构时
+    显式销毁子会话与外部进程；画布会话信号重连不再受旧会话销毁误清影响。
+  * 补充 SPICE 会话断开后立即销毁、反复建连/断开、同会话重连以及控制台
+    标签反复切换/关闭的回归测试。
+
+ -- KVM Assistant Maintainers <maintainers@example.invalid>  Fri, 25 Dec 2026 21:20:00 +0800
+
+kvm-assistant (2.0.8-1) unstable; urgency=medium
+
+  * 修复虚拟机关机时内嵌 SPICE 控制台会话析构导致的程序崩溃：画布会话绑定
+    跟随会话列表变化刷新、改用只读会话查询，并在会话销毁/重入时清理悬垂指针。
+  * 虚拟机设置窗口按运行状态置灰不可修改项：运行中禁用磁盘增删改与迁移、
+    克隆与备份导出、快照能力检测等关机态专属选项，冷修改（内存/处理器/显卡/
+    引导顺序）继续保留“保存并重启”提示；关机后自动恢复。
+  * 补充关机不退出应用、运行态设置门控与 SPICE 服务端断链回归测试。
+
+ -- KVM Assistant Maintainers <maintainers@example.invalid>  Thu, 24 Dec 2026 21:30:00 +0800
+
+kvm-assistant (2.0.7-1) unstable; urgency=medium
+
+  * 恢复菜单原有设计实现：移除 2.0.6 引入的阴影外边距与浮层动画，解决下拉菜单
+    出现双层阴影、遮挡顶部菜单栏的问题；菜单字体、选中色与悬停高亮继续跟随
+    DDE 系统字体与自定义活动色。
+  * 优化工具栏“库”图标路径：面板描边与分隔线按半像素对齐，移除上下横线加粗
+    与分隔线圆头凸出，保证图标各边线条粗细一致。
+
+ -- KVM Assistant Maintainers <maintainers@example.invalid>  Sun, 20 Dec 2026 14:30:00 +0800
+
+kvm-assistant (2.0.6-1) unstable; urgency=medium
+
+  * 全面同步 DDE 系统外观：新增 SystemTheme 读取外观服务活动色与字体设置，
+    界面强调色、选中态、主按钮、链接与焦点色随控制中心活动色即时更新，
+    应用字体与字号随系统标准字体/字号同步缩放。
+  * 重新设计工具栏“库”按钮及全局扁平按钮选中态：改为活动色浅底与活动色图标文字，
+    去除突兀描边与加粗，增加平滑过渡动画。
+  * 统一所有菜单为 deepin 风格：系统字体、圆角面板、柔和阴影、统一项高与内边距、
+    活动色悬停高亮与淡入淡出动画，覆盖菜单栏、电源、快照、发送按键、适应窗口、
+    库树/右键菜单与标签右键菜单。
+  * 同步调整导航栏、列表、表格、ISO 选择卡片等选中态配色与等宽字体设置。
+
+ -- KVM Assistant Maintainers <maintainers@example.invalid>  Sun, 20 Dec 2026 14:20:00 +0800
+
+kvm-assistant (2.0.5-1) unstable; urgency=medium
+
+  * 工具栏“库”按钮重新设计：更换为清晰的侧栏折叠/展开图标（随库显隐切换箭头方向），
+    移除紧凑按钮左侧多余竖条避免挤压图标，并在图标后增加“库”文字说明。
+  * 同步更新英文翻译与工具栏按钮测试断言。
+
+ -- KVM Assistant Maintainers <maintainers@example.invalid>  Sun, 20 Dec 2026 12:45:00 +0800
+
+kvm-assistant (2.0.4-1) unstable; urgency=medium
+
+  * 工具栏“适应窗口”改为下拉菜单：列表顶部保留“适应窗口”自动同步项，下方提供常用分辨率
+    （800×600 至 2560×1440）供一键发送到客户机；选择固定分辨率后停止窗口缩放自动覆盖，
+    画面按比例适配窗口，点击“适应窗口”可恢复自动同步。
+  * 分辨率发送：客户机安装代理或显卡驱动支持时下发所请求分辨率；取消对代理能力位的硬性
+    预判，发送失败时给出原因并展示客户机工具安装引导。
+  * 工具栏：电源控制改为单个“电源控制”下拉按钮；在左侧新增显示/隐藏库按钮；按钮提示
+    与帮助卡片同步更新。
+  * 客户机工具：统一“客户机工具”文案；Linux 安装命令按 Ubuntu/Debian、Fedora/RHEL、
+    Arch Linux、openSUSE 分发行版展示并支持一键复制当前发行版命令。
+  * 控制台引导：客户机未安装 spice-vdagent 无法自动调整分辨率时，展示可操作的提示卡片，
+    可直接打开“虚拟机设置 › 选项 › 客户机工具”查看并复制安装命令。
+
+ -- KVM Assistant Maintainers <maintainers@example.invalid>  Sun, 20 Dec 2026 12:20:00 +0800
+
+kvm-assistant (2.0.3-1) unstable; urgency=medium
+
+  * 容量输入统一：内存、硬盘与新建向导统一为“数值输入框 + 单位下拉（MB/GB/TB）”，
+    单位在输入框之后，切换单位只换算显示值、不改变实际容量；移除“容量 (GiB)”写法。
+  * 内置控制台：通过 SPICE main 通道发送显示器配置，使客户机分辨率随窗口/“适应窗口”变化
+    （客户机需安装 spice-vdagent）；窗口缩放 120ms 去抖同步；修正光标绘制为真实远端光标。
+  * 控制台交互：移除悬浮控制条与关闭显示按钮，功能并入主工具栏（发送按键/截图/外部显示/
+    内置控制台）；发送按键菜单可正常弹出；工具栏与向导反馈自动隐藏；鼠标滚轮转发给客户机，
+    不再缩放画面；全屏增加可见的“退出全屏”按钮并在全屏时支持 Esc 退出。
+  * 引导顺序：新建模板改为硬盘优先、光驱其次（空盘仍自动回落到 ISO 启动）；升级后一次性
+    将旧版默认“光驱优先”的虚拟机迁移为硬盘优先，系统安装完成后重启不再回到安装器。
+
+ -- KVM Assistant Maintainers <maintainers@example.invalid>  Sun, 20 Dec 2026 09:45:00 +0800
+
+kvm-assistant (2.0.2-1) unstable; urgency=medium
+
+  * 修复内置 SPICE 控制台：打包启用 KVM_REQUIRE_SPICE，避免缺少开发包时静默降级为仅外部显示；
+    修正内置控制台字母扫描码、鼠标绝对定位与按键转发。
+  * 控制台显示后端切换：外部 virt-viewer 改为受管进程，关闭窗口后自动切回内置控制台；
+    控制台右上角新增“外部显示/切换到内置控制台”按钮，虚拟机菜单新增“内置控制台”。
+  * 发送按键：虚拟机菜单、主工具栏与控制台新增“发送按键”菜单，支持 Ctrl+Alt+Del、
+    Ctrl+Alt+Backspace、Ctrl+Alt+F1..F12、PrtSc、Ctrl+F1（内置走 SPICE，外部走 libvirt）。
+  * 安装黑屏：Linux 默认内存由 2 GiB 提升至 4 GiB、磁盘由 30 GiB 提升至 64 GiB，
+    避免 deepin 25 安装器因内存不足黑屏；现有内存偏小的虚拟机请在设置中调大内存。
+  * 界面：菜单项与库树“计算机”去掉加粗效果；“本机”改名为“计算机”。
+
+ -- KVM Assistant Maintainers <maintainers@example.invalid>  Sun, 20 Dec 2026 08:15:00 +0800
+
+kvm-assistant (2.0.1-1) unstable; urgency=medium
+
+  * 版本升级至 2.0.1：界面、启动性能、虚拟化控制台与稳定性综合修复版本。
+  * 界面：移除主页空态重复按钮；关于窗口与首选项“关于”页增加作者 Feelup；
+    重设蓝色选中高亮对比度；修复全屏标题栏/状态栏残留、说明文案截断与
+    退出确认文案不一致；首选项显示页移除硬编码版本文案。
+  * 启动：移除固定 3 秒启动遮罩等待，首帧后立即收起；启动遮罩淡出缩短；
+    模态对话框与媒体选择器改为首次使用懒加载，离屏首帧约 286–306ms 降至
+    约 175–179ms；新增 KVM_STARTUP_PROFILE 可选启动阶段计时。
+  * 外部显示：选择外部 virt-viewer 后端但本机未安装时提供检测与自动安装，
+    优先 PackageKit，失败/不可用时降级到受白名单限制的 apt helper。
+  * ISO 库：修复 poolsReady 自触发反馈循环；清理 legacy iso/extraDirs；
+    保存扫描目录后同步清理旧配置；ACL 可用性改为实际试写探测；Windows
+    客机工具盘 ISO 生成改为异步 QProcess，取消/超时不再阻塞界面。
+  * 性能与稳定性：libvirt 快照内容去重、VmListModel 差量更新、lastModified
+    短 TTL 缓存；GLib 事件桥默认轮询 4ms 调整为 8ms；PackageKit 看门狗
+    按事务分级并随进度续期，超时先请求取消；运行中修改计算配置改由 worker
+    异步推进重启；ISO 下载取消统一清理目录，失败残留增加 24 小时 TTL。
+  * 工程：增加单实例锁与本地 socket 窗口激活；移除 mirrorprobe/versioninfo/
+    viewersession/uitokens 等无调用方遗留模块；修复镜像切换无 crimson 源时
+    的假成功与备份覆盖问题；清理旧 zh_CN.ts，英文翻译 lrelease 失败改为
+    构建错误；补充 virt-viewer 与 genisoimage/xorriso 推荐依赖。
+  * 测试：修复环境相关测试隔离与跳过策略，完整 ctest 54/54 通过。
+
+ -- KVM Assistant Maintainers <maintainers@example.invalid>  Sat, 19 Dec 2026 23:30:00 +0800
+
+kvm-assistant (2.0.0-15) unstable; urgency=medium
+
+  * 新建目录池的目录浏览改为调用系统原生文件夹选择对话框，在 deepin 下由
+    系统文件管理器（dde-file-dialog）提供选择界面，不再使用应用内自绘选择器。
+  * 优化“浏览”按钮可读性：文案改为“浏览文件夹…”，使用更大字号、加粗品牌
+    色文字与品牌色边框/图标，提升对比度。
+  * 移除已不需要的自绘目录选择器及其专用接口，保留手动输入路径、目录摘要卡
+    与实时校验能力。
+
+ -- KVM Assistant Maintainers <maintainers@example.invalid>  Sun, 20 Dec 2026 00:40:00 +0800
+
+kvm-assistant (2.0.0-14) unstable; urgency=medium
+
+  * 存储池详情新增“启动 / 设为开机自启”按钮：停用池可一键启动并设为自启，
+    活动但未自启的池可直接设为开机自启，已就绪时显示禁用状态，操作完成后
+    自动刷新池状态与自启标记。
+  * 删除存储池确认提示明确说明会移除池定义及其开机自启配置，且不删除目录
+    中已有文件。
+
+ -- KVM Assistant Maintainers <maintainers@example.invalid>  Sun, 20 Dec 2026 00:20:00 +0800
+
+kvm-assistant (2.0.0-13) unstable; urgency=medium
+
+  * 用户通过应用创建的所有目录存储池（含新建目录池及新建虚拟机时自动
+    创建的存储池）统一开启 libvirt 开机自启，避免系统重启后自建池变为
+    停用状态，导致卷列表、ISO 库中的池内 ISO 以及容量信息暂时不可见。
+
+ -- KVM Assistant Maintainers <maintainers@example.invalid>  Sun, 20 Dec 2026 00:05:00 +0800
+
+kvm-assistant (2.0.0-12) unstable; urgency=medium
+
+  * 按“存储池目录选择交互设计稿”重做新建目录池弹窗：补充标题栏与说明、
+    名称必填与实时错误提示、存储目录输入框内嵌“浏览…”按钮、已选目录摘要卡
+    （目录名/完整路径/可写状态/可用空间）及底部操作栏。
+  * 新增图形化文件夹选择器：支持位置快捷入口、面包屑路径、上一级、进入
+    子目录、新建文件夹与“选择此文件夹”；目录不可读或写入权限不足时给出明确提示。
+  * 存储目录校验统一复用存储池策略：空值、非绝对路径、与已有池重复均就地提示，
+    路径自动规范化；保留手动输入/粘贴绝对路径能力。
+  * 同步补充英文翻译。
+
+ -- KVM Assistant Maintainers <maintainers@example.invalid>  Sat, 19 Dec 2026 23:50:00 +0800
+
+kvm-assistant (2.0.0-11) unstable; urgency=medium
+
+  * 修正环境管家对 default 存储池的检查逻辑：存储池已定义且处于活动状态
+    即视为就绪，不再因未开启开机自启而误报“缺失或未激活”，避免用户设置
+    存储池目录后仍被提醒修复。
+  * 通过应用新建名为 default 的目录池时自动开启开机自启，确保重启后
+    默认存储池仍能自动激活。
+
+ -- KVM Assistant Maintainers <maintainers@example.invalid>  Sat, 19 Dec 2026 23:30:00 +0800
+
+kvm-assistant (2.0.0-10) unstable; urgency=medium
+
+  * 修复向导数值输入框步进箭头过宽的问题，恢复为旧版 SpinBox 风格的
+    24×28 紧凑胶囊与上下箭头，箭头尺寸、颜色与旧版保持一致（未聚焦深色
+    胶囊+浅色箭头，聚焦后中性灰箭头）。
+
+ -- KVM Assistant Maintainers <maintainers@example.invalid>  Sat, 19 Dec 2026 23:55:00 +0800
+
+kvm-assistant (2.0.0-9) unstable; urgency=medium
+
+  * 重新设计向导“硬件”步骤的数值输入：CPU / 内存 / 磁盘改用可输入数值控件，
+    支持直接键盘输入、上下键与步进按钮调整，并保留边界钳制。
+  * 内存新增 MiB / GB 单位切换，GB 模式下支持小数输入并显示等值 MiB 换算提示。
+  * 虚拟机名称增加实时校验与输入限制：仅允许英文字母、数字、点、下划线和
+    连字符，不支持中文和空格，并给出明确提示。
+  * 网络改为下拉选择本机已定义的 libvirt 虚拟网络（默认 default（NAT）），
+    未激活网络会给出提示，创建时使用所选网络。
+  * 同步更新英文翻译。
+
+ -- KVM Assistant Maintainers <maintainers@example.invalid>  Sat, 19 Dec 2026 23:30:00 +0800
+
+kvm-assistant (2.0.0-8) unstable; urgency=medium
+
+  * 重新设计 ISO 选择与更换：向导与公共“更换 ISO”弹层统一支持从 ISO 库
+    直接点选、浏览本地文件、拖拽 .iso；本地浏览文件仅用于本次，不加入 ISO 库、
+    不写入最近使用。
+  * 新增 QEMU 只读访问授权：QEMU 无法读取所选 ISO 时，先显示授权提示，
+    通过最小权限 ACL 仅授予文件只读与祖先目录可穿过权限，不复制文件；
+    路径需要管理员权限时经系统 polkit 授权由 helper 执行。
+  * ISO 库保持干净：浏览/拖拽的本地文件不会出现在库列表中；
+    更换 ISO 弹层仅展示库中已有镜像。
+
+ -- KVM Assistant Maintainers <maintainers@example.invalid>  Sat, 19 Dec 2026 23:00:00 +0800
+
+kvm-assistant (2.0.0-7) unstable; urgency=medium
+
+  * 重新设计电源管理交互：未选择虚拟机时禁用整个电源按钮与下拉箭头，
+    不再弹出整页不可用菜单；悬停提示需先选择虚拟机。
+  * 电源菜单按“电源操作 / 状态管理 / 危险操作”分组，只展示当前状态可执行
+    的动作，并显示操作目标虚拟机；危险项标红、置于底部并带二次确认提示。
+  * 主按钮按虚拟机状态切换启动/关机/继续等动作，禁用态不再显示成蓝色主按钮；
+    异常状态默认强制关机等危险动作改为先弹出确认，避免误触断电。
+  * 统一菜单项图标、字号、对比度与原生字体渲染，提升可读性。
+
+ -- KVM Assistant Maintainers <maintainers@example.invalid>  Sat, 19 Dec 2026 22:00:00 +0800
+
+kvm-assistant (2.0.0-6) unstable; urgency=medium
+
+  * 修正文件夹重名校验：仅同一父文件夹下禁止重名，不同分支允许同名；
+    文件夹改用唯一 id 标识（旧数据自动兼容迁移），确认框/向导显示文件夹路径名。
+  * 加深菜单与菜单栏文字颜色，提升字号与字重并启用原生字形渲染，
+    改善浅色主题下菜单文字发淡、不够清晰的问题。
+
+ -- KVM Assistant Maintainers <maintainers@example.invalid>  Sat, 19 Dec 2026 21:00:00 +0800
+
+kvm-assistant (2.0.0-5) unstable; urgency=medium
+
+  * 库右键菜单改为跟随鼠标指针右下方弹出，不再被限制在左侧库宽度内。
+  * 支持嵌套子文件夹：用户文件夹右键可“新建子文件夹…”，树中层级展示；
+    删除父文件夹时递归移除子文件夹（虚拟机移回“未分类”，不删除虚拟机）。
+  * 用户文件夹右键新增“新建虚拟机…”，打开新建向导并预选该文件夹。
+  * 左侧库宽度支持鼠标拖动分割条调整（200–480px，双击恢复默认），
+    右侧工作区随宽度变化自适应。
+
+ -- KVM Assistant Maintainers <maintainers@example.invalid>  Sat, 19 Dec 2026 20:00:00 +0800
+
+kvm-assistant (2.0.0-4) unstable; urgency=medium
+
+  * 重新设计库树交互：右键空白/分组行新建文件夹，支持右键删除用户文件夹
+    （确认后仅移除分组，虚拟机移回“未分类”，不会删除虚拟机）。
+  * 文件夹改为独立展开/收起，可同时展开多个文件夹；再次点击可收起。
+  * 修复库树树层展示：虚拟机按所属分组嵌套显示，空文件夹展开显示“暂无虚拟机”。
+  * 提升文本可读性：加深次级/弱提示文字对比度并适度放大关键小字。
+
+ -- KVM Assistant Maintainers <maintainers@example.invalid>  Sat, 19 Dec 2026 17:00:00 +0800
+
+kvm-assistant (2.0.0-3) unstable; urgency=medium
+
+  * 修复左侧库树点击文件夹后行委托跳到 y=0、与根行文字重叠的问题
+    （普通点击不再重写 ListView 布局位置，仅拖拽结束后复位 VM 行）。
+  * 在库树底部按设计稿新增“新建文件夹”入口，可直接打开新建分类文件夹
+    对话框；点击“本机”/文件夹行可按分组筛选虚拟机列表。
+
+ -- KVM Assistant Maintainers <maintainers@example.invalid>  Sat, 19 Dec 2026 15:00:00 +0800
+
+kvm-assistant (2.0.0-2) unstable; urgency=medium
+
+  * 界面按《KVM助手-VMware风格界面设计图》完整还原：自绘设计令牌与
+    控件模块（按钮/开关/弹窗标题条/菜单/图标），重做主窗口外壳、
+    主页、VM 标签页、控制台以及环境管家/ISO 库/存储池三张工具页，
+    并按设计稿重排虚拟机设置、快照管理器、新建向导与首选项对话框。
+  * 修复内嵌 SPICE 控制台不可用：安装包补齐 libspice-client-glib-2.0
+    构建/运行依赖；运行中域的 SPICE 端口改由活动 XML 回填（autoport
+    场景下 inactive XML 无 port，导致内嵌控制台始终连接失败）。
+  * 控制台未连接时展示设计稿壁纸与状态标签，连接后按真实 SPICE 帧渲染；
+    主窗口采用设计稿标题栏并补齐无边框缩放热区。
+  * 补齐新增文案的英文翻译。
+
+ -- KVM Assistant Maintainers <maintainers@example.invalid>  Sat, 19 Dec 2026 11:40:00 +0800
+
 kvm-assistant (2.0.0-1) unstable; urgency=medium
 
   * QML/DTK Declarative UI rewrite (2.0.0): home, VM tabs, settings,

@@ -1,10 +1,31 @@
 #include "settingscontroller.h"
 
 #include "base/appconfig.h"
+#include "base/isolibrary.h"
 #include "base/settingslogic.h"
 
 #include <QDir>
+#include <QSettings>
 #include <QStandardPaths>
+
+namespace {
+
+constexpr char kLegacyExtraDirsKey[] = "iso/extraDirs";
+constexpr char kScanDirsInitializedKey[] = "iso/scanDirsInitialized";
+
+QStringList legacyExtraDirs()
+{
+    QSettings settings;
+    return settings.value(QLatin1String(kLegacyExtraDirsKey)).toStringList();
+}
+
+bool scanDirsInitialized()
+{
+    QSettings settings;
+    return settings.value(QLatin1String(kScanDirsInitializedKey), false).toBool();
+}
+
+} // namespace
 
 SettingsController::SettingsController(AppConfig *config, QObject *parent)
     : QObject(parent)
@@ -128,7 +149,12 @@ void SettingsController::setIsoDirectory(const QString &value)
 
 QStringList SettingsController::isoScanDirs() const
 {
-    return m_config ? m_config->isoScanDirs() : QStringList();
+    const QStringList configured = m_config ? m_config->isoScanDirs() : QStringList();
+    // 与 IsoController::scanDirs() 同一套有效目录规则：配置列表非空按配置；已显式保存（含删空）按空；
+    // 首次运行回退可见默认行 / 旧版遗留目录。界面展示与真实扫描永远一致。
+    return settingslogic::effectiveScanDirs(configured, legacyExtraDirs(),
+                                            isolibrary::defaultScanDirs(),
+                                            scanDirsInitialized());
 }
 
 void SettingsController::setIsoScanDirs(const QStringList &value)
@@ -137,6 +163,27 @@ void SettingsController::setIsoScanDirs(const QStringList &value)
         return;
     m_config->setIsoScanDirs(value);
     emit isoScanDirsChanged();
+}
+
+QVariantList SettingsController::isoQuickDirs() const
+{
+    QVariantList list;
+    const QStringList current = isoScanDirs();
+    const auto addCandidate = [this, &list, &current](const QString &key, const QString &location) {
+        const QString path = settingslogic::normalizedDir(location);
+        if (path.isEmpty() || !QDir(path).exists())
+            return;
+        QVariantMap map;
+        map.insert(QStringLiteral("key"), key);
+        map.insert(QStringLiteral("path"), path);
+        map.insert(QStringLiteral("added"), current.contains(path));
+        list.append(map);
+    };
+    addCandidate(QStringLiteral("downloads"),
+                 QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
+    addCandidate(QStringLiteral("desktop"),
+                 QStandardPaths::writableLocation(QStandardPaths::DesktopLocation));
+    return list;
 }
 
 QString SettingsController::poolDefault() const
@@ -231,16 +278,33 @@ bool SettingsController::applyIsoDirectory(const QString &directory)
     return m_config->available() && m_config->isoDirectory() == value;
 }
 
-bool SettingsController::applyIsoScanDirsText(const QString &text)
+bool SettingsController::applyIsoScanDirs(const QStringList &dirs)
 {
     if (!m_config)
         return false;
-    const QStringList dirs = settingslogic::parseScanDirs(text);
-    if (m_config->isoScanDirs() != dirs) {
-        m_config->setIsoScanDirs(dirs);
-        emit isoScanDirsChanged();
+    const QStringList cleaned = settingslogic::normalizeScanDirs(dirs);
+    if (m_config->isoScanDirs() != cleaned) {
+        if (!m_config->setIsoScanDirs(cleaned))
+            return false;
+        if (m_config->isoScanDirs() != cleaned)
+            return false;
     }
-    return m_config->available() && m_config->isoScanDirs() == dirs;
+
+    // 显式保存（包括保存空列表）后标记已初始化：后续空列表表示“不扫描任何目录”，不再回退默认目录。
+    QSettings settings;
+    if (settings.contains(QLatin1String(kLegacyExtraDirsKey))) {
+        settings.remove(QLatin1String(kLegacyExtraDirsKey));
+        settings.sync();
+    }
+    settings.setValue(QLatin1String(kScanDirsInitializedKey), true);
+    settings.sync();
+    emit isoScanDirsChanged();
+    return m_config->available() && m_config->isoScanDirs() == cleaned;
+}
+
+bool SettingsController::applyIsoScanDirsText(const QString &text)
+{
+    return applyIsoScanDirs(settingslogic::parseScanDirs(text));
 }
 
 bool SettingsController::applyPoolDefault(const QString &pool)
@@ -319,8 +383,6 @@ bool SettingsController::applyDownloadDir(const QString &directory)
 
 QString SettingsController::isoStartDir() const
 {
-    QString fallback = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
-    if (fallback.isEmpty())
-        fallback = QDir::homePath();
-    return settingslogic::isoStartDir(isoDirectory(), fallback);
+    // 设计约定：未设置起始位置时默认打开主目录（首选项文案「默认（主目录）」与之一致）。
+    return settingslogic::isoStartDir(isoDirectory(), QDir::homePath());
 }

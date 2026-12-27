@@ -9,6 +9,7 @@
 
 #include <QImage>
 #include <QObject>
+#include <QPoint>
 #include <QRect>
 #include <QSize>
 #include <QString>
@@ -17,6 +18,8 @@ class SpiceDisplaySession : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(bool connected READ isConnected NOTIFY connectedChanged)
+    // SPICE agent（客户机 spice-vdagent）是否在线；分辨率/剪贴板/共享目录依赖它。
+    Q_PROPERTY(bool agentConnected READ isAgentConnected NOTIFY agentConnectedChanged)
     Q_PROPERTY(QString peer READ peer NOTIFY connectedChanged)
     Q_PROPERTY(QSize frameSize READ frameSize NOTIFY frameSizeChanged)
     Q_PROPERTY(QString stats READ stats NOTIFY statsChanged)
@@ -28,6 +31,7 @@ public:
     ~SpiceDisplaySession() override;
 
     bool isConnected() const;
+    bool isAgentConnected() const;
     QString peer() const;
     QSize frameSize() const;
     QString stats() const;
@@ -38,6 +42,10 @@ public:
     // 当前帧（QQuickPaintedItem 用）；调用方只读取，不持有扫描线。
     QImage frame() const;
     QRect cursorRect() const;
+    QImage cursorImage() const;
+    QPoint cursorPosition() const;
+    QPoint cursorHotSpot() const;
+    bool cursorVisible() const;
 
     // 返回空串表示已发起连接；非空为面向用户的中文原因（不打印密码）。
     Q_INVOKABLE QString connectTo(const QString &host, const QString &port,
@@ -46,7 +54,16 @@ public:
     // 键盘/鼠标输入（坐标已由 QQuickPaintedItem 从视图映射到 guest 帧）。
     Q_INVOKABLE void sendKey(int key, bool pressed);
     Q_INVOKABLE void sendMouse(int x, int y, int buttons, int action);
+    Q_INVOKABLE void sendMouseWheel(int x, int y, int delta);
     Q_INVOKABLE void sendCtrlAltDel();
+    // 发送任意组合键（如 "ctrl+alt+f1"、"ctrl+alt+backspace"、"print"）；走 SPICE inputs 通道。
+    Q_INVOKABLE void sendKeyCombo(const QString &combo);
+    // 通过 SPICE main 通道下发客户机显示器尺寸（需 guest 安装 spice-vdagent）。
+    Q_INVOKABLE bool applyMonitorConfig(int width, int height);
+    // 请求一次全帧重绘（漏掉 SPICE invalidate 时的兜底，恢复停帧）。
+    Q_INVOKABLE void requestFullRepaint();
+    // 保存期望尺寸；主通道就绪/agent 上线时自动补发。
+    Q_INVOKABLE void setPreferredDisplaySize(int width, int height);
     // 保存到指定路径；path 为空时返回明确原因。
     Q_INVOKABLE QString requestScreenshot(const QString &path);
 
@@ -56,6 +73,7 @@ public:
 
 signals:
     void connectedChanged(bool connected, const QString &message);
+    void agentConnectedChanged(bool connected);
     void frameSizeChanged(QSize size);
     void frameUpdated(QRect dirty);              // guest 坐标脏矩形
     void cursorChanged(QRect rect);              // guest 坐标光标矩形（空=隐藏）

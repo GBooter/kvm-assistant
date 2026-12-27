@@ -18,6 +18,7 @@ public:
     explicit Aria2Engine(QObject *parent = nullptr);
     ~Aria2Engine() override;
 
+    static QString tempRootDir();
     bool available() const;
     // 启动 sidecar 并等待 RPC 端口可连（最多 5 秒）。checksumSha256 可空。
     bool start(QString *error, const QString &checksumSha256 = QString());

@@ -1,5 +1,6 @@
 <RCC>
     <qresource prefix="/qml">
+        <file>assets/app-icon.png</file>
         <file>AppShell.qml</file>
         <file>MenuBar.qml</file>
         <file>MainToolBar.qml</file>
@@ -7,8 +8,28 @@
         <file>WorkspaceTabs.qml</file>
         <file>StatusBar.qml</file>
         <file>StartupOverlay.qml</file>
+        <file>dtk/qmldir</file>
+        <file>dtk/Button.qml</file>
+        <file>dtk/Switch.qml</file>
+        <file>dtk/DialogWindow.qml</file>
+        <file>dtk/TitleBar.qml</file>
+        <file>dtk/ApplicationWindow.qml</file>
+        <file>dtk/Menu.qml</file>
+        <file>dtk/MenuItem.qml</file>
+        <file>components/Icon.qml</file>
+        <file>components/SegTab.qml</file>
+        <file>components/NavItem.qml</file>
+        <file>components/IsoMediaPanel.qml</file>
+        <file>components/NumberField.qml</file>
+        <file>components/SizeField.qml</file>
+        <file>components/NetworkLegendCard.qml</file>
+        <file>components/ScanDirRow.qml</file>
+        <file>components/DashedBorder.qml</file>
+        <file>components/CdromSourceCard.qml</file>
+        <file>components/IsoLibraryDialog.qml</file>
         <file>components/qmldir</file>
         <file>components/Tokens.qml</file>
+        <file>components/ThemePalette.qml</file>
         <file>components/Card.qml</file>
         <file>components/PageHeader.qml</file>
         <file>components/SectionTitle.qml</file>
@@ -23,8 +44,11 @@
         <file>components/OperationToast.qml</file>
         <file>components/FormGrid.qml</file>
         <file>components/FieldRow.qml</file>
+        <file>components/VideoModelCompare.qml</file>
         <file>components/PowerButton.qml</file>
         <file>components/PowerMenu.qml</file>
+        <file>components/SendKeyMenu.qml</file>
+        <file>components/FitMenu.qml</file>
         <file>components/VmTable.qml</file>
         <file>pages/HomeView.qml</file>
         <file>pages/VmTabView.qml</file>
@@ -39,6 +63,7 @@
         <file>dialogs/SnapshotManager.qml</file>
         <file>sections/ComputeSection.qml</file>
         <file>sections/DiskSection.qml</file>
+        <file>sections/CdromSection.qml</file>
         <file>sections/NetworkSection.qml</file>
         <file>sections/BootSection.qml</file>
         <file>sections/DisplaySection.qml</file>
@@ -53,6 +78,7 @@
         <file>components/MediaPickerPopup.qml</file>
         <file>dialogs/IsoImportDialog.qml</file>
         <file>pages/EnvManagerView.qml</file>
+        <file>pages/SerialConsoleView.qml</file>
         <file>components/InstallPanel.qml</file>
         <file>dialogs/CreateWizard.qml</file>
         <file>wizard/steps/TypeStep.qml</file>

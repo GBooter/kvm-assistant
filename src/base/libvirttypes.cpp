@@ -2,6 +2,48 @@
 
 namespace libvirtdata {
 
+bool sameDomainInfo(const DomainInfo &left, const DomainInfo &right)
+{
+    return left.name == right.name
+        && left.uuid == right.uuid
+        && left.state == right.state
+        && left.vcpu == right.vcpu
+        && left.memoryMiB == right.memoryMiB
+        && left.ip == right.ip
+        && left.note == right.note
+        && left.autostart == right.autostart
+        && left.uefi == right.uefi;
+}
+
+bool sameSnapshot(const Snapshot &left, const Snapshot &right)
+{
+    if (left.domains.size() != right.domains.size()
+        || left.pools.size() != right.pools.size()
+        || left.networks.size() != right.networks.size()) {
+        return false;
+    }
+    for (int i = 0; i < left.domains.size(); ++i) {
+        if (!sameDomainInfo(left.domains.at(i), right.domains.at(i)))
+            return false;
+    }
+    for (int i = 0; i < left.pools.size(); ++i) {
+        const PoolInfo &a = left.pools.at(i);
+        const PoolInfo &b = right.pools.at(i);
+        if (a.name != b.name || a.path != b.path || a.active != b.active
+            || a.autostart != b.autostart || a.capacityGiB != b.capacityGiB
+            || a.availableGiB != b.availableGiB) {
+            return false;
+        }
+    }
+    for (int i = 0; i < left.networks.size(); ++i) {
+        const NetworkInfo &a = left.networks.at(i);
+        const NetworkInfo &b = right.networks.at(i);
+        if (a.name != b.name || a.active != b.active || a.autostart != b.autostart)
+            return false;
+    }
+    return true;
+}
+
 vmstate::PowerState stateFromLibvirt(int state)
 {
     switch (state) {

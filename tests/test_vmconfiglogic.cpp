@@ -28,6 +28,20 @@ int main(int argc, char *argv[])
     check(videoModels().contains(QStringLiteral("qxl")), "qxl video model listed");
     check(videoModelError(QStringLiteral("virtio")).isEmpty(), "valid video model");
     check(!videoModelError(QStringLiteral("bogus")).isEmpty(), "bad video model rejected");
+    check(videoModels().contains(QStringLiteral("vmvga")), "vmvga video model listed");
+    check(videoModelError(QStringLiteral("vmvga")).isEmpty(), "vmvga valid");
+    {
+        const QVariantList options = videoModelOptions();
+        bool allHaveText = options.size() == videoModels().size();
+        for (const QVariant &entry : options) {
+            const QVariantMap map = entry.toMap();
+            if (map.value(QStringLiteral("label")).toString().isEmpty()
+                || map.value(QStringLiteral("description")).toString().isEmpty()
+                || !videoModels().contains(map.value(QStringLiteral("value")).toString()))
+                allHaveText = false;
+        }
+        check(allHaveText, "every video model has label and description");
+    }
 
     check(nextDiskTarget({}) == QLatin1String("vda"), "first disk target vda");
     check(nextDiskTarget({QStringLiteral("vda")}) == QLatin1String("vdb"),

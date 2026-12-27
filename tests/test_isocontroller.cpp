@@ -1,6 +1,7 @@
 // 2.0.0 P4：ISO 镜像库控制器逻辑测试（qml 后端构建）。
 // 用临时目录作为扫描根（setScanDirsOverride）+ 注入 poolsReady/snapshotReady/domainDetailReady 等，
 // 断言扫描合并/分类筛选/搜索排序/收藏/导入/下载校验/介质门控/清理候选/SHA-256。
+#include "base/appconfig.h"
 #include "base/libvirtservice.h"
 #include "base/libvirttypes.h"
 #include "base/vmstate.h"
@@ -14,6 +15,7 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QUrl>
 
 #include <QVariantList>
 #include <QVariantMap>
@@ -29,6 +31,10 @@ private slots:
     void test_importAndCleanup();
     void test_downloadValidation();
     void test_mediaTargetsAndInsertEject();
+    void test_insertLocalIsoNotAddedToLibrary();
+    void test_poolRefreshDoesNotFeedBack();
+    void test_scanDirStatusAndWarnings();
+    void test_configChangeRescans();
 };
 
 static libvirtdata::PoolDetail makeIsoPool(const QString &name, const QStringList &volumes)
@@ -110,6 +116,7 @@ void TestIsoController::init()
     settings.remove(QStringLiteral("iso/favorites"));
     settings.remove(QStringLiteral("iso/recent"));
     settings.remove(QStringLiteral("iso/extraDirs"));
+    settings.remove(QStringLiteral("iso/scanDirsInitialized"));
 }
 
 void TestIsoController::test_scanFilterSortFav()
@@ -514,6 +521,153 @@ void TestIsoController::test_mediaTargetsAndInsertEject()
 
     // 刷新目标仅请求详情（不启动 worker，安全）
     ctl.refreshTargets();
+}
+
+void TestIsoController::test_insertLocalIsoNotAddedToLibrary()
+{
+    QTemporaryDir scanDir;
+    QTemporaryDir localDir;
+    QVERIFY(scanDir.isValid() && localDir.isValid());
+    const QString libraryIso = scanDir.filePath(QStringLiteral("library.iso"));
+    const QString localIso = QFileInfo(localDir.filePath(QStringLiteral("local-only.iso"))).absoluteFilePath();
+    writeFile(libraryIso, QByteArray("library"));
+    writeFile(localIso, QByteArray("local"));
+
+    LibvirtService service;
+    IsoController ctl(&service);
+    ctl.setScanDirsOverride({scanDir.path()});
+    service.poolsReady({makeIsoPool(QStringLiteral("isos"), {})});
+    ctl.refresh();
+    QCOMPARE(ctl.entryCount(), 1);
+
+    libvirtdata::Snapshot snap;
+    libvirtdata::DomainInfo vm;
+    vm.name = QStringLiteral("ubuntu");
+    vm.state = vmstate::PowerState::Shutoff;
+    snap.domains << vm;
+    service.snapshotReady(snap);
+    service.domainDetailReady(QStringLiteral("ubuntu"),
+                              makeDetail(QStringLiteral("ubuntu"), vmstate::PowerState::Shutoff,
+                                         true, QString()));
+
+    // 本地文件插入后只挂载使用，不进入 ISO 库，也不记录最近使用。
+    QCOMPARE(ctl.insertIso(QStringLiteral("ubuntu"), localIso), QString());
+    QCOMPARE(ctl.entryCount(), 1);
+    QVERIFY(entryByFileName(ctl.entries(), QStringLiteral("local-only.iso")).isEmpty());
+    QVERIFY(!ctl.favorites().contains(localIso));
+    QCOMPARE(ctl.mountedDomain(localIso), QStringLiteral("ubuntu"));
+
+    const QString recent = QSettings().value(QStringLiteral("iso/recent")).toString();
+    QVERIFY(!recent.contains(localIso));
+
+    // 拖入校验：仅接受本地 .iso 文件。
+    const QVariantMap ok = ctl.inspectIsoDrop(
+        {QUrl::fromLocalFile(localIso).toString()});
+    QCOMPARE(ok.value(QStringLiteral("ok")).toBool(), true);
+    QCOMPARE(ok.value(QStringLiteral("path")).toString(), localIso);
+    const QString txt = localDir.filePath(QStringLiteral("note.txt"));
+    writeFile(txt, QByteArray("x"));
+    QCOMPARE(ctl.inspectIsoDrop({QUrl::fromLocalFile(txt).toString()})
+                 .value(QStringLiteral("ok")).toBool(),
+             false);
+}
+
+void TestIsoController::test_poolRefreshDoesNotFeedBack()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    writeFile(dir.filePath(QStringLiteral("image.iso")), QByteArray("iso"));
+
+    LibvirtService service;
+    IsoController ctl(&service);
+    ctl.setScanDirsOverride({dir.path()});
+    const libvirtdata::PoolDetail pool =
+        makeIsoPool(QStringLiteral("isos"), {QStringLiteral("pool-image.iso")});
+    service.poolsReady({pool});
+
+    QSignalSpy poolsSpy(&ctl, &IsoController::poolsChanged);
+    QSignalSpy entriesSpy(&ctl, &IsoController::entriesChanged);
+    ctl.refresh();
+    const int entriesAfterRefresh = entriesSpy.count();
+    QVERIFY(entriesAfterRefresh >= 1);
+
+    // 重复池数据不应再次扫描/发信号，否则 refreshInternal/poolsReady 会自触发循环。
+    service.poolsReady({pool});
+    QCOMPARE(poolsSpy.count(), 0);
+    QCOMPARE(entriesSpy.count(), entriesAfterRefresh);
+
+    // 池内容真正变化时仍应刷新一次。
+    service.poolsReady({makeIsoPool(QStringLiteral("isos"),
+                                    {QStringLiteral("pool-image.iso"),
+                                     QStringLiteral("second.iso")})});
+    QCOMPARE(poolsSpy.count(), 1);
+    QCOMPARE(entriesSpy.count(), entriesAfterRefresh + 1);
+}
+
+void TestIsoController::test_scanDirStatusAndWarnings()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    writeFile(dir.filePath(QStringLiteral("a.iso")), QByteArray("a"));
+    writeFile(dir.filePath(QStringLiteral("b.iso")), QByteArray("b"));
+    writeFile(dir.filePath(QStringLiteral("note.txt")), QByteArray("not iso"));
+    const QString missingDir = dir.filePath(QStringLiteral("no-such-dir"));
+
+    LibvirtService service;
+    IsoController ctl(&service);
+    ctl.setScanDirsOverride({dir.path(), missingDir});
+    QSignalSpy statusSpy(&ctl, &IsoController::scanDirStatusChanged);
+    ctl.refresh();
+    QVERIFY(statusSpy.count() >= 1);
+
+    const QVariantList status = ctl.scanDirStatus();
+    QCOMPARE(status.size(), 2);
+    const QVariantMap first = status.at(0).toMap();
+    QCOMPARE(first.value(QStringLiteral("path")).toString(), dir.path());
+    QCOMPARE(first.value(QStringLiteral("exists")).toBool(), true);
+    QCOMPARE(first.value(QStringLiteral("isoCount")).toInt(), 2);
+    const QVariantMap second = status.at(1).toMap();
+    QCOMPARE(second.value(QStringLiteral("path")).toString(), missingDir);
+    QCOMPARE(second.value(QStringLiteral("exists")).toBool(), false);
+    QCOMPARE(second.value(QStringLiteral("isoCount")).toInt(), 0);
+    // 缺失目录仍以警告形式进入 statusMessage，但不再影响正常目录的扫描计数。
+    QVERIFY(ctl.statusMessage().contains(QStringLiteral("目录不存在")));
+    QCOMPARE(ctl.entryCount(), 2);
+}
+
+void TestIsoController::test_configChangeRescans()
+{
+    AppConfig config;
+    if (!config.available())
+        QSKIP("DConfig meta unavailable in this environment");
+    const QStringList origDirs = config.isoScanDirs();
+    QSettings settings;
+    const bool hadMarker = settings.contains(QStringLiteral("iso/scanDirsInitialized"));
+    const bool origMarker = settings.value(QStringLiteral("iso/scanDirsInitialized"), false).toBool();
+    settings.remove(QStringLiteral("iso/scanDirsInitialized"));
+
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    writeFile(dir.filePath(QStringLiteral("only.iso")), QByteArray("iso"));
+
+    LibvirtService service;
+    IsoController ctl(&service, &config);
+    QSignalSpy statusSpy(&ctl, &IsoController::scanDirStatusChanged);
+    QVERIFY(config.setIsoScanDirs({dir.path()}));
+    // 配置变更即时触发重新扫描（无需手动刷新）：状态与条目同步到新目录。
+    QTRY_VERIFY(statusSpy.count() >= 1);
+    QTRY_COMPARE(ctl.entryCount(), 1);
+    QCOMPARE(ctl.scanDirStatus().size(), 1);
+    const QVariantMap row = ctl.scanDirStatus().at(0).toMap();
+    QCOMPARE(row.value(QStringLiteral("path")).toString(), dir.path());
+    QCOMPARE(row.value(QStringLiteral("isoCount")).toInt(), 1);
+
+    QVERIFY(config.setIsoScanDirs(origDirs));
+    if (hadMarker)
+        settings.setValue(QStringLiteral("iso/scanDirsInitialized"), origMarker);
+    else
+        settings.remove(QStringLiteral("iso/scanDirsInitialized"));
+    settings.sync();
 }
 
 QTEST_GUILESS_MAIN(TestIsoController)

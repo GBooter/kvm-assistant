@@ -3,10 +3,13 @@
 #include "base/appconfig.h"
 #include "base/capabilitytable.h"
 #include "base/domaincopy.h"
+#include "base/isolibrary.h"
+#include "base/isoaccess.h"
 #include "base/libvirtservice.h"
 #include "base/settingslogic.h"
 #include "base/sharelogic.h"
 #include "base/vmconfiglogic.h"
+#include "view/systemfiledialog.h"
 #include "view/vmlistmodel.h"
 
 #include <QDateTime>
@@ -22,12 +25,13 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QThread>
+#include <QTimer>
 #include <QUrl>
 #include <QVariantList>
 
 namespace {
 
-// Windows 客机工具官方安装包（与 1.4.1 一致：spice-guest-tools + spice-webdavd x64/x86）。
+// Windows 客户机工具官方安装包（与 1.4.1 一致：spice-guest-tools + spice-webdavd x64/x86）。
 const QStringList &guestToolsUrls()
 {
     static const QStringList urls{
@@ -247,6 +251,7 @@ QVariantList ConfigController::bootDevices() const
 }
 
 QStringList ConfigController::videoModels() const { return vmconfiglogic::videoModels(); }
+QVariantList ConfigController::videoModelOptions() const { return vmconfiglogic::videoModelOptions(); }
 QStringList ConfigController::nicModels() const { return vmconfiglogic::nicModels(); }
 int ConfigController::hostCores() const { return qMax(1, QThread::idealThreadCount()); }
 int ConfigController::hostMemoryMiB() const
@@ -368,6 +373,9 @@ void ConfigController::openConfig(const QString &domain)
 {
     if (domain.isEmpty())
         return;
+    // 切换配置对象时收起上一次尚未关闭的系统文件对话框，避免把旧 VM 的选择回填到新页面。
+    if (m_fileDialog && m_fileDialog->busy())
+        m_fileDialog->close();
     m_domain = domain;
     m_loaded = false;
     m_statusMessage.clear();
@@ -389,6 +397,8 @@ void ConfigController::openConfig(const QString &domain)
 
 void ConfigController::closeConfig()
 {
+    if (m_fileDialog && m_fileDialog->busy())
+        m_fileDialog->close();
     // 内容保留供再次打开秒显；下次 openConfig() 会重新请求。
 }
 
@@ -617,6 +627,8 @@ QString ConfigController::insertMedia(const QString &isoPath)
 {
     if (isoPath.trimmed().isEmpty())
         return QStringLiteral("请选择 ISO 文件。");
+    // 清掉上一次操作的提示，保证 CD/DVD 页的「挂载中 → 成功/失败」状态机不会读到陈旧文案。
+    setStatus(QString());
     QVariantMap args;
     args.insert(QStringLiteral("path"), isoPath);
     if (m_libvirt)
@@ -627,10 +639,125 @@ QString ConfigController::insertMedia(const QString &isoPath)
 
 QString ConfigController::ejectMedia()
 {
+    setStatus(QString());
     if (m_libvirt)
         m_libvirt->ejectMedia(m_domain);
     dispatch(QStringLiteral("ejectMedia"), QVariantMap());
     return QString();
+}
+
+void ConfigController::browseIsoFile(const QString &title, const QString &startDir,
+                                     const QString &selectedPath, const QStringList &nameFilters)
+{
+    if (m_domain.isEmpty()) {
+        emit isoFileDialogFailed(tr("请先选择虚拟机。"));
+        return;
+    }
+    if (!m_fileDialog) {
+        m_fileDialog = new SystemFileDialog(this);
+        connect(m_fileDialog, &SystemFileDialog::fileSelected, this,
+                [this](const QString &path) { emit isoFileDialogSelected(path); });
+        connect(m_fileDialog, &SystemFileDialog::cancelled, this,
+                &ConfigController::isoFileDialogRejected);
+        connect(m_fileDialog, &SystemFileDialog::failed, this,
+                &ConfigController::isoFileDialogFailed);
+    }
+    if (m_fileDialog->busy()) {
+        qWarning() << "[ConfigController] browseIsoFile ignored: file dialog already open";
+        return;
+    }
+    m_fileDialog->open(title, startDir, nameFilters, selectedPath);
+}
+
+void ConfigController::setFileDialogServiceForTest(const QString &serviceName)
+{
+    if (!m_fileDialog) {
+        m_fileDialog = new SystemFileDialog(this);
+        connect(m_fileDialog, &SystemFileDialog::fileSelected, this,
+                [this](const QString &path) { emit isoFileDialogSelected(path); });
+        connect(m_fileDialog, &SystemFileDialog::cancelled, this,
+                &ConfigController::isoFileDialogRejected);
+        connect(m_fileDialog, &SystemFileDialog::failed, this,
+                &ConfigController::isoFileDialogFailed);
+    }
+    m_fileDialog->setServiceName(serviceName);
+}
+
+SystemFileDialog *ConfigController::ensureDirDialog()
+{
+    if (!m_dirDialog) {
+        m_dirDialog = new SystemFileDialog(this);
+        connect(m_dirDialog, &SystemFileDialog::directorySelected, this,
+                [this](const QString &path) { emit directoryDialogSelected(path); });
+        connect(m_dirDialog, &SystemFileDialog::cancelled, this,
+                &ConfigController::directoryDialogRejected);
+        connect(m_dirDialog, &SystemFileDialog::failed, this,
+                &ConfigController::directoryDialogFailed);
+    }
+    return m_dirDialog;
+}
+
+void ConfigController::browseDirectory(const QString &title, const QString &startDir,
+                                       const QString &selectedPath)
+{
+    SystemFileDialog *dlg = ensureDirDialog();
+    if (dlg->busy()) {
+        qWarning() << "[ConfigController] browseDirectory ignored: directory dialog already open";
+        return;
+    }
+    dlg->openDirectory(title, startDir, selectedPath);
+}
+
+void ConfigController::setDirFileDialogServiceForTest(const QString &serviceName)
+{
+    ensureDirDialog()->setServiceName(serviceName);
+}
+
+SystemFileDialog *ConfigController::ensureLocalFileDialog()
+{
+    if (!m_localFileDialog) {
+        m_localFileDialog = new SystemFileDialog(this);
+        connect(m_localFileDialog, &SystemFileDialog::fileSelected, this,
+                [this](const QString &path) { emit localFileDialogSelected(path); });
+        connect(m_localFileDialog, &SystemFileDialog::cancelled, this,
+                &ConfigController::localFileDialogRejected);
+        connect(m_localFileDialog, &SystemFileDialog::failed, this,
+                &ConfigController::localFileDialogFailed);
+    }
+    return m_localFileDialog;
+}
+
+void ConfigController::browseLocalFile(const QString &title, const QString &startDir,
+                                       const QStringList &nameFilters,
+                                       const QString &selectedPath)
+{
+    SystemFileDialog *dlg = ensureLocalFileDialog();
+    if (dlg->busy()) {
+        qWarning() << "[ConfigController] browseLocalFile ignored: file dialog already open";
+        return;
+    }
+    dlg->open(title, startDir, nameFilters, selectedPath);
+}
+
+void ConfigController::setLocalFileDialogServiceForTest(const QString &serviceName)
+{
+    ensureLocalFileDialog()->setServiceName(serviceName);
+}
+
+QVariantMap ConfigController::isoFileInfo(const QString &path) const
+{
+    const QString cleaned = QDir::cleanPath(path.trimmed());
+    const QFileInfo info(cleaned);
+    const bool exists = !cleaned.isEmpty() && info.exists() && info.isFile();
+    const QString suffix = info.suffix();
+    QVariantMap map;
+    map.insert(QStringLiteral("path"), cleaned);
+    map.insert(QStringLiteral("fileName"), info.fileName());
+    map.insert(QStringLiteral("exists"), exists);
+    map.insert(QStringLiteral("isIso"), exists && suffix.compare(QStringLiteral("iso"), Qt::CaseInsensitive) == 0);
+    map.insert(QStringLiteral("sizeBytes"), exists ? info.size() : 0);
+    map.insert(QStringLiteral("sizeText"), exists ? isolibrary::sizeText(info.size()) : QString());
+    return map;
 }
 
 void ConfigController::setConfig(AppConfig *config)
@@ -725,8 +852,8 @@ QString ConfigController::mountGuestTools()
 {
     const QString path = guestToolsIsoPath();
     if (path.isEmpty()) {
-        return QStringLiteral("尚未下载 Windows 客机工具盘：请点击“下载工具盘”，"
-                              "或 Linux 客机改用下方安装命令。");
+        return QStringLiteral("尚未下载 Windows 客户机工具盘：请点击“下载工具盘”，"
+                              "或 Linux 客户机改用下方安装命令。");
     }
     return insertMedia(path);
 }
@@ -864,47 +991,47 @@ void ConfigController::startNextGuestToolsDownload()
 void ConfigController::finishGuestToolsDownload()
 {
     setGuestToolsState(true, 100, QStringLiteral("正在生成工具盘…"), QString());
-    const QString error = buildGuestToolsIso();
-    if (!error.isEmpty()) {
-        setGuestToolsState(false, 0, error);
-        return;
-    }
-    const QString isoPath = guestToolsIsoFile();
-    setGuestToolsState(false, 100,
-                       QStringLiteral("工具盘已下载并生成：%1；可点击“安装 / 检测”挂载到光驱。")
-                           .arg(isoPath),
-                       QString());
-    dispatch(QStringLiteral("downloadGuestTools"), QVariantMap{{QStringLiteral("path"), isoPath}});
+    startGuestToolsIsoBuild();
 }
 
-QString ConfigController::buildGuestToolsIso()
+void ConfigController::startGuestToolsIsoBuild()
 {
     QString program;
     QStringList args;
-    if (!findIsoCreator(&program, &args))
-        return QStringLiteral("未找到 ISO 生成工具，无法制作工具盘。");
+    if (!findIsoCreator(&program, &args)) {
+        finishGuestToolsIsoBuild(false, QStringLiteral("未找到 ISO 生成工具，无法制作工具盘。"));
+        return;
+    }
 
     const QString cacheDir = guestToolsCacheDir();
     // 仅把安装包与 README 放入临时暂存目录，避免把 tools.json/旧 ISO 一并打进镜像。
     const QString stageDir = QDir(cacheDir).filePath(QStringLiteral(".iso-stage"));
+    m_toolsStageDir = stageDir;
+    m_toolsIsoTimedOut = false;
     QDir(stageDir).removeRecursively();
-    if (!QDir().mkpath(stageDir))
-        return QStringLiteral("无法创建工具盘暂存目录：%1").arg(stageDir);
+    if (!QDir().mkpath(stageDir)) {
+        finishGuestToolsIsoBuild(false, QStringLiteral("无法创建工具盘暂存目录：%1").arg(stageDir));
+        return;
+    }
     for (const QString &name : guestToolsNames()) {
         const QString src = QDir(cacheDir).filePath(name);
         const QString dst = QDir(stageDir).filePath(name);
-        if (!QFileInfo::exists(src))
-            return QStringLiteral("缺少安装包：%1").arg(src);
-        if (!QFile::copy(src, dst))
-            return QStringLiteral("复制安装包失败：%1").arg(name);
+        if (!QFileInfo::exists(src)) {
+            finishGuestToolsIsoBuild(false, QStringLiteral("缺少安装包：%1").arg(src));
+            return;
+        }
+        if (!QFile::copy(src, dst)) {
+            finishGuestToolsIsoBuild(false, QStringLiteral("复制安装包失败：%1").arg(name));
+            return;
+        }
     }
     QFile readme(QDir(stageDir).filePath(QStringLiteral("README.txt")));
     if (readme.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        readme.write("Windows SPICE 客机工具\n"
+        readme.write("Windows SPICE 客户机工具\n"
                      "=====================\n"
                      "1. 运行 spice-guest-tools-latest.exe（剪贴板、自动分辨率）\n"
                      "2. 64 位系统运行 spice-webdavd-x64-latest.msi，32 位系统运行 x86 版本（共享目录）\n"
-                     "3. 重启客机\n\n"
+                     "3. 重启客户机\n\n"
                      "Windows 98/XP 不支持以上工具，请使用 SMB 共享或 USB 直通。\n");
         readme.close();
     }
@@ -912,26 +1039,80 @@ QString ConfigController::buildGuestToolsIso()
     const QString isoPath = guestToolsIsoFile();
     QFile::remove(isoPath);
     args << QStringLiteral("-o") << isoPath << stageDir;
-    QProcess process;
-    process.start(program, args);
-    if (!process.waitForFinished(60000)) {
-        process.kill();
-        QDir(stageDir).removeRecursively();
-        return QStringLiteral("生成工具盘超时。");
-    }
-    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
-        const QString error = QString::fromLocal8Bit(process.readAllStandardError()).trimmed();
-        QDir(stageDir).removeRecursively();
-        return QStringLiteral("生成工具盘失败：%1").arg(error);
-    }
-    QDir(stageDir).removeRecursively();
 
+    // 异步 QProcess：不在 GUI 线程同步等待 60 秒，生成期间界面保持响应。
+    m_toolsProcess = new QProcess(this);
+    QProcess *process = m_toolsProcess;
+    connect(process, &QProcess::finished, this,
+            [this](int exitCode, QProcess::ExitStatus status) {
+        if (!m_toolsProcess)
+            return;
+        if (m_toolsCancelled) {
+            finishGuestToolsIsoBuild(false, QString());
+            return;
+        }
+        if (m_toolsIsoTimedOut) {
+            finishGuestToolsIsoBuild(false, QStringLiteral("生成工具盘超时。"));
+            return;
+        }
+        if (status != QProcess::NormalExit || exitCode != 0) {
+            const QString detail = QString::fromLocal8Bit(
+                m_toolsProcess->readAllStandardError()).trimmed();
+            finishGuestToolsIsoBuild(false,
+                                     QStringLiteral("生成工具盘失败：%1").arg(detail));
+            return;
+        }
+        finishGuestToolsIsoBuild(true, QString());
+    });
+    connect(process, &QProcess::errorOccurred, this,
+            [this](QProcess::ProcessError error) {
+        if (!m_toolsProcess || error != QProcess::FailedToStart)
+            return;
+        const QString detail = m_toolsProcess->errorString();
+        finishGuestToolsIsoBuild(false,
+                                 QStringLiteral("无法启动 ISO 生成工具：%1").arg(detail));
+    });
+    QTimer::singleShot(60000, process, [this, process]() {
+        if (m_toolsProcess == process && process->state() != QProcess::NotRunning) {
+            m_toolsIsoTimedOut = true;
+            process->kill();
+        }
+    });
+    process->start(program, args);
+}
+
+void ConfigController::finishGuestToolsIsoBuild(bool ok, const QString &error)
+{
+    QProcess *process = m_toolsProcess;
+    m_toolsProcess = nullptr;
+    if (process) {
+        process->disconnect(this);
+        if (process->state() != QProcess::NotRunning)
+            process->kill();
+        process->deleteLater();
+    }
+    const QString stageDir = m_toolsStageDir;
+    m_toolsStageDir.clear();
+    if (!stageDir.isEmpty())
+        QDir(stageDir).removeRecursively();
+    if (m_toolsCancelled)
+        return;
+    if (!ok) {
+        setGuestToolsState(false, 0, error);
+        return;
+    }
+
+    const QString isoPath = guestToolsIsoFile();
     QJsonObject meta;
     meta.insert(QStringLiteral("downloadedAt"),
                 QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
     meta.insert(QStringLiteral("files"), m_toolsFileMeta);
     writeGuestToolsMeta(meta);
-    return QString();
+    setGuestToolsState(false, 100,
+                       QStringLiteral("工具盘已下载并生成：%1；可点击“安装 / 检测”挂载到光驱。")
+                           .arg(isoPath),
+                       QString());
+    dispatch(QStringLiteral("downloadGuestTools"), QVariantMap{{QStringLiteral("path"), isoPath}});
 }
 
 QString ConfigController::checkGuestToolsUpdate()
@@ -1047,6 +1228,12 @@ void ConfigController::cancelGuestTools()
         delete m_toolsSave;
         m_toolsSave = nullptr;
     }
+    if (m_toolsProcess) {
+        if (m_toolsProcess->state() != QProcess::NotRunning)
+            m_toolsProcess->kill();
+        else
+            finishGuestToolsIsoBuild(false, QString());
+    }
     setGuestToolsState(false, 0, QStringLiteral("已取消工具盘任务。"));
 }
 
@@ -1080,6 +1267,21 @@ QString ConfigController::removeNic(const QString &mac)
     return QString();
 }
 
+QString ConfigController::setNicNetwork(const QString &mac, const QString &network)
+{
+    if (mac.trimmed().isEmpty())
+        return QStringLiteral("请先选择要修改的网卡。");
+    if (network.trimmed().isEmpty())
+        return QStringLiteral("请选择连接方式。");
+    QVariantMap args;
+    args.insert(QStringLiteral("mac"), mac);
+    args.insert(QStringLiteral("network"), network);
+    if (m_libvirt)
+        m_libvirt->setNicNetwork(m_domain, mac, network);
+    dispatch(QStringLiteral("setNicNetwork"), args);
+    return QString();
+}
+
 void ConfigController::connectNat()
 {
     if (m_libvirt)
@@ -1096,6 +1298,10 @@ void ConfigController::connectHostOnly()
 
 void ConfigController::probeSnapshot()
 {
+    if (!isShutoff()) {
+        setStatus(QStringLiteral("请先关机再检测快照能力。"));
+        return;
+    }
     if (m_libvirt)
         m_libvirt->probeSnapshot(m_domain);
     dispatch(QStringLiteral("probeSnapshot"), QVariantMap());

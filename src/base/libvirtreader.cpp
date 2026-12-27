@@ -515,6 +515,41 @@ Snapshot readSnapshot(virConnectPtr conn, QString *error)
     return snapshot;
 }
 
+// 运行中域的 SPICE 端口由 libvirt/QEMU 动态分配（autoport='yes'）：inactive XML 不含 port，
+// 必须从活动 XML 回填运行时图形端点，否则内嵌控制台会因端点 port=0 而无法连接。
+void fillRuntimeSpiceEndpoint(const QString &xml, DomainDetail &detail)
+{
+    QXmlStreamReader reader(xml);
+    while (!reader.atEnd()) {
+        if (reader.readNext() != QXmlStreamReader::StartElement)
+            continue;
+        if (reader.name() != QLatin1String("graphics")
+            || reader.attributes().value(QLatin1String("type")) != QLatin1String("spice"))
+            continue;
+        detail.spice = true;
+        const int port = reader.attributes().value(QLatin1String("port")).toInt();
+        if (port > 0)
+            detail.spicePort = port;
+        const QString listen = reader.attributes().value(QLatin1String("listen")).toString();
+        if (!listen.isEmpty())
+            detail.spiceListen = listen;
+        while (!reader.atEnd()) {
+            const auto token = reader.readNext();
+            if (token == QXmlStreamReader::EndElement
+                && reader.name() == QLatin1String("graphics"))
+                break;
+            if (token == QXmlStreamReader::StartElement
+                && reader.name() == QLatin1String("listen")) {
+                const QString address =
+                    reader.attributes().value(QLatin1String("address")).toString();
+                if (!address.isEmpty())
+                    detail.spiceListen = address;
+            }
+        }
+        return;
+    }
+}
+
 DomainDetail readDomainDetail(virConnectPtr conn, const QString &name, QString *error)
 {
     DomainDetail detail;
@@ -567,6 +602,17 @@ DomainDetail readDomainDetail(virConnectPtr conn, const QString &name, QString *
             *error = lastErrorText();
         virDomainFree(domain);
         return detail;
+    }
+
+    // autoport 的 SPICE 端口只在活动 XML 中可见：运行/暂停域回填运行时端点。
+    if (detail.state == vmstate::PowerState::Running
+        || detail.state == vmstate::PowerState::Paused) {
+        if (char *activeXml = virDomainGetXMLDesc(domain, 0)) {
+            fillRuntimeSpiceEndpoint(QString::fromUtf8(activeXml), detail);
+            free(activeXml);
+        } else {
+            virResetLastError();
+        }
     }
 
     // 运行中按 MAC 把租约地址回填到各网卡：NAT 与仅主机双网卡时分别展示。

@@ -219,6 +219,10 @@ CardResult EnvDetector::libvirtObject(bool exists, bool active, bool autostart, 
     if (!active)
         return make(card, State::Yellow, guidance,
                     QCoreApplication::translate("env.detector", "已定义但未激活"));
+    // 存储池只要已定义并处于活动状态即可使用；开机自启只影响宿主机重启后的自动激活，
+    // 不作为就绪阻塞项（用户新建目录池不会自动开启自启）。
+    if (card == Card::DefaultPool)
+        return make(card, State::Green, Guidance::None);
     if (!autostart)
         return make(card, State::Yellow, guidance,
                     QCoreApplication::translate("env.detector", "已激活，未设开机自启"));

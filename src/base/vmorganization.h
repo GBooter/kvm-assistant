@@ -15,11 +15,13 @@ namespace vmorg {
 struct Folder {
     QString name;
     QString color; // 十六进制色，如 #0d9488；为空时用默认色。
+    QString parent; // 父文件夹 id；空=顶层（旧数据为父文件夹名，加载时归一化为 id）。
+    QString id;     // 唯一标识；允许不同父级下存在同名文件夹（旧数据缺省回退 name）。
 };
 
 struct Data {
     QVector<Folder> folders;
-    QMap<QString, QString> assignments; // 域名 -> 文件夹名（不存在即“未分类”）
+    QMap<QString, QString> assignments; // 域名 -> 文件夹名（不存在即不归属任何文件夹）
     QStringList order;                   // 用户拖拽后的域名顺序
     // B6：常用（跨文件夹的收藏集合），"常用"虚拟分组据此过滤。
     // 旧 JSON 缺该字段时为空，天然向后兼容。
@@ -30,8 +32,12 @@ struct Data {
 QJsonObject toJson(const Data &data);
 bool fromJson(const QJsonObject &root, Data *out);
 
-// 校验：文件夹名非空、无名为“未分类”的保留名；返回空串表示合法。
-QString validateFolderName(const QString &name, const QVector<Folder> &existing);
+// 校验：文件夹名非空、无系统保留名、同一父级下不重名；返回空串表示合法。
+// parent 为父文件夹 id；空表示顶层。不同父级下允许同名（文件管理器语义）。
+QString validateFolderName(const QString &name, const QVector<Folder> &existing,
+                           const QString &parent = QString());
+// 文件夹唯一标识（旧数据 id 为空时回退 name）。
+QString folderId(const Folder &folder);
 
 // 虚拟机重命名后同步迁移归属与顺序（两者都以域名为键，改名后必须跟着改）。
 void renameDomain(Data *data, const QString &oldName, const QString &newName);

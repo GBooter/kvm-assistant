@@ -5,7 +5,7 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
-import org.deepin.dtk 1.0 as D
+import "../dtk" as D
 import "../components"
 
 Item {
@@ -118,35 +118,56 @@ Item {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: Tokens.spacing(4)
-        spacing: Tokens.spacing(3)
+        spacing: 0
 
-        PageHeader {
+        Rectangle {
             Layout.fillWidth: true
-            title: qsTr("环境管家")
-            subtitle: qsTr("检测 KVM / libvirt 运行环境；缺失项可一键安装或修复，检测结果与修改前一致")
-            actions: [
-                StatusBadge {
-                    objectName: "envSummaryBadge"
-                    state: root.ctl && root.ctl.loaded
-                           ? (root.ctl.envReady ? "running" : "notready") : "saved"
-                    customText: root.badgeText()
-                },
-                D.Button {
-                    objectName: "envRefreshButton"
-                    text: qsTr("重新检测")
-                    enabled: root.ctl ? !root.ctl.detecting : false
-                    onClicked: if (root.ctl) root.ctl.refresh()
-                },
-                D.Button {
-                    objectName: "envInstallButton"
-                    text: qsTr("一键安装缺失项")
-                    highlighted: true
-                    enabled: root.ctl ? root.ctl.canInstall : false
-                    onClicked: if (root.ctl) root.ctl.install()
-                }
-            ]
+            Layout.preferredHeight: headCol.implicitHeight + 24
+            color: Tokens.surface
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Tokens.border }
+            PageHeader {
+                id: headCol
+                anchors.left: parent.left; anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.leftMargin: 20; anchors.rightMargin: 20; anchors.topMargin: 12
+                titleSize: 16
+                title: qsTr("环境管家")
+                subtitle: qsTr("检测 KVM / libvirt 运行环境；缺失项可一键安装或修复，检测结果与修改前一致")
+                actions: [
+                    StatusBadge {
+                        objectName: "envSummaryBadge"
+                        state: root.ctl && root.ctl.loaded
+                               ? (root.ctl.envReady ? "running" : "notready") : "saved"
+                        customText: root.badgeText()
+                    },
+                    D.Button {
+                        objectName: "envRefreshButton"
+                        text: qsTr("重新检测")
+                        iconName: "refresh"
+                        height: Tokens.controlHeightSm
+                        enabled: root.ctl ? !root.ctl.detecting : false
+                        onClicked: if (root.ctl) root.ctl.refresh()
+                    },
+                    D.Button {
+                        objectName: "envInstallButton"
+                        text: qsTr("一键安装缺失项")
+                        highlighted: true
+                        height: Tokens.controlHeightSm
+                        enabled: root.ctl ? root.ctl.canInstall : false
+                        onClicked: if (root.ctl) root.ctl.install()
+                    }
+                ]
+            }
         }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.leftMargin: 20
+            Layout.rightMargin: 20
+            Layout.topMargin: 12
+            Layout.bottomMargin: 12
+            spacing: 10
 
         // 重启/重登行动横幅（不自动重启/注销，由用户确认后继续）
         Banner {
@@ -180,7 +201,7 @@ Item {
             Item { Layout.fillWidth: true }
         }
 
-        // 检测结果概要（汇总 + 宿主资源）
+        // 检测结果概要（汇总 + 宿主资源）：窄宽时汇总省略、宿主资源换行不溢出
         RowLayout {
             Layout.fillWidth: true
             spacing: Tokens.spacing(3)
@@ -188,14 +209,19 @@ Item {
                 objectName: "envSummaryText"
                 text: root.summaryText()
                 color: Tokens.textPrimary
-                font.pixelSize: 13
+                font.pixelSize: Tokens.fontLabel
                 font.bold: true
+                Layout.fillWidth: false
+                elide: Text.ElideRight
+                Layout.preferredWidth: Math.min(implicitWidth, Math.round(260 * Math.max(1.0, Tokens.fontScale)))
+                Layout.maximumWidth: Math.round(260 * Math.max(1.0, Tokens.fontScale))
+                Layout.minimumWidth: 0
             }
             Text {
                 objectName: "envHostText"
                 text: root.hostText()
                 color: Tokens.textSecondary
-                font.pixelSize: 12
+                font.pixelSize: Tokens.fontSmall
                 Layout.fillWidth: true
                 elide: Text.ElideRight
             }
@@ -215,7 +241,9 @@ Item {
                 GridLayout {
                     objectName: "envCardGrid"
                     Layout.fillWidth: true
-                    columns: 3
+                    // 响应式列数：按可用宽 3 → 2 → 1 列（窄窗口/大字号下卡片不被压扁）
+                    readonly property real colUnit: Math.max(200, Math.round(200 * Math.max(1.0, Tokens.fontScale)))
+                    columns: width <= 0 ? 3 : Math.max(1, Math.min(3, Math.floor((width + columnSpacing) / (colUnit + columnSpacing))))
                     columnSpacing: Tokens.spacing(3)
                     rowSpacing: Tokens.spacing(3)
 
@@ -246,6 +274,7 @@ Item {
                 EmptyState {
                     objectName: "envCardsEmpty"
                     Layout.fillWidth: true
+                    icon: "check"
                     visible: !root.ctl || !root.ctl.loaded || (root.ctl.cards.length === 0)
                     implicitHeight: 96
                     message: (root.ctl && root.ctl.detecting) ? qsTr("正在检测环境…")
@@ -263,6 +292,7 @@ Item {
                 }
             }
         }
+        }
     }
 
     // 卸载预检确认遮罩
@@ -272,7 +302,7 @@ Item {
         visible: root.ctl ? root.ctl.precheckVisible : false
         anchors.fill: parent
         z: 60
-        color: Qt.rgba(0, 0, 0, 0.35)
+        color: Tokens.scrim
 
         MouseArea { anchors.fill: parent }
 
@@ -280,7 +310,7 @@ Item {
             width: Math.min(500, parent.width - 48)
             height: uninstallCol.implicitHeight + Tokens.spacing(4) * 2
             anchors.centerIn: parent
-            radius: Tokens.radius(12)
+            radius: Tokens.radiusLg
             color: Tokens.surface
             border.color: Tokens.surface3
             border.width: 1
@@ -297,7 +327,7 @@ Item {
                     objectName: "envUninstallTitle"
                     text: qsTr("卸载环境")
                     color: Tokens.textPrimary
-                    font.pixelSize: 16
+                    font.pixelSize: Tokens.fontSubtitle
                     font.bold: true
                 }
                 Text {
@@ -305,7 +335,7 @@ Item {
                     Layout.fillWidth: true
                     text: root.ctl ? (root.ctl.precheckSummary + "\n" + root.ctl.precheckExplain) : ""
                     color: Tokens.textPrimary
-                    font.pixelSize: 13
+                    font.pixelSize: Tokens.fontLabel
                     wrapMode: Text.Wrap
                 }
                 Text {
@@ -314,7 +344,7 @@ Item {
                     visible: text !== ""
                     text: root.ctl ? root.ctl.precheckBlockReason : ""
                     color: Tokens.danger
-                    font.pixelSize: 12
+                    font.pixelSize: Tokens.fontSmall
                     wrapMode: Text.Wrap
                 }
                 D.Switch {

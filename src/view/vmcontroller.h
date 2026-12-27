@@ -72,8 +72,17 @@ public:
     Q_INVOKABLE void moveVmToFolder(const QString &domain, const QString &folder);
     Q_INVOKABLE void toggleFavorite(const QString &domain);
     Q_INVOKABLE void setFolderFilter(const QString &folder);
-    // 库文件夹（单层）：新建文件夹（名称校验/持久化）；返回空串表示成功。
+    // 库文件夹（支持单层/嵌套）：新建/删除文件夹（名称校验/持久化）；返回空串表示成功。
     Q_INVOKABLE QString createFolder(const QString &name);
+    // 在 parent 文件夹下新建子文件夹；parent 为空等价于顶层。
+    Q_INVOKABLE QString createFolderIn(const QString &name, const QString &parent);
+    // 删除文件夹（含子文件夹）不会删除虚拟机：其中的虚拟机移出所有文件夹（库树不再有“未分类”分组）。
+    Q_INVOKABLE QString removeFolder(const QString &folder);
+    // 文件夹显示名（传入文件夹 id；用于对话框/确认文案）。
+    Q_INVOKABLE QString folderDisplayName(const QString &folderId) const;
+    // 库树节点展开/收起：按 expandKey 独立维护，互不影响。
+    Q_INVOKABLE void toggleFolderExpanded(const QString &key);
+    Q_INVOKABLE bool isFolderExpanded(const QString &key) const;
     // 运行中/已暂停的虚拟机名列表（主窗口关闭与退出前确认）。
     Q_INVOKABLE QStringList runningVmNames() const;
 
@@ -147,6 +156,14 @@ private:
     // 域详情缓存（磁盘/显示/固件/快照数/网卡），供 VM 标签摘要使用；按需 requestDomainDetail 刷新。
     QHash<QString, libvirtdata::DomainDetail> m_detailCache;
     int m_detailRevision = 0;
+    // lastModified 展示值的短 TTL 缓存，避免周期快照反复 stat 磁盘文件。
+    struct LastModifiedCache {
+        qint64 checkedAtMs = 0;
+        QString text;
+    };
+    QHash<QString, LastModifiedCache> m_lastModifiedCache;
+    // 库树展开状态：键为 "__machine__" / "__all__" / 用户文件夹名（历史 "__uncategorized__" 键仅兼容旧数据）。
+    QHash<QString, bool> m_folderExpanded;
     // 右键动作/克隆等写操作的挂起上下文（operationFinished 时回传对话框并清理选中/标签）。
     QString m_pendingVmOp;
     QString m_pendingVmDomain;
